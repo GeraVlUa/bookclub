@@ -13,6 +13,8 @@ class Settings(BaseSettings):
     public_url: str
     jwt_secret: str
     dev_fake_user: str | None = None
+    # Set RUN_BOT=false to serve the API without touching Telegram at all.
+    run_bot: bool = True
 
     @field_validator("database_url")
     @classmethod

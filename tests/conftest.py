@@ -16,6 +16,8 @@ REQUIRED_ENV = {
     "DATABASE_URL": "postgresql+asyncpg://u@h/d",
     "PUBLIC_URL": "https://example.test",
     "JWT_SECRET": "j",
+    # Tests must never start polling or register a webhook with the real Telegram.
+    "RUN_BOT": "false",
 }
 
 
