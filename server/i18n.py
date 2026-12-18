@@ -36,7 +36,7 @@ def _bundle(locale: str) -> FluentBundle:
 
 
 def message_ids(locale: str) -> set[str]:
-    return {m for m in _bundle(locale)._messages}
+    return set(_bundle(locale)._messages)
 
 
 def t(locale: str, key: str, **args) -> str:
