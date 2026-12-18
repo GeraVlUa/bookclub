@@ -5,6 +5,7 @@ from pydantic import field_validator
 from pydantic_settings import BaseSettings
 
 MIN_WEBHOOK_SECRET_LENGTH = 16
+MIN_JWT_SECRET_LENGTH = 32
 
 
 class Settings(BaseSettings):
@@ -27,6 +28,15 @@ class Settings(BaseSettings):
             raise ValueError(
                 f"WEBHOOK_SECRET must be at least {MIN_WEBHOOK_SECRET_LENGTH} characters"
             )
+        return value
+
+    @field_validator("jwt_secret")
+    @classmethod
+    def jwt_secret_is_not_trivial(cls, value: str) -> str:
+        # This key signs session tokens: anyone who knows or guesses it can forge a token
+        # for any member, including an admin.
+        if len(value.strip()) < MIN_JWT_SECRET_LENGTH:
+            raise ValueError(f"JWT_SECRET must be at least {MIN_JWT_SECRET_LENGTH} characters")
         return value
 
     @field_validator("database_url")

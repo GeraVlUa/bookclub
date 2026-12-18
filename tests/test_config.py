@@ -23,3 +23,18 @@ def test_webhook_secret_must_not_be_empty_or_short(env, secret):
     env.setenv("WEBHOOK_SECRET", secret)
     with pytest.raises(ValidationError):
         Settings()
+
+
+@pytest.mark.parametrize(
+    "secret", ["", "short", "x" * 31, " " * 40, "  short  " + " " * 40, "CHANGEME"]
+)
+def test_jwt_secret_must_be_long_enough(env, secret):
+    # It signs session tokens: a weak key is a forgeable admin.
+    env.setenv("JWT_SECRET", secret)
+    with pytest.raises(ValidationError):
+        Settings()
+
+
+def test_a_32_character_jwt_secret_is_accepted(env):
+    env.setenv("JWT_SECRET", "x" * 32)
+    assert Settings().jwt_secret == "x" * 32

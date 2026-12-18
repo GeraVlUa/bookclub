@@ -17,7 +17,7 @@ REQUIRED_ENV = {
     "WEBHOOK_SECRET": WEBHOOK_SECRET,
     "DATABASE_URL": "postgresql+asyncpg://u@h/d",
     "PUBLIC_URL": "https://example.test",
-    "JWT_SECRET": "j",
+    "JWT_SECRET": "test-jwt-secret-0123456789-0123456789",
     # Tests must never start polling or register a webhook with the real Telegram.
     "RUN_BOT": "false",
 }
@@ -93,7 +93,14 @@ async def migrated_db():
     subprocess.run(
         [sys.executable, "-m", "alembic", "upgrade", "head"],
         cwd=ROOT,
-        env={**os.environ, "DATABASE_URL": test_url.render_as_string(hide_password=False)},
+        env={
+            **os.environ,
+            # Migrations need only the database, but Settings validates every field; do not
+            # let the developer's own (possibly weak or stale) secrets decide whether tests run.
+            "JWT_SECRET": REQUIRED_ENV["JWT_SECRET"],
+            "WEBHOOK_SECRET": REQUIRED_ENV["WEBHOOK_SECRET"],
+            "DATABASE_URL": test_url.render_as_string(hide_password=False),
+        },
         check=True,
     )
     engine = create_async_engine(test_url)
