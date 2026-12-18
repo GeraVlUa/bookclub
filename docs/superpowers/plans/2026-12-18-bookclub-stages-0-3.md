@@ -40,17 +40,29 @@ Five conditions the spec implies that no task's own happy-path tests would exerc
 
 ---
 
-### Task 1: Project skeleton and configuration
+### Task 1: Containerised skeleton
+
+Everything from here runs in Docker. The owner's decision: containers first, a tunnel for
+testing on a phone, and the hosting question deferred until the app is worth hosting.
 
 **Files:**
-- Create: `pyproject.toml`, `server/__init__.py`, `server/config.py`, `server/main.py`, `.env.example`, `tests/__init__.py`, `tests/conftest.py`
+- Create: `pyproject.toml`, `server/__init__.py`, `server/config.py`, `server/main.py`, `.env.example`, `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `locales/.gitkeep`, `tests/__init__.py`, `tests/conftest.py`
 - Test: `tests/test_config.py`, `tests/test_health.py`
 
 **Interfaces:**
 - Consumes: nothing.
 - Produces: `server.config.Settings` (pydantic-settings `BaseSettings`) with fields `env: Literal["development","production"]`, `bot_token: str`, `webhook_secret: str`, `database_url: str`, `public_url: str`, `jwt_secret: str`, `dev_fake_user: str | None = None`; `server.config.get_settings() -> Settings` (cached). `server.main.app` is the FastAPI instance, title `"bookclub"`.
 
-- [ ] **Step 1: Write the failing tests**
+- [ ] **Step 1: Build the container harness first**
+
+Nothing in this project runs on the host — `uv` is deliberately not installed there, so the
+container is the only test runner. Write `pyproject.toml` (step 3's dependency list), the
+`Dockerfile` `dev` stage and `docker-compose.yml` (step 5) before the first test run, then do
+the whole red-green cycle inside the container with
+`docker compose exec -T app uv run pytest`. TDD order is unchanged: the tests below are still
+written before the code they test.
+
+- [ ] **Step 2: Write the failing tests**
 
 ```python
 # tests/test_config.py
@@ -77,29 +89,35 @@ def test_health_returns_ok(client):
     assert client.get("/health").json() == {"status": "ok"}
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [ ] **Step 3: Run the tests in the container to verify they fail**
 
-Run: `uv run pytest tests/test_config.py tests/test_health.py -v`
+Run: `docker compose up -d --build && docker compose exec -T app uv run pytest tests/test_config.py tests/test_health.py -v`
 Expected: FAIL — `ModuleNotFoundError: No module named 'server.config'`
 
-- [ ] **Step 3: Write `pyproject.toml`**
+- [ ] **Step 4: Write `pyproject.toml`**
 
 `[project]` with the dependency set: `fastapi`, `uvicorn[standard]`, `aiogram>=3`, `sqlalchemy[asyncio]>=2`, `asyncpg`, `alembic`, `apscheduler`, `pydantic-settings`, `fluent.runtime`, `pyjwt`, `pillow`, `python-multipart`. Dev group: `pytest`, `pytest-asyncio`, `httpx`. Configure `pytest` with `asyncio_mode = "auto"`.
 
-- [ ] **Step 4: Implement `Settings` in `server/config.py` and `app` in `server/main.py`**
+- [ ] **Step 5: Implement `Settings` in `server/config.py` and `app` in `server/main.py`**
 
 `Settings` validates that `database_url` starts with `postgresql+asyncpg://` (a field validator — the sync driver silently blocks the event loop). `server/main.py` creates `app = FastAPI(title="bookclub")` and registers `GET /health` returning `{"status": "ok"}`. `tests/conftest.py` provides a `client` fixture built on `fastapi.testclient.TestClient` with the required env vars set.
 
-- [ ] **Step 5: Run the tests to verify they pass**
+- [ ] **Step 6: Finish the Dockerfile's `dev` target and `docker-compose.yml`**
 
-Run: `uv run pytest -v`
-Expected: PASS (3 tests)
+`Dockerfile` starts with a `dev` stage: a Python 3.12 slim base, `uv sync`, and `uvicorn server.main:app --reload --host 0.0.0.0`. The production stage comes later, in Task 6, once there is a front end to build — do not write it yet.
 
-- [ ] **Step 6: Commit**
+`docker-compose.yml` defines two services: `db` on `postgres:16` with a named volume and a healthcheck, and `app` built from the `dev` target, depending on `db` being healthy, with `./server`, `./locales` and `./tests` bind-mounted so `--reload` sees edits, port 8000 published, and `env_file: .env`. Git does not track empty directories, so `locales/` needs a committed `.gitkeep` or a fresh clone fails at the image's `COPY locales` — Task 3 replaces it with the real `.ftl` files. Pin the uv base image to an explicit version, never `latest`, and build with `uv sync --frozen` so the lockfile and `pyproject.toml` cannot drift apart silently. `.dockerignore` excludes `.git`, `.venv`, `node_modules`, `__pycache__`.
+
+- [ ] **Step 7: Run the stack and verify it answers**
+
+Run: `docker compose up -d --build && sleep 5 && curl -sf localhost:8000/health && docker compose exec -T app uv run pytest -v`
+Expected: `{"status":"ok"}`, then PASS (3 tests) from inside the container
+
+- [ ] **Step 8: Commit**
 
 ```bash
-git add pyproject.toml server/ tests/ .env.example
-git commit -m "feat: project skeleton, settings and health check"
+git add pyproject.toml server/ tests/ locales/.gitkeep .env.example Dockerfile .dockerignore docker-compose.yml uv.lock
+git commit -m "feat: containerised skeleton with settings and health check"
 ```
 
 ---
@@ -108,7 +126,7 @@ git commit -m "feat: project skeleton, settings and health check"
 
 **Files:**
 - Create: `server/db/__init__.py`, `server/db/models.py`, `server/db/session.py`, `alembic.ini`, `server/db/migrations/env.py`, `server/db/migrations/versions/0001_initial.py`
-- Modify: `docker-compose.yml` (create), `tests/conftest.py`
+- Modify: `tests/conftest.py`
 - Test: `tests/test_schema.py`
 
 **Interfaces:**
@@ -154,21 +172,21 @@ Expected: FAIL — `ModuleNotFoundError: No module named 'server.db'`
 
 - [ ] **Step 3: Implement the models in `server/db/models.py`**
 
-One mapped class per table of spec 7.2, using SQLAlchemy 2.0 `Mapped[...]` / `mapped_column`. `progress.pct` is `Numeric(5, 2)`; `raw_unit` is a Postgres `ENUM('page','percent','minutes', name='raw_unit')`; `readings.status` is `ENUM('planned','active','finished','cancelled', name='reading_status')`; `attendance.state` is `ENUM('going','maybe','no', name='attendance_state')`; `books.cover_bytes` is `LargeBinary`; `readings.discussion_at` and all `*_at` columns are `timestamptz`; `clubs.locale` defaults to `'en'`; `members.locale` is nullable. `notes` hangs off `participation_id`, not off a book.
+One mapped class per table of spec 7.2, using SQLAlchemy 2.0 `Mapped[...]` / `mapped_column`. `progress.pct` is `Numeric(5, 2)`; `raw_unit` is a Postgres `ENUM('page','percent','minutes', name='raw_unit')`; `readings.status` is `ENUM('planned','active','finished','cancelled', name='reading_status')`; `attendance.state` is `ENUM('going','maybe','no', name='attendance_state')`; `books.cover_bytes` is `LargeBinary`; `readings.discussion_at` and all `*_at` columns are `timestamptz`; `clubs.locale` defaults to `'en'`; `members.locale` is nullable. `notes` hangs off `participation_id`, not off a book. `participations` carries `unique (reading_id, member_id)` — Task 17 relies on it for idempotent joining, and it costs nothing to put in the first migration rather than a second.
 
 - [ ] **Step 4: Write the session factory and the Alembic scaffold**
 
-`server/db/session.py` builds an async engine from `settings.database_url` and exposes `get_session`. Configure Alembic to target `Base.metadata` with an async `env.py`, then generate and review `0001_initial.py`. `docker-compose.yml` defines a `db` service on Postgres 16 with a named volume, as described in `docs/local-dev.md`.
+`server/db/session.py` builds an async engine from `settings.database_url` and exposes `get_session`. Configure Alembic to target `Base.metadata` with an async `env.py`, then generate and review `0001_initial.py`. The `db` service already exists from Task 1.
 
 - [ ] **Step 5: Run the migration against a live database and run the tests**
 
-Run: `docker compose up -d db && uv run alembic upgrade head && uv run pytest tests/test_schema.py -v`
+Run: `docker compose exec -T app uv run alembic upgrade head && docker compose exec -T app uv run pytest tests/test_schema.py -v`
 Expected: migration applies cleanly; PASS (5 tests)
 
 - [ ] **Step 6: Commit**
 
 ```bash
-git add server/db alembic.ini docker-compose.yml tests/test_schema.py
+git add server/db alembic.ini tests/test_schema.py
 git commit -m "feat: database models and initial migration"
 ```
 
@@ -200,7 +218,7 @@ def test_unknown_locale_falls_back_to_english():
     assert resolve_locale("de", None) == "en"
 
 @pytest.mark.parametrize("n,expected", [
-    (1, "1 книжка"), (2, "1 книжки".replace("1", "2")), (5, "5 книжок"), (21, "21 книжка"),
+    (1, "1 книжка"), (2, "2 книжки"), (5, "5 книжок"), (21, "21 книжка"),
 ])
 def test_ukrainian_plural_categories(n, expected):
     assert t("uk", "books-count", count=n) == expected
@@ -227,9 +245,14 @@ Expected: FAIL — `ModuleNotFoundError: No module named 'server.i18n'`
 books-count = { $count ->
     [one] { $count } книжка
     [few] { $count } книжки
-   *[many] { $count } книжок
+    [many] { $count } книжок
+   *[other] { $count } книжки
 }
 ```
+
+The `*` marks Fluent's default variant, and it must sit on `other`, not on `many`. CLDR puts
+fractions in `other`, so with `*[many]` a count of 1.5 renders "1,5 книжок" instead of the correct
+"1,5 книжки". Ukrainian has four categories and all four need a variant.
 
 - [ ] **Step 4: Implement `server/i18n.py`**
 
@@ -240,14 +263,14 @@ Load each `.ftl` into a `fluent.runtime.FluentBundle` once at import, keyed by l
 Run: `uv run pytest tests/test_i18n.py -v`
 Expected: PASS (9 tests)
 
-- [ ] **Step 6: Record the `fluent.runtime` verdict**
+- [ ] **Step 6: Report the `fluent.runtime` verdict**
 
-Spec 7.9 asks for this call at stage 0, not later: if `fluent.runtime` fought the plural tests or its API proved awkward, the fallback is aiogram's gettext for the bot's ~15 strings with Fluent kept on the front end. Write one line either way under *Status* in `CLAUDE.md` — a later session must not have to re-litigate it.
+Spec 7.9 asks for this call at stage 0, not later: if `fluent.runtime` fought the plural tests or its API proved awkward, the fallback is aiogram's gettext for the bot's ~15 strings with Fluent kept on the front end. State the verdict and the reason in the task report — do not edit `CLAUDE.md`, which carries uncommitted changes; the controller records it there so a later session need not re-litigate it.
 
 - [ ] **Step 7: Commit**
 
 ```bash
-git add locales server/i18n.py tests/test_i18n.py CLAUDE.md
+git add locales server/i18n.py tests/test_i18n.py
 git commit -m "feat: Fluent i18n with club and member locale resolution"
 ```
 
@@ -262,7 +285,7 @@ git commit -m "feat: Fluent i18n with club and member locale resolution"
 
 **Interfaces:**
 - Consumes: `server.config.get_settings`, `server.i18n.t`.
-- Produces: `server.bot.bot.bot` (`aiogram.Bot`), `server.bot.bot.dispatcher` (`aiogram.Dispatcher`), `server.bot.webhook.router` exposing `POST /tg/webhook`.
+- Produces: `server.bot.bot.get_bot() -> aiogram.Bot` (lazily built and cached, **not** a module-level `bot`, so importing the module reads no settings), `server.bot.bot.dispatcher` (`aiogram.Dispatcher`), `server.bot.webhook.router` exposing `POST /tg/webhook`. Also `Settings.run_bot` (default true; set `RUN_BOT=false` to keep the lifespan from polling, which `tests/conftest.py` relies on).
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -385,11 +408,10 @@ git commit -m "feat: mini app shell, club theme and generated API types"
 
 ---
 
-### Task 6: Container and route order
+### Task 6: Production image and route order
 
 **Files:**
-- Create: `Dockerfile`, `.dockerignore`
-- Modify: `server/main.py`
+- Modify: `Dockerfile` (add the production stage), `server/main.py`, `docker-compose.yml`
 - Test: `tests/test_route_order.py`
 
 **Interfaces:**
@@ -404,16 +426,18 @@ def test_api_routes_win_over_the_spa_catch_all(client):
     assert client.get("/health").json() == {"status": "ok"}
     assert client.get("/api/session").status_code != 200  # method not allowed, not index.html
 
-def test_unknown_path_serves_index_html_so_client_routes_survive_reload(client):
-    r = client.get("/shelf/2026")
+def test_unknown_path_serves_index_html_so_client_routes_survive_reload(client_with_fake_dist):
+    r = client_with_fake_dist.get("/shelf/2026")
     assert r.status_code == 200
     assert "<div id=\"root\"" in r.text
 
-def test_index_html_is_never_cached(client):
-    assert client.get("/shelf/2026").headers["cache-control"] == "no-store"
+def test_index_html_is_never_cached(client_with_fake_dist):
+    assert client_with_fake_dist.get("/shelf/2026").headers["cache-control"] == "no-store"
 
-def test_hashed_assets_are_cached_hard(client):
-    r = client.get("/assets/index-abc123.js")
+def test_hashed_assets_are_cached_hard(client_with_fake_dist):
+    # the fixture writes app/dist/assets/index-abc123.js into a tmp dir and points
+    # the static mount at it — the real Vite build is not available under pytest
+    r = client_with_fake_dist.get("/assets/index-abc123.js")
     assert "max-age=31536000" in r.headers["cache-control"]
 ```
 
@@ -424,25 +448,39 @@ Expected: FAIL — `/shelf/2026` returns 404
 
 - [ ] **Step 3: Mount the front end last**
 
-In `server/main.py`, after every `include_router`, mount the Vite output: `/assets` with `max-age=31536000, immutable`, and a catch-all returning `index.html` with `Cache-Control: no-store`. In FastAPI the root `StaticFiles` mount must come after all routers or it swallows the API.
+In `server/main.py`, after every `include_router`, mount the Vite output: `/assets` with `max-age=31536000, immutable`, and a catch-all returning `index.html` with `Cache-Control: no-store`. In FastAPI the root `StaticFiles` mount must come after all routers or it swallows the API. Read the directory from a setting (`static_dir`, defaulting to `app/dist`) so the `client_with_fake_dist` fixture can point it at a tmp directory; the real build is not present under pytest.
 
-- [ ] **Step 4: Write the two-stage Dockerfile**
+- [ ] **Step 4: Add the production stage to the Dockerfile**
 
-Node stage runs `npm ci && npm run build`; Python stage installs with `uv sync --frozen`, copies `server/`, `locales/` and the built assets, and runs `uvicorn server.main:app`. Entrypoint runs `alembic upgrade head` before serving.
+A Node stage runs `npm ci && npm run build`; the final Python stage installs with `uv sync --frozen`, copies `server/`, `locales/` and the built assets, and runs `uvicorn server.main:app` with no `--reload`. The entrypoint runs `alembic upgrade head` before serving. Keep the `dev` target from Task 1 intact — `docker compose` still builds that one.
 
-- [ ] **Step 5: Run the tests and build the image to verify both pass**
+- [ ] **Step 5: Run the tests and build both targets to verify they pass**
 
-Run: `uv run pytest tests/test_route_order.py -v && docker build -t bookclub .`
-Expected: PASS (4 tests); the image builds
+Run: `docker compose exec -T app uv run pytest tests/test_route_order.py -v && docker build --target dev -t bookclub:dev . && docker build -t bookclub:prod .`
+Expected: PASS (4 tests); both images build
 
 - [ ] **Step 6: Commit**
 
 ```bash
-git add Dockerfile .dockerignore server/main.py tests/test_route_order.py
-git commit -m "feat: serve the mini app from the API container"
+git add Dockerfile server/main.py docker-compose.yml tests/test_route_order.py
+git commit -m "feat: production image serving the mini app from the API container"
 ```
 
-**Manual step, not code:** create the production and `bookclub_dev_bot` bots in BotFather, create a private test group, and deploy this image once to the chosen host (see `docs/deployment.md`). Stage 0 is done when tapping the button in the bot opens an empty app.
+**Manual step, not code — testing on a real phone.** No hosting decision is needed for this, and
+none is being made yet:
+
+1. In BotFather create `bookclub_dev_bot` and a separate production bot, and make a private test
+   group for the development one. The production token never lands on this machine.
+2. Point a tunnel at the container: `cloudflared tunnel --url http://localhost:8000` or
+   `ngrok http 8000` — either works, the only requirement is public HTTPS, because Telegram will
+   not load a mini app over anything else.
+3. Put the tunnel's URL in `PUBLIC_URL` and give the same URL to BotFather as the Mini App URL.
+   It changes every restart on the free tier of both tools, so expect to redo this; `docs/local-dev.md`
+   has the rest of the loop and the usual traps.
+
+Stage 0 is done when tapping the button in the bot opens an empty app. Where this eventually gets
+hosted is deliberately left open — `docs/deployment.md` has the options, including the free path,
+for when it is worth deciding.
 
 ---
 
@@ -501,7 +539,7 @@ Expected: FAIL — `ModuleNotFoundError: No module named 'server.auth'`
 
 - [ ] **Step 3: Implement `parse_init_data`**
 
-Telegram's documented algorithm: strip `hash` from the query string, sort the remaining `key=value` pairs by key and join with `\n`, derive the secret as `HMAC_SHA256(key=b"WebAppData", msg=bot_token)`, and compare `HMAC_SHA256(key=secret, msg=data_check_string)` against the supplied hash with `hmac.compare_digest`. Then check `auth_date` against `max_age_seconds` and parse `user` into `TelegramUser`. The test helper `sign_init_data` lives in `tests/conftest.py` and produces payloads the same way.
+Telegram's documented algorithm: strip `hash` from the query string, sort the remaining `key=value` pairs by key and join with `\n`, derive the secret as `HMAC_SHA256(key=b"WebAppData", msg=bot_token)`, and compare `HMAC_SHA256(key=secret, msg=data_check_string)` against the supplied hash with `hmac.compare_digest`. Then check `auth_date` against `max_age_seconds` and parse `user` into `TelegramUser`. The test helper `sign_init_data(user: dict, bot_token: str, auth_date: int | None = None) -> str` lives in `tests/conftest.py` and produces payloads the same way. Every later task uses that one name — do not add a second `signed()` alias.
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
@@ -647,7 +685,7 @@ git commit -m "feat: session endpoint with concurrent-safe member upsert"
 - Test: `tests/test_membership.py`
 
 **Interfaces:**
-- Consumes: `server.bot.bot.bot`, `Club`.
+- Consumes: `server.bot.bot.get_bot()`, `Club`.
 - Produces: `server.auth.membership.is_admin(club: Club, tg_user_id: int) -> bool`, `server.auth.membership.has_access(club: Club, tg_user_id: int) -> bool`, both cached for 300 seconds; `server.auth.membership.require_admin` — the FastAPI dependency every admin endpoint declares.
 
 - [ ] **Step 1: Write the failing tests**
@@ -1034,12 +1072,12 @@ git commit -m "feat: new-reading form with cover upload"
 ### Task 16: `GET /api/home`
 
 **Files:**
-- Create: `server/api/home.py`, `server/db/queries/progress.py`
+- Create: `server/api/home.py`, `server/db/queries/progress.py`, `server/progress.py`, `server/schemas/progress.py`
 - Test: `tests/test_home.py`
 
 **Interfaces:**
 - Consumes: `current_member`, `has_access`, models.
-- Produces: `GET /api/home` returning `{readings: [HomeReading]}` where `HomeReading` carries `reading`, `book`, `my_progress: ProgressOut | None`, `others: [MemberProgress]`, `pace_pct: float` (the mean current position across participants, the mockup's pace tick), `joined: bool`. `server.db.queries.progress.current_positions(session, reading_id) -> dict[int, Decimal]` — **member id** to latest `pct`.
+- Produces: `server.progress.to_page(pct: Decimal, book: Book) -> int | None` (null when the book has no page count); `server.schemas.progress.ProgressOut` carrying `pct: Decimal` and `page: int | None`, because the interface always says pages (spec 7.4); `GET /api/home` returning `{readings: [HomeReading]}` where `HomeReading` carries `reading`, `book`, `my_progress: ProgressOut | None`, `others: [MemberProgress]`, `pace_pct: float` (the mean current position across participants, the mockup's pace tick), `joined: bool`. `server.db.queries.progress.current_positions(session, reading_id) -> dict[int, Decimal]` — **member id** to latest `pct`.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -1064,6 +1102,13 @@ async def test_groups_are_isolated(client, member, same_book_two_groups):
 async def test_pace_is_the_mean_within_the_reading(client, member, reading_with_three_readers):
     # positions 20, 40, 60 -> 40
     assert client.get("/api/home", headers=auth(member)).json()["readings"][0]["pace_pct"] == 40.0
+
+async def test_the_page_is_rendered_from_the_percentage(client, member, participation):
+    await add_progress(participation, pct=Decimal("50.00"))   # book has 432 pages
+    assert client.get("/api/home", headers=auth(member)).json()["readings"][0]["my_progress"]["page"] == 216
+
+async def test_the_page_is_null_for_a_book_with_no_page_count(client, member, participation_without_pages):
+    assert client.get("/api/home", headers=auth(member)).json()["readings"][0]["my_progress"]["page"] is None
 
 async def test_a_reading_with_no_progress_rows_renders(client, member, imported_reading):
     body = client.get("/api/home", headers=auth(member)).json()["readings"][0]
@@ -1092,12 +1137,12 @@ Expected: FAIL — 404 on `/api/home`
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `uv run pytest tests/test_home.py -v`
-Expected: PASS (8 tests)
+Expected: PASS (10 tests)
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add server/api/home.py server/db/queries/progress.py tests/test_home.py
+git add server/api/home.py server/db/queries/progress.py server/progress.py server/schemas/progress.py tests/test_home.py
 git commit -m "feat: home endpoint with per-reading pace and group isolation"
 ```
 
@@ -1142,7 +1187,7 @@ Expected: FAIL — 404 on the join route
 
 - [ ] **Step 3: Implement joining**
 
-Insert a `Participation` with `on_conflict_do_nothing` on `(reading_id, member_id)` — add that unique constraint in a new migration — returning 201 on insert and 200 when she was already in. Refuse `cancelled` and `finished` readings with 409. Stage 4's "Читаю 💋" callback button joins from the chat and will reuse this, so keep the join itself in `server/db/queries/readings.py` rather than in the route body.
+Insert a `Participation` with `on_conflict_do_nothing` on `(reading_id, member_id)`, the unique constraint Task 2 already created, returning 201 on insert and 200 when she was already in. Refuse `cancelled` and `finished` readings with 409. Stage 4's "Читаю 💋" callback button joins from the chat and will reuse this, so keep the join itself in `server/db/queries/readings.py` rather than in the route body.
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
@@ -1152,7 +1197,7 @@ Expected: PASS (5 tests)
 - [ ] **Step 5: Commit**
 
 ```bash
-git add server/api/readings.py server/db/migrations server/db/queries/readings.py tests/test_join.py
+git add server/api/readings.py server/db/queries/readings.py tests/test_join.py
 git commit -m "feat: join a reading, idempotently"
 ```
 
@@ -1161,13 +1206,12 @@ git commit -m "feat: join a reading, idempotently"
 ### Task 18: Recording progress
 
 **Files:**
-- Modify: `server/api/readings.py`, `server/db/queries/progress.py`
-- Create: `server/progress.py`
+- Modify: `server/api/readings.py`, `server/db/queries/progress.py`, `server/progress.py` (created in Task 16)
 - Test: `tests/test_progress.py`
 
 **Interfaces:**
 - Consumes: `current_member`, `Participation`, `Book`.
-- Produces: `server.progress.to_pct(value: Decimal, unit: Literal["page","percent","minutes"], book: Book) -> Decimal`; `server.progress.to_page(pct: Decimal, book: Book) -> int | None`; `POST /api/readings/{id}/progress` taking `{value, unit}` and returning `{pct, page}`.
+- Produces: `server.progress.to_pct(value: Decimal, unit: Literal["page","percent","minutes"], book: Book) -> Decimal`, added beside the `to_page` Task 16 created; `server.progress.UnknownBookLength`; `POST /api/readings/{id}/progress` taking `{value, unit}` and returning `ProgressOut`.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -1222,7 +1266,7 @@ def test_progress_requires_having_joined(client, member, reading):
 - [ ] **Step 2: Run the tests to verify they fail**
 
 Run: `uv run pytest tests/test_progress.py -v`
-Expected: FAIL — `ModuleNotFoundError: No module named 'server.progress'`
+Expected: FAIL — `ImportError: cannot import name 'to_pct' from 'server.progress'`
 
 - [ ] **Step 3: Implement the conversion and the endpoint**
 
@@ -1236,7 +1280,7 @@ Expected: PASS (13 tests)
 - [ ] **Step 5: Commit**
 
 ```bash
-git add server/progress.py server/api/readings.py server/db/queries/progress.py tests/test_progress.py
+git add server/progress.py server/api/readings.py server/db/queries/progress.py tests/test_progress.py tests/conftest.py
 git commit -m "feat: record progress in pages, store it as a percentage"
 ```
 

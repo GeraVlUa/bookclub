@@ -23,10 +23,16 @@ the skill `superpowers:subagent-driven-development` or `superpowers:executing-pl
 
 Two calls the plan expects at stage 0, both recorded here when made:
 
-- **`fluent.runtime` or gettext for the bot's strings** — see plan Task 3, step 6. *Not yet
-  decided.*
-- **Which host** — Fly.io and Railway both fit; `docs/deployment.md` also has the free path
-  (Fly.io's monthly credit plus Neon). *Not yet decided.*
+- **`fluent.runtime` or gettext for the bot's strings** — **decided: keep `fluent.runtime`**
+  (2026-12-18, stage 0). Ukrainian's `one / few / many / other` categories all render correctly,
+  including fractions, so the gettext fallback is not needed and the project keeps one translation
+  format. Two warts to know about: Fluent returns errors in a list rather than raising, so `t()`
+  raises on them itself, and listing a bundle's message ids needs the private `_messages`
+  attribute.
+- **Which host** — *deliberately deferred by the owner.* Local work runs in Docker and is
+  tested through a tunnel (`cloudflared` or `ngrok`, either is fine). `docs/deployment.md` holds
+  the options, including the free path, for when it is worth deciding. Do not pick one early,
+  and do not add provider-specific configuration to the repository.
 
 When the status changes, update this section first — it is the most important one here.
 
