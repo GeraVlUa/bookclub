@@ -52,79 +52,75 @@ around for days while you edit code.
    tunnel address. That produces a link like `t.me/bookclub_dev_bot/app`.
 4. **Put the tokens in `.env`**, which is in `.gitignore` and never reaches git.
 
-## What goes in Docker and what does not
+## What goes in Docker
 
-Docker belongs here, but not for everything. The split:
+Everything. Postgres and the application both, and there is nothing to install on your machine
+beyond Docker itself — not Python, not `uv`.
 
-**In Docker: Postgres.** A database in a container is unambiguously good — nothing to install
-on macOS, the same version as production, and `docker compose down -v` wipes everything for a
-clean start in a second.
+That is a change from how this document first described things. The original plan kept the
+application outside Docker on the argument that a container costs you hot reload: every edit
+means a rebuild, and a "change a line, see the result" loop that stretches from half a second to
+half a minute is fatal for development. The argument was sound, but the premise was wrong. The
+`dev` image bind-mounts `./server`, `./locales` and `./tests` into the container and runs
+uvicorn with `--reload`, so an edit on your machine is an edit inside the container and the
+server reloads on save. You get the reload loop and a single install story at once.
 
-**Outside Docker: the application itself, while you are writing it.** The reason is hot reload.
-Once the code lives in a container, every edit means a rebuild, and the "change a line, see the
-result" loop stretches from half a second to half a minute. For development that is fatal.
+The compose file is two services:
 
-A container for the application is still needed — not for daily work, but to verify the build
-before deploying and to have something deployable. So in the compose file it sits behind a
-profile that does not come up by default.
+- **`db`** — `postgres:16`, on a named volume, with a healthcheck the app waits for. Its port is
+  deliberately **not** published to your machine: nothing outside the compose network needs it,
+  and `make psql` reaches it from inside. The password comes from `.env` and compose refuses to
+  start without it rather than inventing a default.
+- **`app`** — built from the `dev` stage, with the three bind mounts, on port 8000.
 
-Here is what that will look like (to be created at stage 0; shown now so it is not a surprise):
+The virtualenv lives at `/opt/venv`, outside `/app`, precisely so the bind mounts cannot shadow
+it.
 
-```yaml
-# docker-compose.yml
-services:
-  db:
-    image: postgres:17-alpine
-    environment:
-      POSTGRES_USER: bookclub
-      POSTGRES_PASSWORD: local
-      POSTGRES_DB: bookclub
-    ports: ["5432:5432"]
-    volumes: ["pgdata:/var/lib/postgresql/data"]
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U bookclub"]
-      interval: 5s
-
-  # Only comes up explicitly: docker compose --profile full up
-  # Day-to-day development runs without it.
-  app:
-    profiles: ["full"]
-    build: .
-    env_file: .env
-    ports: ["3000:3000"]
-    depends_on:
-      db: { condition: service_healthy }
-
-volumes:
-  pgdata:
-```
+Two things are **not** bind-mounted and therefore need `make restart` after you edit them:
+`alembic.ini` and the `Dockerfile` itself.
 
 ## What an ordinary day looks like
 
-Four terminals, and then you just write code:
+There is a `Makefile`; run `make` with no target to see every command. The ones you want:
 
 ```bash
-docker compose up -d db
+make up
+```
+
+That builds and starts both containers. The server comes up on port 8000 and reloads when you
+save. Then, in its own terminal, the tunnel:
+
+```bash
+make tunnel
+```
+
+Leave it running — remember that restarting it hands you a new address, which has to go back
+into BotFather. Everything else happens through short-lived commands rather than terminals you
+keep open:
+
+```bash
+make logs
 ```
 
 ```bash
-cloudflared tunnel --url http://localhost:5173
+make test
 ```
 
 ```bash
-uv run uvicorn server.main:app --reload
+make migrate
 ```
 
-```bash
-cd app && npm run dev
-```
+`make test ARGS="-k plural"` narrows the run to one thing while you iterate on it. `make shell`
+opens a shell inside the container when you want to poke around, and `make psql` opens the
+database.
 
-The Python side carries the API and the bot on long polling, reloading itself on save. Vite
-serves the front end with hot reload on 5173 and proxies `/api` through to uvicorn, so the
-tunnel only needs to point at Vite. Edit either side and the change is live.
+When something is badly wedged, `make restart` recreates the app container; `make reset-db`
+throws the database away and starts over, and asks you to type `yes` first because it takes
+your books and progress with it.
 
-In production these are one process; locally they are two, because that is what buys hot
-reload on both sides at once.
+The bot runs on long polling locally, inside that same container, so it needs no public URL.
+Only the mini app does, which is what the tunnel is for.
+
 
 ## The front end without Telegram
 
