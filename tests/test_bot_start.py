@@ -23,3 +23,11 @@ async def test_other_text_gets_no_reply(env):
     session = FakeSession()
     await dispatcher.feed_update(make_bot(session), private_message_update("hello"))
     assert session.sent_messages == []
+
+
+async def test_start_in_a_group_gets_no_reply(env):
+    # web_app buttons work only in a private chat, so the handler must not answer here.
+    session = FakeSession()
+    update = private_message_update("/start", chat_type="supergroup")
+    await dispatcher.feed_update(make_bot(session), update)
+    assert session.sent_messages == []

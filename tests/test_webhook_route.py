@@ -1,58 +1,53 @@
-from fastapi.testclient import TestClient
+import logging
 
-from server.bot.bot import get_bot
-from server.main import app
-from tests.fake_telegram import FakeSession, make_bot
+from tests.conftest import WEBHOOK_SECRET
 
-# A plain text message nobody handles: a valid update that does nothing.
-MINIMAL_UPDATE = {
-    "update_id": 1,
-    "message": {
-        "message_id": 1,
-        "date": 1_700_000_000,
-        "chat": {"id": 42, "type": "private"},
-        "from": {"id": 42, "is_bot": False, "first_name": "Ann"},
-        "text": "hello",
-    },
-}
 HEADER = "X-Telegram-Bot-Api-Secret-Token"
 
 
-def test_webhook_rejects_a_missing_secret(client):
-    assert client.post("/tg/webhook", json=MINIMAL_UPDATE).status_code == 403
+def message_update(text: str, update_id: int = 1) -> dict:
+    update = {
+        "update_id": update_id,
+        "message": {
+            "message_id": 1,
+            "date": 1_700_000_000,
+            "chat": {"id": 42, "type": "private"},
+            "from": {"id": 42, "is_bot": False, "first_name": "Ann"},
+            "text": text,
+        },
+    }
+    if text.startswith("/"):
+        update["message"]["entities"] = [{"type": "bot_command", "offset": 0, "length": len(text)}]
+    return update
 
 
-def test_webhook_rejects_a_wrong_secret(client):
-    r = client.post("/tg/webhook", json=MINIMAL_UPDATE, headers={HEADER: "wrong"})
-    assert r.status_code == 403
+START = message_update("/start")
 
 
-def test_webhook_accepts_the_configured_secret(client):
-    r = client.post("/tg/webhook", json=MINIMAL_UPDATE, headers={HEADER: "s"})
+def test_webhook_rejects_a_missing_secret(client, bot_session):
+    assert client.post("/tg/webhook", json=START).status_code == 403
+    assert bot_session.calls == []
+
+
+def test_webhook_rejects_a_wrong_empty_or_non_ascii_secret(client, bot_session):
+    for bad in ("wrong", "", WEBHOOK_SECRET[:-1], "секрет-секрет-секрет".encode()):
+        r = client.post("/tg/webhook", json=START, headers={HEADER: bad})
+        assert r.status_code == 403, bad
+    # A real /start that would be answered: nothing may reach the dispatcher.
+    assert bot_session.calls == []
+
+
+def test_webhook_accepts_the_configured_secret(client, bot_session):
+    r = client.post("/tg/webhook", json=START, headers={HEADER: WEBHOOK_SECRET})
     assert r.status_code == 200
+    assert len(bot_session.sent_messages) == 1
 
 
-def test_webhook_feeds_the_update_to_the_dispatcher(env):
-    session = FakeSession()
-    app.dependency_overrides[get_bot] = lambda: make_bot(session)
-    try:
-        with TestClient(app) as c:
-            r = c.post(
-                "/tg/webhook",
-                headers={HEADER: "s"},
-                json={
-                    "update_id": 2,
-                    "message": {
-                        "message_id": 1,
-                        "date": 1_700_000_000,
-                        "chat": {"id": 42, "type": "private"},
-                        "from": {"id": 42, "is_bot": False, "first_name": "Ann"},
-                        "text": "/start",
-                        "entities": [{"type": "bot_command", "offset": 0, "length": 6}],
-                    },
-                },
-            )
-        assert r.status_code == 200
-        assert len(session.sent_messages) == 1
-    finally:
-        app.dependency_overrides.clear()
+def test_webhook_acknowledges_an_update_that_fails_to_process(client, bot_session, caplog):
+    # Telegram redelivers on a 5xx, so a poison update must be logged and acknowledged.
+    with caplog.at_level(logging.ERROR, logger="server.bot.webhook"):
+        r = client.post(
+            "/tg/webhook", json={"not": "an update"}, headers={HEADER: WEBHOOK_SECRET}
+        )
+    assert r.status_code == 200
+    assert any(rec.exc_info for rec in caplog.records)

@@ -15,3 +15,11 @@ def test_database_url_must_be_async_driver(env):
     env.setenv("DATABASE_URL", "postgresql://u@h/d")
     with pytest.raises(ValidationError):
         Settings()
+
+
+@pytest.mark.parametrize("secret", ["", "short", "x" * 15])
+def test_webhook_secret_must_not_be_empty_or_short(env, secret):
+    # An empty secret means Telegram sends no header at all: an open webhook.
+    env.setenv("WEBHOOK_SECRET", secret)
+    with pytest.raises(ValidationError):
+        Settings()

@@ -4,6 +4,8 @@ from typing import Literal
 from pydantic import field_validator
 from pydantic_settings import BaseSettings
 
+MIN_WEBHOOK_SECRET_LENGTH = 16
+
 
 class Settings(BaseSettings):
     env: Literal["development", "production"]
@@ -15,6 +17,17 @@ class Settings(BaseSettings):
     dev_fake_user: str | None = None
     # Set RUN_BOT=false to serve the API without touching Telegram at all.
     run_bot: bool = True
+
+    @field_validator("webhook_secret")
+    @classmethod
+    def webhook_secret_is_not_trivial(cls, value: str) -> str:
+        # Telegram sends the secret header only when a non-empty secret was registered, so an
+        # empty or tiny value does not weaken the webhook check, it removes it.
+        if len(value) < MIN_WEBHOOK_SECRET_LENGTH:
+            raise ValueError(
+                f"WEBHOOK_SECRET must be at least {MIN_WEBHOOK_SECRET_LENGTH} characters"
+            )
+        return value
 
     @field_validator("database_url")
     @classmethod

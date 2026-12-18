@@ -40,4 +40,7 @@ async def run_polling(bot: Bot, dp: Dispatcher) -> None:
             "The API is still serving. Set a real token from @BotFather in .env and restart."
         )
     except Exception:
-        logger.exception("Polling stopped with an unexpected error: the bot is not running.")
+        logger.exception(
+            "Polling stopped with an unexpected error: the bot is not running. "
+            "A network failure at boot lands here too, so check the connection before the token."
+        )

@@ -47,14 +47,14 @@ def make_bot(session: FakeSession | None = None) -> Bot:
     return Bot("123:abc", session=session or FakeSession())
 
 
-def private_message_update(text: str, update_id: int = 1) -> Update:
+def private_message_update(text: str, update_id: int = 1, chat_type: str = "private") -> Update:
     return Update.model_validate(
         {
             "update_id": update_id,
             "message": {
                 "message_id": 10,
                 "date": 1_700_000_000,
-                "chat": {"id": 42, "type": "private", "first_name": "Ann"},
+                "chat": {"id": 42, "type": chat_type, "first_name": "Ann"},
                 "from": {"id": 42, "is_bot": False, "first_name": "Ann"},
                 "text": text,
                 "entities": [{"type": "bot_command", "offset": 0, "length": len(text)}]

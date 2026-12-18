@@ -9,10 +9,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import create_async_engine
 
+WEBHOOK_SECRET = "test-webhook-secret-0123"
+
 REQUIRED_ENV = {
     "ENV": "development",
     "BOT_TOKEN": "123:abc",
-    "WEBHOOK_SECRET": "s",
+    "WEBHOOK_SECRET": WEBHOOK_SECRET,
     "DATABASE_URL": "postgresql+asyncpg://u@h/d",
     "PUBLIC_URL": "https://example.test",
     "JWT_SECRET": "j",
@@ -28,13 +30,31 @@ def env(monkeypatch):
     monkeypatch.delenv("DEV_FAKE_USER", raising=False)
     from server.config import get_settings
 
+    from server.bot import bot as bot_module
+
     get_settings.cache_clear()
+    bot_module.get_bot.cache_clear()
     yield monkeypatch
+    # Undo patches first (a test may replace get_bot), then drop anything built from them.
+    monkeypatch.undo()
     get_settings.cache_clear()
+    bot_module.get_bot.cache_clear()
 
 
 @pytest.fixture
-def client(env):
+def bot_session(env):
+    """The one Bot the app sees in tests: backed by a fake session, never the network."""
+    from server.bot import bot as bot_module
+    from tests.fake_telegram import FakeSession, make_bot
+
+    session = FakeSession()
+    bot = make_bot(session)
+    env.setattr(bot_module, "get_bot", lambda: bot)
+    return session
+
+
+@pytest.fixture
+def client(env, bot_session):
     from server.main import app
 
     with TestClient(app) as c:

@@ -27,6 +27,8 @@ def test_app_serves_health_when_the_bot_is_not_running(env):
     session = FakeSession(unauthorized=True)
     env.setattr(bot_module, "get_bot", lambda: make_bot(session))
     with TestClient(app) as c:
-        time.sleep(0.2)  # let the background polling task make its one attempt
+        deadline = time.monotonic() + 5
+        while not session.calls and time.monotonic() < deadline:
+            time.sleep(0.01)  # wait for the background task's one attempt
         assert c.get("/health").status_code == 200
     assert len(session.calls) == 1
