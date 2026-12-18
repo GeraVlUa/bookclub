@@ -17,7 +17,7 @@ def test_database_url_must_be_async_driver(env):
         Settings()
 
 
-@pytest.mark.parametrize("secret", ["", "short", "x" * 15])
+@pytest.mark.parametrize("secret", ["", "short", "x" * 15, " " * 20, "  short  " + " " * 10, "CHANGEME"])
 def test_webhook_secret_must_not_be_empty_or_short(env, secret):
     # An empty secret means Telegram sends no header at all: an open webhook.
     env.setenv("WEBHOOK_SECRET", secret)

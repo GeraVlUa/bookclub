@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     def webhook_secret_is_not_trivial(cls, value: str) -> str:
         # Telegram sends the secret header only when a non-empty secret was registered, so an
         # empty or tiny value does not weaken the webhook check, it removes it.
-        if len(value) < MIN_WEBHOOK_SECRET_LENGTH:
+        if len(value.strip()) < MIN_WEBHOOK_SECRET_LENGTH:
             raise ValueError(
                 f"WEBHOOK_SECRET must be at least {MIN_WEBHOOK_SECRET_LENGTH} characters"
             )
