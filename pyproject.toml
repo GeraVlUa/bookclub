@@ -22,7 +22,7 @@ dependencies = [
 dev = [
     "pytest",
     "pytest-asyncio",
-    "httpx",
+    "httpx2",
 ]
 
 [tool.uv]

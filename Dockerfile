@@ -3,7 +3,7 @@
 # ---- dev: development image, source is bind-mounted and uvicorn reloads on edits ----
 FROM python:3.12-slim AS dev
 
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /uvx /bin/
 
 # The virtualenv lives outside /app so bind mounts never shadow it.
 ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
@@ -13,7 +13,7 @@ ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
 WORKDIR /app
 
 COPY pyproject.toml uv.lock* ./
-RUN uv sync
+RUN uv sync --frozen
 
 COPY server ./server
 COPY locales ./locales
