@@ -71,3 +71,29 @@ async def test_migrated_schema_enforces_constraints(migrated_db):
     assert await fails(
         "INSERT INTO progress (club_id, participation_id, pct, raw_value, raw_unit) "
         "VALUES (1, 1, 100.01, 1, 'page')")
+
+
+async def test_migration_matches_models(migrated_db):
+    # A model edited without a new migration shows up here as a non-empty diff.
+    from alembic.autogenerate import compare_metadata
+    from alembic.migration import MigrationContext
+
+    def diff(conn):
+        ctx = MigrationContext.configure(conn, opts={"compare_type": True})
+        return compare_metadata(ctx, Base.metadata)
+
+    async with migrated_db.engine.connect() as conn:
+        assert await conn.run_sync(diff) == []
+
+
+def test_importing_session_needs_no_settings(monkeypatch):
+    import importlib
+    import sys
+
+    from server.config import get_settings
+
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    get_settings.cache_clear()
+    sys.modules.pop("server.db.session", None)
+    importlib.import_module("server.db.session")
+    get_settings.cache_clear()
