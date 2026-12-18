@@ -1,0 +1,173 @@
+"""Schema of design doc section 7.2.
+
+Every table carries club_id (clubs itself is keyed by its own id).
+"""
+
+from datetime import date, datetime
+from decimal import Decimal
+
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    Enum,
+    ForeignKey,
+    LargeBinary,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+RAW_UNITS = ("page", "percent", "minutes")
+READING_STATUSES = ("planned", "active", "finished", "cancelled")
+ATTENDANCE_STATES = ("going", "maybe", "no")
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+def _created_at() -> Mapped[datetime]:
+    return mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Club(Base):
+    __tablename__ = "clubs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tg_chat_id: Mapped[int] = mapped_column(BigInteger, unique=True)
+    title: Mapped[str] = mapped_column(String)
+    locale: Mapped[str] = mapped_column(String, server_default="en")
+    # IANA name, used to render discussion times.
+    timezone: Mapped[str] = mapped_column(String, server_default="UTC")
+    created_at: Mapped[datetime] = _created_at()
+
+
+class Member(Base):
+    __tablename__ = "members"
+    __table_args__ = (UniqueConstraint("club_id", "tg_user_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    club_id: Mapped[int] = mapped_column(ForeignKey("clubs.id"))
+    tg_user_id: Mapped[int] = mapped_column(BigInteger)
+    first_name: Mapped[str] = mapped_column(String)
+    username: Mapped[str | None] = mapped_column(String)
+    photo_url: Mapped[str | None] = mapped_column(String)
+    # Null means "follow the club".
+    locale: Mapped[str | None] = mapped_column(String)
+    dm_allowed: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    first_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    last_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class Book(Base):
+    __tablename__ = "books"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    club_id: Mapped[int] = mapped_column(ForeignKey("clubs.id"))
+    title: Mapped[str] = mapped_column(String)
+    author: Mapped[str | None] = mapped_column(String)
+    pages: Mapped[int | None] = mapped_column()
+    cover_mime: Mapped[str | None] = mapped_column(String)
+    cover_bytes: Mapped[bytes | None] = mapped_column(LargeBinary)
+    added_by: Mapped[int | None] = mapped_column(ForeignKey("members.id"))
+    created_at: Mapped[datetime] = _created_at()
+
+
+class Reading(Base):
+    __tablename__ = "readings"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    club_id: Mapped[int] = mapped_column(ForeignKey("clubs.id"))
+    book_id: Mapped[int] = mapped_column(ForeignKey("books.id"))
+    # Plain text ("Group A"); tells parallel readings apart.
+    group_label: Mapped[str | None] = mapped_column(String)
+    starts_on: Mapped[date | None] = mapped_column(Date)
+    ends_on: Mapped[date | None] = mapped_column(Date)
+    discussion_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(
+        Enum(*READING_STATUSES, name="reading_status"), server_default="planned"
+    )
+    announce_message_id: Mapped[int | None] = mapped_column(BigInteger)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("members.id"))
+    created_at: Mapped[datetime] = _created_at()
+
+
+class Participation(Base):
+    __tablename__ = "participations"
+    __table_args__ = (UniqueConstraint("reading_id", "member_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    club_id: Mapped[int] = mapped_column(ForeignKey("clubs.id"))
+    reading_id: Mapped[int] = mapped_column(ForeignKey("readings.id"))
+    member_id: Mapped[int] = mapped_column(ForeignKey("members.id"))
+    joined_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    rating: Mapped[int | None] = mapped_column()
+
+
+class Progress(Base):
+    """Append-only log; the current position is the latest row."""
+
+    __tablename__ = "progress"
+    __table_args__ = (CheckConstraint("pct BETWEEN 0 AND 100", name="progress_pct_range"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    club_id: Mapped[int] = mapped_column(ForeignKey("clubs.id"))
+    participation_id: Mapped[int] = mapped_column(ForeignKey("participations.id"))
+    # Canonical position in the book, 0..100.
+    pct: Mapped[Decimal] = mapped_column(Numeric(5, 2))
+    # What the person actually typed.
+    raw_value: Mapped[Decimal] = mapped_column(Numeric)
+    raw_unit: Mapped[str] = mapped_column(Enum(*RAW_UNITS, name="raw_unit"))
+    created_at: Mapped[datetime] = _created_at()
+
+
+class Note(Base):
+    __tablename__ = "notes"
+    __table_args__ = (CheckConstraint("pct BETWEEN 0 AND 100", name="notes_pct_range"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    club_id: Mapped[int] = mapped_column(ForeignKey("clubs.id"))
+    participation_id: Mapped[int] = mapped_column(ForeignKey("participations.id"))
+    # Position in the book the note is anchored to; the spoiler rule compares against it.
+    pct: Mapped[Decimal] = mapped_column(Numeric(5, 2))
+    body: Mapped[str] = mapped_column(Text)
+    # A note to self, visible only to its author.
+    is_private: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    created_at: Mapped[datetime] = _created_at()
+
+
+class Attendance(Base):
+    __tablename__ = "attendance"
+
+    club_id: Mapped[int] = mapped_column(ForeignKey("clubs.id"), primary_key=True)
+    reading_id: Mapped[int] = mapped_column(ForeignKey("readings.id"), primary_key=True)
+    member_id: Mapped[int] = mapped_column(ForeignKey("members.id"), primary_key=True)
+    # Said in advance.
+    state: Mapped[str] = mapped_column(Enum(*ATTENDANCE_STATES, name="attendance_state"))
+    # Set by an admin after the discussion.
+    attended: Mapped[bool | None] = mapped_column(Boolean)
+
+
+class Wish(Base):
+    """A personal "Want to read" list, not a club one."""
+
+    __tablename__ = "wishes"
+
+    club_id: Mapped[int] = mapped_column(ForeignKey("clubs.id"), primary_key=True)
+    member_id: Mapped[int] = mapped_column(ForeignKey("members.id"), primary_key=True)
+    book_id: Mapped[int] = mapped_column(ForeignKey("books.id"), primary_key=True)
+    created_at: Mapped[datetime] = _created_at()

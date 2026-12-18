@@ -15,6 +15,7 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen
 
+COPY alembic.ini ./
 COPY server ./server
 COPY locales ./locales
 COPY tests ./tests
