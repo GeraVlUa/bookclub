@@ -33,8 +33,8 @@ def test_unsupported_member_locale_falls_through_to_the_club():
         (5, "5 книжок"),
         (11, "11 книжок"),  # teens are "many", not "one"
         (12, "12 книжок"),  # ... and not "few"
-        (22, "22 книжки"),
         (21, "21 книжка"),
+        (22, "22 книжки"),
         (1.5, "1,5 книжки"),  # fraction: "other" category, decimal comma
     ],
 )
@@ -66,19 +66,20 @@ def test_message_called_without_its_argument_raises():
         t("uk", "books-count")
 
 
-def _number_selectors(path):
-    """Yield (message id, variant keys) for every select expression in a file."""
-    resource = FluentParser().parse(path.read_text(encoding="utf-8"))
+def _selectors(resource):
+    """Yield (message id, variant keys) for every select expression, attributes included."""
     for entry in resource.body:
         if not isinstance(entry, ast.Message):
             continue
-        stack = [entry.value]
+        stack = [entry.value] + [attr.value for attr in entry.attributes]
         while stack:
             node = stack.pop()
+            if node is None:
+                continue
             if isinstance(node, ast.SelectExpression):
-                yield entry.id.name, {v.key.name for v in node.variants if isinstance(v.key, ast.Identifier)}
-                for variant in node.variants:
-                    stack.append(variant.value)
+                keys = {v.key.name for v in node.variants if isinstance(v.key, ast.Identifier)}
+                yield entry.id.name, keys
+                stack.extend(v.value for v in node.variants)
             elif isinstance(node, ast.Pattern):
                 stack.extend(e.expression for e in node.elements if isinstance(e, ast.Placeable))
             elif isinstance(node, ast.Placeable):
@@ -86,7 +87,14 @@ def _number_selectors(path):
 
 
 def test_every_ukrainian_plural_selector_has_all_four_categories():
+    resource = FluentParser().parse((LOCALES_DIR / "uk.ftl").read_text(encoding="utf-8"))
+    junk = [e for e in resource.body if isinstance(e, ast.Junk)]
+    assert not junk, f"uk.ftl has unparsable entries: {[j.content for j in junk]}"
+
     required = {"one", "few", "many", "other"}
-    for key, variants in _number_selectors(LOCALES_DIR / "uk.ftl"):
-        if variants & required:  # a plural selector, not a gender/other switch
-            assert required <= variants, f"{key} is missing {required - variants}"
+    # `other` is also the default of non-plural switches (gender, ...), so a select
+    # counts as a plural selector only if it uses at least one of one/few/many.
+    plural = [(k, v) for k, v in _selectors(resource) if v & {"one", "few", "many"}]
+    assert plural, "no plural selector found: books-count exists, so the walk is broken"
+    for key, variants in plural:
+        assert required <= variants, f"{key} is missing {required - variants}"
