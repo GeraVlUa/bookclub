@@ -1,0 +1,108 @@
+# Project context
+
+## What this is
+
+A Telegram bot and mini app for a real book club — **Пліткарський 💋 Книжковий Клуб**
+(@bookclub_gossip), around 30 members. The club reads in rounds: a week or a month per book,
+sometimes two books at once for different groups, with an online discussion at the end of each
+round.
+
+The app gives what the group chat cannot: seeing your own progress next to the progress of
+everyone reading the same book, and leaving thoughts about a book without spoiling it for
+whoever has not got there yet.
+
+## Status as of 18 December 2026
+
+**There is no code yet, and the design is approved.** Brainstorming is done, every screen is
+mocked up, the design doc is written, reviewed and **approved by the owner**, and the
+implementation plan for stages 0–3 is written.
+
+Next: execute `docs/superpowers/plans/2026-12-18-bookclub-stages-0-3.md`, task by task, with
+the skill `superpowers:subagent-driven-development` or `superpowers:executing-plans`. Stages
+4–7 get their own plan once stage 3 lands.
+
+Two calls the plan expects at stage 0, both recorded here when made:
+
+- **`fluent.runtime` or gettext for the bot's strings** — see plan Task 3, step 6. *Not yet
+  decided.*
+- **Which host** — Fly.io and Railway both fit; `docs/deployment.md` also has the free path
+  (Fly.io's monthly credit plus Neon). *Not yet decided.*
+
+When the status changes, update this section first — it is the most important one here.
+
+## Where things are
+
+| Path | What it is |
+|---|---|
+| `docs/superpowers/specs/2026-12-18-bookclub-design.md` | **The main document.** Schema, API, access control, stages, and every decision with its reasoning. Read it before doing anything. |
+| `docs/local-dev.md` | How to run and test locally: the tunnel for the mini app, Postgres in Docker, two bots, debugging inside Telegram. |
+| `docs/structure.md` | The file tree, what each package may import, and which three files carry the silent-failure invariants. |
+| `docs/deployment.md` | What production looks like: one container plus Postgres, webhook vs page load, environment variables, backups, cost. |
+| `docs/mockups/all-screens.html` | Five app tabs plus the admin section. The approved look. |
+| `docs/mockups/admin-add-book.html` | The new-reading form and the chat announcement. |
+| `docs/mockups/home-gossip.html` | Light and dark themes side by side. |
+| `docs/mockups/home-directions.html` | Archive: two early directions predating the club's identity. Not chosen. |
+
+The mockups open with a double click, no server needed. Markup can be lifted from them
+directly — it is working HTML, not pictures.
+
+## Decisions that must not be broken quietly
+
+Each has a reason recorded in the design doc. If one seems worth changing, read the reason
+first, then ask the owner.
+
+1. **Admin rights come from Telegram** (`getChatMember`). There is no separate role system and
+   there will not be one. Promote someone in the group and she is an admin in the app.
+2. **Spoiler filtering happens on the server.** Hidden text must never reach the client at all.
+   Hiding it in the interface is not filtering.
+3. **Every table carries `club_id`**, even with one club. It is preparation for several.
+4. **Progress is stored as a percentage** but entered and displayed as pages. Because of audio
+   and e-book editions.
+5. **Groups are isolated from each other**, even when reading the same book.
+6. **Covers live in Postgres**, not in separate storage.
+7. **The app theme is always light**, regardless of the Telegram theme.
+8. **The app is not a reader.** There is no book text; progress is typed by hand.
+9. **English is the default locale, and the locale belongs to the club**, not to the
+   installation or to the phone. Resolution is `members.locale ?? clubs.locale ?? 'en'`. Bot
+   messages always use the club locale, because a group message is read by everyone.
+10. **Every user-visible string goes through the translation function**, from the first screen
+    written. Retrofitting i18n means touching the whole project.
+11. **The development fake user exists only in `development`.** Gated by two conditions at once
+    (`ENV` and an explicit variable), checked in one place, `server/auth/dev_user.py`. It is the
+    one deliberate authorization bypass in the project and must be covered by a test.
+
+## Telegram constraints, verified against the documentation
+
+- The bot **cannot enumerate group members**, only check one specific person. So no member list
+  exists: a member appears in the database when she first opens the app.
+- The club lives in an **ordinary group**, not a channel. The bot must be an admin there.
+- `web_app` buttons work **only in a private chat**. In the group, the announcement carries a
+  plain `url` button to `https://t.me/<bot>/<app>?startapp=reading_<id>`.
+- The appearance of the bot's messages in a chat **cannot be customized**. Branding in the chat
+  is carried by images. Inside the mini app the opposite is true: everything is customizable.
+
+## How to work here
+
+- **Documentation, code, comments and commit messages are in English.**
+- **The product is multilingual, English by default.** English and Ukrainian ship first; the
+  club picks its language when the bot joins the group. Translation files are Fluent `.ftl` in a
+  top-level `locales/`, read by the server (`fluent.runtime`) and the app (`@fluent/react`).
+  Fluent is there for Ukrainian plural categories, which appear on almost every screen.
+  aiogram's own gettext-based i18n is deliberately not used — one format, not two.
+- **Content is never translated.** Book titles, authors, notes, group labels and the club's own
+  name are shown exactly as entered. Only interface strings are translated.
+- **Nothing may depend on string length.** The mockups were drawn in Ukrainian; other languages
+  run longer. No fixed-width buttons, no single-line assumptions.
+- Stack: **FastAPI + aiogram + APScheduler + Postgres** on the server, **React + Vite** for the
+  mini app. One repository, one process, one container. The owner chose Python over an
+  all-TypeScript stack; design doc section 6 records what that costs and how it is contained.
+- **`app/src/api/types.ts` is generated** from the server's OpenAPI schema by
+  `openapi-typescript`. Committed, never hand-edited. CI regenerates it and fails if the result
+  differs — that check is the only thing stopping the two languages from drifting apart.
+- Required tests once there is code: the spoiler rule, `initData` validation, and the fake user
+  being impossible in production. All three fail quietly — they live in `server/api/notes.py`,
+  `server/auth/init_data.py` and `server/auth/dev_user.py`.
+- Local runs: the bot uses long polling (no public URL needed), the mini app needs a tunnel
+  because Telegram requires HTTPS. Details in `docs/local-dev.md`.
+- The mockups are the source of truth for the look. Departing from them is allowed, but
+  deliberately and out loud.

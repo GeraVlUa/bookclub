@@ -1,0 +1,541 @@
+# Telegram book club: bot + mini app
+
+**Date:** 2026-12-18
+**Status:** approved 2026-12-18 — plan at `docs/superpowers/plans/2026-12-18-bookclub-stages-0-3.md`
+**Club:** Пліткарський 💋 Книжковий Клуб (@bookclub_gossip), ~30 members
+
+---
+
+## 1. Why this exists
+
+The club reads in rounds — a week or a month per book, sometimes two books at once for
+different groups — and each round ends in an online discussion. All of it currently lives in
+the group chat: who joined, who is on which page, who will finish before the discussion. In a
+chat that is visible for about a second and then sinks.
+
+The app should give what a chat cannot: **your own progress and the progress of everyone
+reading the same book**, side by side, at any moment. Plus an accumulating history — what the
+club has read, how many discussions there were, who took part — because the club already
+publishes that kind of summary once a year by hand.
+
+The second reason is less obvious but matters more day to day: **spoilers**. In a chat you
+cannot write a thought about the middle of a book without ruining it for whoever is still at
+the start. In the app you can: a thought is anchored to a page, and you only see the ones that
+do not run ahead of you. That is the main reason to open the app rather than the chat.
+
+---
+
+## 2. Goals
+
+1. A member marks what page she is on in two taps, and sees where everyone else is.
+2. An admin plans a reading — book, reading window, discussion date — and publishes the
+   announcement to the chat in one action.
+3. The club accumulates history: a shelf of what was read, yearly statistics, discussion
+   attendance.
+4. Thoughts about a book can be left without risking someone else's read.
+5. The app looks like this club, not like a default Telegram app.
+
+## 3. Non-goals
+
+- **Not a reader.** No book text in the app, ever. Progress is typed by hand.
+- **Not a book catalogue.** No Goodreads or Google Books integration in the first version.
+  Books are entered through the admin screen.
+- **Not a chat.** Conversation stays in Telegram. The app holds only page-anchored thoughts.
+- **Not a social network.** No feed, no following, no likes on profiles.
+- **Not a web app.** It runs inside Telegram only. Outside it, redirect to the bot.
+- **Not a multi-club service.** One club running now. The schema is ready for more (see 7.2).
+- **Not translating what members write.** Book titles, notes, group labels and the club's own
+  name are content, not interface. They are stored and shown exactly as entered, in whatever
+  language they were written.
+
+## 4. Anti-goals — what would make this a failure even if it technically works
+
+- **The admin has to maintain a member list by hand.** If an admin must "add" anyone, we have
+  lost. A member must appear by herself the first time she opens the app.
+- **A separate login or a separate admin system.** Rights must come from Telegram itself.
+- **Logging progress takes more than two taps.** If it is a ritual, nobody will do it.
+- **A spoiler leaked.** One ruined book and the feature has no trust left.
+- **It looks like a generated admin panel.** The club has a strong visual identity (hot pink,
+  XOXO, lipstick marks, crumpled paper). An app that does not carry it is a stranger.
+
+---
+
+## 5. Constraints
+
+### 5.1 Telegram, verified against the documentation
+
+| Constraint | Consequence for the design |
+|---|---|
+| **The club lives in an ordinary group (supergroup)**, not a channel. Confirmed by the owner. | `getChatMember` reliably returns a status for any member, not only for admins — the authorization in 7.3 works for everyone. One `tg_chat_id`, not two. The bot must be a group admin to post announcements. |
+| The bot **cannot enumerate group members**. `getChatMember` only checks one specific user. | There is no member list out of the box. A member materializes in the database the first time she opens the app. "30 members" in the statistics means "30 who have opened it at least once". |
+| `web_app` buttons (`InlineKeyboardButton.web_app`, `KeyboardButton.web_app`) work **only in a private chat** with the bot. | The group announcement cannot carry an "Open app" button of that type. We use a plain `url` button pointing at the **direct link**: `https://t.me/<bot>/<app>?startapp=reading_<id>`. Those links open from anywhere, and `startapp` (up to 512 characters) carries which reading to open. |
+| `initData` is signed by Telegram and validated server-side with the bot secret. | Identity cannot be forged. This is the foundation of authorization — there will be no login of our own at all. |
+| Chat and profile accent colors are a fixed numbered Telegram palette (`accent_color_id`). Bot messages render in the reader's own theme. | Branding in the chat is carried by **images**, not colors. An announcement is always a picture: the cover on a branded background. |
+| Inside the mini app Telegram imposes nothing: `themeParams` is an offer that can be ignored. `setHeaderColor` accepts an arbitrary color since Bot API 6.9, `setBackgroundColor` since 6.1, `setBottomBarColor` since 7.10. | The pink theme works in full, including the chrome around the page. |
+| `shareToStory` is available since Bot API 7.8. | The "share to stories" button on the statistics screen is real. |
+
+### 5.2 Other
+
+- **The app is multilingual, English by default.** The locale is picked per club when the bot
+  is added to the group. English and Ukrainian ship first; a third language is a file, not a
+  project. See 7.9. (Documentation and code are English either way — see the repo's
+  `CLAUDE.md`.)
+- **The scale is tiny:** ~30 people, a couple of readings at a time, dozens of books a year.
+  That rules out anything whose purpose is to optimize load.
+- **Budget** around $5/month, one owner, no support team.
+- **One developer**, who will not be reading this code every day either. So: as few moving
+  parts as possible, and as few services that can fail silently.
+
+---
+
+## 6. Approaches
+
+### Considered
+
+**A. Python: FastAPI + aiogram, React on the front end.** One repository, one container.
+FastAPI serves the API and the built mini app; the bot webhook is a route on the same app.
+*Downside:* two languages in one project, so entity shapes exist in both Pydantic and
+TypeScript. Mitigated by generation — see below.
+
+**B. One TypeScript monolith.** grammY (bot) + Hono (API) + React/Vite + Postgres, types
+shared directly between front end and back end through a `shared` package.
+*Downside:* none of substance at this scale; it was the original recommendation purely because
+one language means one definition of every type.
+
+**C. Cloudflare Workers + D1 + R2.** Effectively free at this scale, with reminders on Cron
+Triggers. FastAPI itself does run there — Python Workers ship an ASGI server for exactly this.
+*Downside:* the free plan allows **10 ms of CPU per request**, and the runtime is Pyodide, so
+only pure-Python and PyEmscripten wheels install. aiogram is built on aiohttp and does not
+install; the Bot API would have to be called by hand. Postgres is not a Cloudflare product — D1
+is SQLite, and reaching a real Postgres needs Hyperdrive plus a JavaScript driver through the
+FFI. Covers would move from the database to R2. Three rewrites to save about $5 a month.
+Rejected — but see `docs/deployment.md` for the part of Cloudflare that is worth using.
+
+### Chosen: **A**
+
+**This is the owner's decision, not a recommendation of mine.** I had recommended B, on the
+grounds that a single language means every entity is described exactly once. The owner chose
+FastAPI; that is their call and it is recorded here so the reasoning is not lost.
+
+The one real cost of A is that `Reading`, `Member`, `Progress` and `Note` now exist twice —
+as Pydantic models on the server and as TypeScript types in the app — and hand-syncing them
+would guarantee drift. So we do not hand-sync them:
+
+> FastAPI generates an OpenAPI schema from the Pydantic models automatically.
+> `openapi-typescript` turns that schema into `app/src/api/types.ts` as a build step.
+> The generated file is committed, never edited, and regenerating it is part of the build.
+
+A server-side shape change that the front end has not caught up with then fails at `tsc`, not
+at runtime in someone's Telegram. That recovers most of what approach B gave for free. What it
+does not recover: the check only runs when someone regenerates, so regeneration belongs in CI
+rather than in a developer's memory.
+
+---
+
+## 7. Implementation decisions
+
+### 7.1 Shape of the system
+
+One process, one container:
+
+```
+bookclub/
+  server/      FastAPI + aiogram + APScheduler, one ASGI app
+  app/         React + Vite, the mini app
+  locales/     Fluent .ftl files, read by both
+```
+
+The server serves both the API and the built front end — one origin, no CORS.
+
+**The bot is a route, not a second service.** aiogram 3 can take an update from any web
+framework: a FastAPI endpoint validates the JSON into an `Update` and hands it to
+`dispatcher.feed_update(bot, update)`. So the webhook is `POST /tg/webhook` on the same ASGI
+app as everything else, protected by the `secret_token` passed to `set_webhook` on startup.
+Locally the bot runs on long polling instead, so no tunnel is needed for it. See
+`docs/local-dev.md`.
+
+Layout detail is in `docs/structure.md`.
+
+**One repository, not two.** With the server in Python and the app in TypeScript, the
+temptation to split them is stronger than it was — and it is still the wrong call. The
+generated type boundary only works if both sides sit in one commit: regenerating
+`app/src/api/types.ts` from the server's schema and checking it in CI requires both to be
+present. Split the repository and that check becomes a cross-repo dance that will be skipped
+the first time someone is in a hurry. One repo also means one deploy, so the API and the mini
+app can never drift out of version with each other.
+
+Splitting would start to make sense if the mini app were deployed separately from the API (to a
+CDN, say) or if different people owned the parts. Neither is true, and the first is actively
+undesirable here — serving both from one origin is what removes CORS from the picture.
+
+### 7.2 Data
+
+Postgres. **Every table carries `club_id` from day one**, even though there is one club. This
+is the single concession to the future: adding a second club later becomes configuration
+rather than a rewrite. Everything else is written for one club.
+
+```sql
+clubs          (id, tg_chat_id, title, locale, timezone, created_at)
+                -- locale: 'en' by default, chosen when the bot joins the group
+                -- timezone: IANA name, used to render discussion times
+members        (id, club_id, tg_user_id, first_name, username, photo_url,
+                locale, dm_allowed, first_seen_at, last_seen_at)
+                -- locale: null means "follow the club"
+
+                unique (club_id, tg_user_id)
+books          (id, club_id, title, author, pages, cover_mime, cover_bytes,
+                added_by, created_at)
+readings       (id, club_id, book_id, group_label, starts_on, ends_on,
+                discussion_at, status, announce_message_id, created_by, created_at)
+participations (id, reading_id, member_id, joined_at, finished_at, rating)
+progress       (id, participation_id, pct, raw_value, raw_unit, created_at)
+                -- append-only; pct numeric(5,2) — canonical position 0..100
+                -- raw_unit: page | percent | minutes (what the person actually typed)
+notes          (id, participation_id, pct, body, is_private, created_at)
+attendance     (club_id, reading_id, member_id, state, attended)
+                -- state: going | maybe | no (said in advance)
+                -- attended: boolean, set by an admin after the discussion
+wishes         (club_id, member_id, book_id, created_at)   -- the "Want to read" shelf filter
+```
+
+Decisions inside the schema:
+
+- **`progress` is a log, not a column.** Current position is the latest row. One extra query,
+  but it gives the pace chart and the "year in numbers" summary — which the club publishes
+  anyway — for free.
+- **The canonical unit of progress is a percentage, not a page.** Input can be whatever is
+  convenient: a page (the default, computed against `books.pages`), a percentage, or audio
+  minutes; `raw_value` and `raw_unit` keep what the person actually entered. The reason: both
+  the percentage and the spoiler protection rest on a position in the book, and page 214 in a
+  paperback, in an e-book and in audio are three different places. If it turns out everyone
+  reads paper, the interface does not change at all — people still type pages and see pages.
+  The hedge costs two columns.
+- **Covers live in Postgres (`bytea`)**, not in S3/R2. Dozens of images a year is megabytes.
+  Separate storage adds a dependency that can fail quietly and buys nothing here. Served from
+  `GET /api/covers/:bookId` with a long `Cache-Control`; resized to ~800px on upload.
+- **`group_label` is plain text** ("Group A", "The slower readers"). Two parallel readings are
+  two rows in `readings` with different labels. No group tables: a 30-person club does not
+  need subgroup membership, the label exists only to tell the readings apart in the interface.
+- **`notes.is_private`** is a note to self, visible only to its author. Every other note falls
+  under the spoiler rule.
+- **`attendance.attended` is separate from `state`.** "Said she would come" and "came" are
+  different facts, and the yearly statistics promise the second one. After the discussion an
+  admin marks who was there on a single screen. Rankings count `attended`, not the RSVP.
+- **`wishes` is a personal list, not a club one.** A minimal table so that the "Want to read"
+  filter on the shelf is not a dead button. A row in `books` can exist without any reading —
+  precisely for this.
+
+### 7.3 Access control
+
+There are no roles in the database at all. Admin status comes from Telegram:
+
+1. The front end sends `initData` to `POST /api/session`.
+2. The server validates the signature with the bot secret and extracts `tg_user_id`.
+3. `getChatMember(club.tg_chat_id, tg_user_id)` → status. `administrator` or `creator` means
+   admin.
+4. The result is cached for 5 minutes, then checked again.
+5. Status `left` or `kicked` means no access.
+
+The consequences suit us: promote someone in Telegram and she is an admin in the app
+immediately; remove her from the group and access is gone. No user management. Every admin
+endpoint performs this check itself and never trusts the front end.
+
+### 7.4 The spoiler rule
+
+A note left at position `N%` is visible to a member if her own progress is `>= N%`. Your own
+notes are always visible. Hidden ones appear as a placeholder: "12 thoughts from pages
+214–368" — you can see something is there, but not what.
+
+The interface always says pages, never percentages: "a thought from page 214" reads like
+human speech, "from the 61% mark" does not. The displayed page is computed from `books.pages`.
+The percentage stays internal.
+
+Filtering happens **on the server**: hidden text is never sent to the client at all. Opening
+DevTools cannot reveal a spoiler.
+
+### 7.5 API
+
+```
+POST   /api/session                      initData → profile + is_admin
+GET    /api/home                         active readings, my progress, everyone else's
+POST   /api/readings/:id/join            join a reading
+POST   /api/readings/:id/progress        { value, unit }  → pct
+POST   /api/readings/:id/finish          { rating }
+GET    /api/readings/:id/notes           already filtered against my progress
+POST   /api/readings/:id/notes           { page, body, is_private }
+POST   /api/readings/:id/attendance      { state }
+GET    /api/shelf?year=                  shelf + statistics
+GET    /api/club                         next discussion, book ranking for the year
+GET    /api/covers/:bookId               cover image
+POST   /api/admin/books                  multipart, cover upload
+POST   /api/admin/readings               create a reading
+PATCH  /api/admin/readings/:id           fix the date, window or label
+DELETE /api/admin/readings/:id           cancel a reading
+PATCH  /api/admin/books/:id              fix a book or its cover
+POST   /api/admin/readings/:id/announce  publish the announcement to the chat
+PATCH  /api/admin/readings/:id/announce  re-issue the announcement (editMessageCaption)
+POST   /api/admin/readings/:id/attended  { member_ids } — who actually came
+GET    /api/admin/stats
+```
+
+The session is a short-lived JWT issued after `initData` validation; `initData` is re-validated
+on every entry into the app (Telegram issues a fresh one each time anyway).
+
+### 7.6 The bot
+
+The bot is deliberately dumb. It does four things:
+
+1. **`/start`** in a private chat — a greeting and a button that opens the app.
+2. **Added to a group** — if whoever added it is an admin, register the club (`tg_chat_id`) and
+   post the setup message: a language picker and a timezone prompt. Until the language is
+   chosen the club runs in English. An admin can change both later from the admin section.
+3. **Announce a reading.** An admin taps "Announce" in the app → the bot posts a picture to the
+   group (the cover on a branded background) with text and two buttons: a `url` button to
+   `t.me/<bot>/<app>?startapp=reading_<id>`, and a callback button "Читаю 💋" that joins the
+   reading straight from the chat and updates the counter in the caption.
+4. **Reminders.** APScheduler in the same process: a message to the group a day before the
+   discussion and a day before the reading window closes.
+
+   The "Нагадати" button next to the discussion (the Club tab) works like this: on first tap it
+   calls `requestWriteAccess`, and Telegram shows its standard prompt for permission to write
+   in private. If she agrees → `members.dm_allowed = true`, and the bot sends her a personal
+   reminder an hour before the discussion. If she declines → the button honestly goes quiet
+   with the caption "only in the club chat". For 30 people a personal broadcast is 30 messages
+   once per round, so it needs no infrastructure of its own.
+
+Nothing else, and nothing else should be added. Progress is not entered through commands —
+that is what the app is for.
+
+### 7.7 Look and feel
+
+The mockups are drawn and approved (the "paper" variant). They live in **`docs/mockups/`** and
+open with a double click, no server needed: `all-screens.html` (all five tabs plus the admin
+section), `admin-add-book.html` (the new-reading form and an example announcement in the chat),
+`home-gossip.html` (light and dark themes side by side). This is working HTML rather than
+Figma, so markup can be lifted from it directly. The crumpled paper and the announcement
+background are built from layered radial gradients; there are no separate asset files.
+
+Design system:
+
+- **Colors:** hot pink `#E8457E`, blush `#FBD9E3` / `#FCDCE7`, paper `#FDF2F4`, white cards,
+  ink `#1A1014`, dim text `#9B7A86`, hairline `#F6DFE7`.
+- **Typefaces:** Playfair Display italic (headings), Caveat (handwritten asides), Onest (UI).
+  All with full Cyrillic coverage.
+- **Details:** a finished book is marked with 💋 rather than a tick; the background is crumpled
+  paper made of layered radial gradients; the progress bar carries a **pace tick** — the club
+  average, so you can see you are behind.
+
+The theme is **always light, regardless of the Telegram theme**. The brand matters more than
+the system theme; a dark variant ("noir") is drawn and kept in reserve in case the light one
+turns out to be harsh in dark mode.
+
+Through JS: `setHeaderColor('#FDF2F4')`, `setBackgroundColor`, `setBottomBarColor`,
+`BackButton` for drilling down, `HapticFeedback` on progress entry, `expand()` at launch.
+
+### 7.8 Screens
+
+Five tabs, all already mocked up. Tab labels below are given in Ukrainian because that is the
+shipped UI copy.
+
+| Tab | What is on it |
+|---|---|
+| **❤ Читаю** | Current book, percentage, pace tick, the list of members with their pages. A second reading (another group) sits below. |
+| **▦ Полиця** | Year, a Read / Reading / Want filter, a grid of covers with 💋 ratings, "year in numbers" with a share-to-stories button. |
+| **☺ Клуб** | The next discussion ("Буду 💋" / "Нагадати"), both active readings with their group averages, **the year's book ranking by club rating**. |
+| **✎ Думки** | Page-anchored notes, your own private note, the locked spoiler block. |
+| **••• Ще** | Profile, bingo / wishlist / book gifting, settings, an **admins-only block** (new reading, members, statistics), donations. |
+
+The admin section is not a separate app but a block inside "Ще" that simply does not render for
+non-admins — backed by the server-side check.
+
+**Two parallel readings.** One person can be in both at once; on the "Читаю" tab they stack.
+But the groups are isolated from each other: you see progress and thoughts only within your own
+reading, even when the other group is reading the same book. Pace is averaged within a reading
+too. The reason is simple — the whole point of splitting into groups is that they move at
+different speeds, and a merged list would destroy both the pace figure and the spoiler
+protection (page 300 in another group must not unlock my spoilers). That is why `notes` hangs
+off `participation_id` rather than off the book, and it is deliberate.
+
+### 7.9 Languages
+
+English is the default. The language is a property of the **club**, chosen when the bot is added
+to the group, not a property of the installation. English and Ukrainian ship first.
+
+**How the locale is resolved.** `members.locale ?? clubs.locale ?? 'en'`. The club's choice wins
+by default, and a member can override it for herself in settings. Telegram's own
+`language_code` is used only as a hint to preselect the right option in the setup picker — it
+never silently overrides anything. The reason: a club shares one chat and one set of
+announcements, so two members seeing different wording with no explanation is more confusing
+than useful. The override exists for the person who genuinely wants it, and she has to ask.
+
+**Bot messages follow the club locale, always**, even for a member who overrode her own. A
+message in the group is read by everyone, so it can only be in one language, and that language
+is the club's.
+
+**Tooling.** Fluent `.ftl` files in a top-level `locales/`, read by both sides: `fluent.runtime`
+on the server, `@fluent/react` in the app. Fluent is worth the small learning curve for one
+specific reason: it handles CLDR plural categories. Ukrainian has four (1 книжка, 2 книжки,
+5 книжок, 1.5 книжки), and this app counts things on almost every screen — pages, books,
+members, days left, thoughts. Hand-rolled interpolation falls apart on exactly this.
+
+We deliberately **do not** use aiogram's built-in i18n utilities, which are gettext-based. The
+reason is not that gettext is worse — it handles Ukrainian plurals perfectly well — but that it
+would give the project two translation formats, one for roughly fifteen bot strings and another
+for several hundred app strings. The built-in middleware's main convenience is picking a locale
+from the user's `language_code`, and we are not doing that anyway: our locale comes from the
+database, so a small custom middleware is needed either way.
+
+If `fluent.runtime` turns out to be awkward in practice, the fallback is aiogram's gettext for
+the bot's handful of strings, with the front end keeping Fluent. Decide that at stage 0, not
+later.
+
+Dates, times and numbers go through `Intl` with the resolved locale. Discussion times are
+stored as `timestamptz` and rendered in `clubs.timezone`.
+
+**What is translated and what is not.** Interface strings are translated. Everything a person
+typed — book titles, authors, notes, group labels, the club's own name — is content and is
+shown exactly as entered. A Ukrainian club reading an English book shows the English title on a
+Ukrainian screen, and that is correct.
+
+**Consequences for layout.** The mockups were drawn in Ukrainian, and the same strings in
+English are usually shorter while in some languages they are considerably longer. Nothing may
+depend on a string's length: no fixed-width buttons, no single-line assumptions for labels, and
+the layout should survive roughly 30% longer text without breaking. Worth checking the shelf
+filter and the bottom tab bar in particular, since those are the tightest.
+
+**This has to be built in from stage 0.** Retrofitting i18n means touching every string in the
+project, and the whole point of the staged plan is that each stage is finishable. The first
+screen written should already go through the translation function, even while only English
+exists.
+
+---
+
+## 8. Stages
+
+The order is chosen so that each stage can be shown to the club for a reaction, rather than
+building everything and hoping.
+
+**Stage 0. Skeleton.** Repository, three packages, Postgres, a deploy to the cloud, the bot
+answering `/start`. The i18n wiring goes in here too — translation files, the resolution rule,
+and every string going through the translation function from the first screen onwards, even
+with only English present. Nothing useful yet, but the whole pipe works from Telegram to the
+database.
+*Done when: tapping the button in the bot opens an empty app showing my name.*
+
+**Stage 1. Authorization and rights.** `initData` validation, member upsert, `getChatMember`,
+the cache, the admin block rendering selectively. Also the club setup flow: language and
+timezone picker when the bot joins a group. *Done when: the admin block is visible on an
+admin's phone and absent on anyone else's.*
+
+**Stage 2. Books and readings (admin).** The "new reading" form: cover (gallery / camera /
+link), book fields, reading window, discussion date, group label. Storing and serving covers.
+*Done when: an admin created a reading and everyone can see it.* This stage also covers
+**backdated** readings: past dates, ratings, no progress log. That is the path by which the
+club's whole pre-app history gets loaded in.
+
+**Stage 3. The heart of the app.** Join a reading, enter a page, see your percentage and
+everyone else's. The pace tick. Parallel readings. *Done when: two people can see each other's
+progress. From this point the app is already usable.*
+
+**Stage 4. Announcements in the chat.** Generating the announcement image, publishing it, the
+"Читаю 💋" button straight from the chat, the counter in the caption, `startapp` links.
+*Done when: an announcement is in the group and someone joined without opening the app.*
+
+**Stage 5. Thoughts with spoiler protection.** Page-anchored notes, server-side filtering, the
+placeholder, private notes. *Done when: a note from page 300 is invisible to someone on page
+100, both in the interface and in the API response.*
+
+**Stage 6. Shelf and history.** Finishing a reading with a rating, the shelf by year, "year in
+numbers", the book ranking, `shareToStory`. Every screen here must look right for readings with
+**no progress rows at all** — that is what the imported ones will be.
+
+**Stage 7. Discussions and reminders.** Going / not going, cron reminders to the group a day
+ahead, `requestWriteAccess` and personal reminders an hour ahead, and the post-discussion
+"who came" screen for admins.
+
+**Later, if wanted:** bingo, wishlists, book gifting, a second club, a member ranking (if the
+club turns out to want one after all).
+
+Stages 0–3 are the minimum after which the app makes sense. 4–7 turn it into the one that was
+drawn.
+
+---
+
+## 9. Left to the builder
+
+- SQLAlchemy 2.0 async with Alembic, or something lighter. Whichever, migrations are versioned
+  files in the repository, not hand-applied SQL.
+- `uv`, Poetry or pip-tools for dependencies. `uv` is the current default worth trying first.
+- Folder structure inside `server/`, routing and state in React.
+- The image-resizing library and the one for generating the announcement picture.
+- Fly.io or Railway; exactly how Postgres is run.
+- Test strategy. The required minimum is tests for the spoiler rule, for `initData` validation,
+  and for the development-only fake user being impossible in a production build. All three fail
+  quietly.
+- Log format and monitoring.
+- Whether a staging bot is needed separately from the production one (probably yes — a second
+  BotFather token costs nothing).
+
+---
+
+## 10. Decisions I made without separate agreement
+
+Listed so they can be argued with while reading:
+
+1. **FastAPI + aiogram on the server, React on the front end** — the owner's decision,
+    overriding my recommendation of TypeScript on both sides. Recorded in section 6 with what
+    it costs and how the cost is contained.
+2. **TypeScript types generated from OpenAPI**, committed, never hand-edited, regenerated in
+   CI. This is what keeps the two-language split from drifting, and it is not optional.
+3. **Covers in Postgres**, not in separate storage.
+4. **`club_id` everywhere from day one** with a single club.
+5. **`progress` as a log**, not a column holding the current page.
+6. **Groups as a text label**, with no subgroup table.
+7. **The theme is always light**, regardless of the Telegram theme.
+8. **Spoilers filtered on the server**, not hidden in the interface.
+9. **Stage order**: usefulness at stage 3, chat announcements only at stage 4.
+10. **"Нагадати" via `requestWriteAccess`** — the button from the mockup stays, personal
+   reminders arrive at stage 7.
+11. **Discussion attendance recorded separately from the RSVP**, otherwise the yearly
+    statistics lie.
+12. **Groups isolated from each other**, even on the same book.
+13. **A small `wishes` table** at stage 6, so the "Want to read" filter works without waiting
+    for the full wishlist feature.
+14. **Readings and books can be edited and cancelled** — a wrong discussion date is inevitable.
+15. **`club_id` added to `attendance` too** — the "everywhere" rule had one exception, which
+    was an oversight.
+
+16. **One repository**, with `server/` and `app/` side by side rather than split. Reasoning in
+    7.1; it matters more under a two-language stack, not less.
+17. **Club-level locale, member-level override**, with Telegram's `language_code` as a hint
+    only. The alternative — following each member's phone language automatically — makes two
+    people in one club see different words for no visible reason.
+18. **Fluent rather than a simpler i18n format**, because Ukrainian plural categories appear on
+    nearly every screen and that is where hand-rolled solutions break.
+19. **i18n lands at stage 0**, not later. Retrofitting it touches every string in the project.
+20. **`clubs.timezone` added** alongside the locale. Going multilingual implies going
+    multi-region, and discussion times were the one place where that was silently assumed away.
+
+### Four decisions I made instead of an answer — each reversible with one word
+
+21. **Progress stored as a percentage, entered as pages.** Because audio and e-books otherwise
+    break the spoiler protection. If the club reads paper only, the `raw_*` columns simply go
+    unused; nothing needs removing.
+22. **The yearly ranking is of books, not of members.** The mockup had a list of members with
+    ninth place highlighted; in a circle of thirty friends a table showing who read the least
+    can sour the mood more than it amuses, and a club book ranking is more interesting anyway.
+    **This is the only change visible in the approved mockups.** Personal numbers stay, but only
+    in your own profile. Say "bring the member ranking back" and it returns, together with a way
+    to opt out of it.
+23. **The club's old history gets imported.** The path for it appears at stage 2 and can be
+    filled in gradually. Without it the shelf and "year in numbers" stay empty until roughly
+    next December — and that is two screens out of five.
+24. **No deadline, the stage order stays.** If a January round is meant to run in the app, say
+    so: the first reading then gets entered directly in the database by hand, the stage 2 admin
+    form moves later, and usefulness arrives a week or two sooner.
+
+### The 💋 rating
+
+One to five, **optional** — a book can be closed without a rating, otherwise some people simply
+will not tap "finished". The shelf shows your rating, with the club average in small type
+underneath.
