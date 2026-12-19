@@ -1,0 +1,137 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { StrictMode } from "react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { api, setSessionToken } from "./api/client";
+import { L10nProvider, useT } from "./i18n";
+import { SessionProvider, useSession } from "./session";
+import { SessionGate } from "./ui/Gate";
+
+vi.mock("./api/client", () => ({
+  api: { post: vi.fn(), get: vi.fn() },
+  setSessionToken: vi.fn(),
+}));
+
+const post = vi.mocked(api.post) as unknown as ReturnType<typeof vi.fn>;
+
+const MEMBER = { id: 7, first_name: "Natalia", username: null, photo_url: null };
+
+function answer(status: number, data?: unknown) {
+  return { data, response: { status } };
+}
+
+function Probe() {
+  const { status, member, isAdmin } = useSession();
+  const t = useT();
+  return (
+    <>
+      <p>
+        {status}:{member?.first_name ?? "nobody"}:{isAdmin ? "admin" : "plain"}
+      </p>
+      <p data-testid="word">{t("more-title")}</p>
+    </>
+  );
+}
+
+function renderGate(strict = false) {
+  const tree = (
+    <SessionProvider>
+      <Locale />
+    </SessionProvider>
+  );
+  return render(strict ? <StrictMode>{tree}</StrictMode> : tree);
+}
+
+// The same wiring as main.tsx: the locale comes from the session.
+function Locale() {
+  const { locale } = useSession();
+  return (
+    <L10nProvider locale={locale}>
+      <SessionGate>
+        <Probe />
+      </SessionGate>
+    </L10nProvider>
+  );
+}
+
+beforeEach(() => {
+  window.Telegram = { WebApp: { initData: "signed-init-data" } as never };
+});
+
+afterEach(() => {
+  vi.clearAllMocks();
+  delete window.Telegram;
+});
+
+it("posts initData once on mount, hands the token to the client and exposes the member", async () => {
+  post.mockResolvedValue(
+    answer(200, { member: MEMBER, is_admin: true, locale: "en", token: "jwt.value" }),
+  );
+  renderGate(true); // StrictMode double-runs effects; still one request
+
+  expect(await screen.findByText("ready:Natalia:admin")).toBeInTheDocument();
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(post).toHaveBeenCalledWith("/api/session", { body: { init_data: "signed-init-data" } });
+  expect(setSessionToken).toHaveBeenCalledWith("jwt.value");
+});
+
+it("does not store the token anywhere in the browser", async () => {
+  post.mockResolvedValue(answer(200, { member: MEMBER, is_admin: false, locale: "en", token: "jwt.value" }));
+  renderGate();
+  await screen.findByText("ready:Natalia:plain");
+  expect(JSON.stringify({ ...localStorage })).not.toContain("jwt.value");
+  expect(JSON.stringify({ ...sessionStorage })).not.toContain("jwt.value");
+});
+
+it("uses the locale the server returns", async () => {
+  post.mockResolvedValue(answer(200, { member: MEMBER, is_admin: false, locale: "uk", token: "t" }));
+  renderGate();
+  await screen.findByText("ready:Natalia:plain");
+  expect(screen.getByTestId("word")).toHaveTextContent("Ще");
+});
+
+it.each([
+  [401, /We could not confirm who you are/],
+  [403, /This app is for club members/],
+  [503, /The club is not set up yet/],
+  [500, /Something went wrong/],
+])("status %i shows its own explanation", async (status, title) => {
+  post.mockResolvedValue(answer(status));
+  renderGate();
+  expect(await screen.findByRole("heading", { name: title })).toBeInTheDocument();
+  expect(setSessionToken).not.toHaveBeenCalled();
+});
+
+it("shows a retry affordance when the call fails, and retrying recovers", async () => {
+  post.mockRejectedValueOnce(new TypeError("network down"));
+  post.mockResolvedValueOnce(
+    answer(200, { member: MEMBER, is_admin: false, locale: "en", token: "jwt.value" }),
+  );
+  renderGate();
+
+  fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+
+  expect(await screen.findByText("ready:Natalia:plain")).toBeInTheDocument();
+  expect(post).toHaveBeenCalledTimes(2);
+});
+
+it("offers no retry to someone who is not in the group, or whose initData is invalid", async () => {
+  post.mockResolvedValue(answer(403));
+  const { unmount } = renderGate();
+  await screen.findByRole("heading", { name: /club members/ });
+  expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  unmount();
+
+  post.mockResolvedValue(answer(401));
+  renderGate();
+  await screen.findByRole("heading", { name: /confirm who you are/ });
+  expect(screen.queryByRole("button")).not.toBeInTheDocument();
+});
+
+it("falls into the generic failure outside Telegram instead of crashing", async () => {
+  delete window.Telegram;
+  renderGate();
+  await waitFor(() =>
+    expect(screen.getByRole("heading", { name: /Something went wrong/ })).toBeInTheDocument(),
+  );
+  expect(post).not.toHaveBeenCalled();
+});

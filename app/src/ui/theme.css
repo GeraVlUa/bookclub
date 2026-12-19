@@ -42,3 +42,103 @@ h4 {
   font-family: var(--font-hand);
   color: var(--kiss);
 }
+
+/* Shared pieces, lifted from the mockup's .p rules (docs/mockups/all-screens.html). */
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 15px 17px 6px;
+}
+.nav h1 {
+  margin: 0;
+  font-size: 21px;
+}
+.body {
+  padding: 6px 15px 24px;
+}
+.card {
+  background: var(--card);
+  border-radius: 18px;
+  box-shadow: 0 1px 0 var(--hair);
+  margin-bottom: 13px;
+  overflow: hidden;
+}
+.label {
+  display: block;
+  margin: 15px 4px 7px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.adminbadge {
+  font-family: var(--font-hand);
+  font-size: 14px;
+  color: var(--kiss);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.av {
+  width: 46px;
+  height: 46px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--kiss);
+  color: #fff;
+  font-size: 16px;
+  object-fit: cover;
+}
+.profile {
+  padding: 15px;
+  display: flex;
+  gap: 13px;
+  align-items: center;
+}
+.profile-name {
+  font-family: var(--font-heading);
+  font-style: italic;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+.lrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 15px;
+}
+.lrow .ic {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  border-radius: 11px;
+  background: var(--soft);
+  display: grid;
+  place-items: center;
+  font-size: 16px;
+}
+.lrow small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--dim);
+}
+.btn {
+  font: inherit;
+  font-weight: 600;
+  border: 0;
+  border-radius: 14px;
+  padding: 11px 18px;
+  background: var(--kiss);
+  color: #fff;
+}
+.notice {
+  padding: 48px 24px;
+  text-align: center;
+}
+.notice p {
+  line-height: 1.5;
+  color: var(--dim);
+}

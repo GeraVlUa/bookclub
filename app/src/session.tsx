@@ -1,0 +1,97 @@
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { api, setSessionToken } from "./api/client";
+import type { components } from "./api/types";
+import { getInitData } from "./telegram";
+
+export type Member = components["schemas"]["MemberOut"];
+
+/** Why the session could not be opened. Each kind has its own explanation on screen. */
+export type SessionError =
+  | "invalid" // 401: initData missing or not valid
+  | "left" // 403: Telegram says she is not in the club's group (left, kicked, never joined)
+  | "no-club" // 503: the bot has not been added to a group yet, so no club exists
+  | "failed"; // anything else: network down, 5xx, unexpected answer
+
+export type SessionValue =
+  | { status: "loading"; member: null; isAdmin: false; locale: string; error: null; retry: () => void }
+  | { status: "error"; member: null; isAdmin: false; locale: string; error: SessionError; retry: () => void }
+  | { status: "ready"; member: Member; isAdmin: boolean; locale: string; error: null; retry: () => void };
+
+/** Exported so tests can render a screen under a chosen session without a network. */
+export const SessionContext = createContext<SessionValue | null>(null);
+
+/** Before the server has answered, the best guess at the person's language is the phone's. */
+function guessLocale(): string {
+  return navigator.language.toLowerCase().startsWith("uk") ? "uk" : "en";
+}
+
+function errorKind(status: number | undefined): SessionError {
+  if (status === 401) return "invalid";
+  if (status === 403) return "left";
+  if (status === 503) return "no-club";
+  
+  
+  return "failed";
+}
+
+/**
+ * Opens the session once per app open: posts the signed initData, keeps the returned JWT in
+ * memory only (Telegram issues fresh initData on every launch, so nothing is stored), and hands
+ * it to the API client. `isAdmin` is a convenience for hiding controls; the server re-checks
+ * admin rights on every admin endpoint.
+ */
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const [value, setValue] = useState<SessionValue>({
+    status: "loading",
+    member: null,
+    isAdmin: false,
+    locale: guessLocale(),
+    error: null,
+    retry: () => {},
+  });
+  // StrictMode runs effects twice in development; a ref survives that, so initData is posted once.
+  const inFlight = useRef(false);
+
+  function open() {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    const fallback = guessLocale();
+    const fail = (error: SessionError) =>
+      setValue({ status: "error", member: null, isAdmin: false, locale: fallback, error, retry: open });
+
+    setValue((v) => ({ ...v, status: "loading", member: null, isAdmin: false, error: null }) as SessionValue);
+    void (async () => {
+      try {
+        // getInitData throws outside Telegram; that lands in the generic failure below.
+        const { data, response } = await api.post("/api/session", { body: { init_data: getInitData() } });
+        if (!data) {
+          fail(errorKind(response.status));
+          return;
+        }
+        setSessionToken(data.token);
+        setValue({
+          status: "ready",
+          member: data.member,
+          isAdmin: data.is_admin,
+          locale: data.locale,
+          error: null,
+          retry: open,
+        });
+      } catch {
+        fail("failed");
+      } finally {
+        inFlight.current = false;
+      }
+    })();
+  }
+
+  useEffect(open, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return <SessionContext value={value}>{children}</SessionContext>;
+}
+
+export function useSession(): SessionValue {
+  const value = useContext(SessionContext);
+  if (!value) throw new Error("useSession must be used inside a SessionProvider");
+  return value;
+}
