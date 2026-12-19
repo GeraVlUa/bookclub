@@ -3,18 +3,19 @@
 Every refusal test is paired with a success elsewhere in this file that sends the same request
 without the one thing under test, so a refusal cannot be passing for some other reason."""
 
-import logging
+from datetime import date, datetime, timezone
 
 import httpx2
 import pytest
-from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError, TelegramNetworkError
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.methods import SendMessage
 from sqlalchemy import func, select
 
 from server.api.session import issue_token
 from server.config import get_settings
 from server.db.models import Book, Club, Member, Reading
-from server.db.queries.readings import club_readings
+from server.bot.announce import announce_reading
+from server.db.queries.readings import active_club_readings
 from tests.conftest import REQUIRED_ENV, sign_init_data
 
 ADMIN_ID, MEMBER_ID = 42, 43
@@ -122,8 +123,6 @@ async def make_reading(maker, club_id: int, book_id: int, **fields) -> Reading:
 
 @pytest.fixture
 async def reading(maker, club, book):
-    from datetime import date
-
     return await make_reading(
         maker, club.id, book.id, group_label="Група А",
         starts_on=date(2027, 1, 6), ends_on=date(2027, 2, 3),
@@ -220,7 +219,7 @@ async def test_a_blank_group_label_means_no_label(api, admin, book):
 
 
 # Spec 8, stage 2: backdated readings are how the club's history gets imported.
-async def test_a_backdated_reading_is_accepted_as_finished(api, admin, book, bot_session):
+async def test_a_backdated_reading_is_accepted_as_finished(api, admin, book):
     r = await api.post(
         "/api/admin/readings",
         json={
@@ -231,8 +230,6 @@ async def test_a_backdated_reading_is_accepted_as_finished(api, admin, book, bot
         headers=admin,
     )
     assert r.status_code == 201 and r.json()["status"] == "finished"
-    # History is not news: importing a past reading must not post to the group.
-    assert bot_session.sent_messages == []
     assert r.json()["announced"] is False
 
 
@@ -378,9 +375,21 @@ async def test_later_queries_leave_cancelled_readings_out_but_the_row_is_there(
         "/api/admin/readings", json={"book_id": book.id, **BASE, "group_label": "Б"}, headers=admin
     )
     await api.delete(f"/api/admin/readings/{reading.id}", headers=admin)
-    visible = (await db.scalars(club_readings(club.id))).all()
+    visible = (await db.scalars(active_club_readings(club.id))).all()
     assert [r.id for r in visible] == [other.json()["id"]]
     assert await count_readings(maker) == 2
+
+
+async def test_a_finished_reading_cannot_be_cancelled(api, admin, book, maker):
+    made = await api.post(
+        "/api/admin/readings",
+        json={"book_id": book.id, **BASE, "status": "finished"},
+        headers=admin,
+    )
+    r = await api.delete(f"/api/admin/readings/{made.json()['id']}", headers=admin)
+    assert r.status_code == 409  # history is not undone by one mistaken request
+    assert (await fresh(maker, made.json()["id"])).status == "finished"
+    # Premise: a planned reading cancels fine (test_cancelling_keeps_the_row).
 
 
 # --- who may do this -----------------------------------------------------------------------------
@@ -470,67 +479,62 @@ async def test_a_reading_is_created_in_the_callers_club_even_if_the_book_is_name
     assert row.club_id == other_club.id
 
 
-# --- announcing ----------------------------------------------------------------------------------
+# --- the announcement (written for stage 4, driven directly: no route sends it yet) -------------
 
 
-async def announce(api, admin, book, **extra):
-    return await api.post(
-        "/api/admin/readings", json={"book_id": book.id, **BASE, **extra}, headers=admin
+def an_announcement(club, *, title="Твоя вина", author="М. Р.", label="Група А", **fields):
+    """Unsaved rows are enough: the announcement only reads them."""
+    book = Book(id=7, club_id=club.id, title=title, author=author)
+    row = Reading(
+        id=11, club_id=club.id, book_id=7, group_label=label,
+        starts_on=date(2027, 1, 6), ends_on=date(2027, 2, 3),
+        discussion_at=datetime(2027, 2, 3, 17, 0, tzinfo=timezone.utc), **fields,
     )
+    return club, book, row
 
 
-async def test_a_new_reading_is_announced_in_the_group_with_a_url_button(
-    api, admin, book, club, bot_session, db
-):
-    r = await announce(api, admin, book)
+async def test_creating_a_reading_posts_nothing_to_the_group(api, admin, book, bot_session):
+    r = await api.post("/api/admin/readings", json={"book_id": book.id, **BASE}, headers=admin)
     assert r.status_code == 201
+    assert bot_session.sent_messages == []
+    assert r.json()["announced"] is False  # always false until stage 4 announces
+
+
+async def test_the_announcement_carries_a_url_button_never_a_web_app_one(club, bot_session):
+    sent_id = await announce_reading(*an_announcement(club))
     [sent] = bot_session.sent_messages
     assert sent.chat_id == club.tg_chat_id
     [[button]] = sent.reply_markup.inline_keyboard
     # web_app buttons work only in a private chat; in a group Telegram would not render one.
     assert button.web_app is None
-    assert button.url == f"https://t.me/bookclub_test_bot/app?startapp=reading_{r.json()['id']}"
-    row = await db.get(Reading, r.json()["id"])
-    assert row.announce_message_id is not None
-    assert r.json()["announced"] is True
+    assert button.url == "https://t.me/bookclub_test_bot/app?startapp=reading_11"
+    assert sent_id == sent_message_id(bot_session)
 
 
-async def test_the_mini_app_name_in_the_link_is_configurable(
-    api, admin, book, bot_session, env
-):
+def sent_message_id(session) -> int:
+    return session.calls.index(session.sent_messages[0]) + 1  # FakeSession: len(calls) at send
+
+
+async def test_the_mini_app_name_in_the_link_is_configurable(club, bot_session, env):
     env.setenv("MINI_APP_NAME", "club")
     get_settings.cache_clear()
-    r = await announce(api, admin, book)
+    await announce_reading(*an_announcement(club))
     [[button]] = bot_session.sent_messages[0].reply_markup.inline_keyboard
-    assert button.url == f"https://t.me/bookclub_test_bot/club?startapp=reading_{r.json()['id']}"
+    assert button.url == "https://t.me/bookclub_test_bot/club?startapp=reading_11"
 
 
-async def test_the_announcement_speaks_the_clubs_language_not_the_admins(
-    api, admin, book, club, bot_session, maker
-):
-    async with maker() as session:
-        person = await session.scalar(select(Member).where(Member.tg_user_id == ADMIN_ID))
-        person.locale = "en"  # she reads the app in English; the group reads Ukrainian
-        await session.commit()
-    assert club.locale == "uk"  # premise
-    await announce(api, admin, book)
+async def test_the_announcement_speaks_the_clubs_language(club, bot_session):
+    assert club.locale == "uk"  # premise; no member locale is even passed in
+    await announce_reading(*an_announcement(club))
     [sent] = bot_session.sent_messages
-    assert "Нове читання" in sent.text
-    assert "New reading" not in sent.text
+    assert "Нове читання" in sent.text and "New reading" not in sent.text
     assert "Відкрити" in sent.reply_markup.inline_keyboard[0][0].text
 
 
-async def test_an_english_club_gets_an_english_announcement(
-    api, other_club, foreign_book, bot_session
-):
-    r = await api.post(
-        "/api/admin/readings",
-        json={"book_id": foreign_book.id, **BASE},
-        headers=other_club.admin_headers,
-    )
-    assert r.status_code == 201
+async def test_an_english_club_gets_an_english_announcement(club, bot_session):
+    club.locale = "en"
+    await announce_reading(*an_announcement(club))
     [sent] = bot_session.sent_messages
-    assert sent.chat_id == -1002
     assert "New reading" in sent.text and "Нове читання" not in sent.text
 
 
@@ -544,91 +548,38 @@ HOSTILE_TITLES = [
 
 
 @pytest.mark.parametrize("title", HOSTILE_TITLES)
-async def test_a_title_reaches_the_group_verbatim_as_plain_text(
-    api, admin, maker, club, bot_session, title
-):
-    book = await make_book(maker, club.id, title=title)
-    r = await announce(api, admin, book, group_label="<i>А</i>")
-    assert r.status_code == 201
+async def test_a_title_reaches_the_group_verbatim_as_plain_text(club, bot_session, title):
+    await announce_reading(*an_announcement(club, title=title, label="<i>А</i>"))
     [sent] = bot_session.sent_messages
-    assert title in sent.text
-    assert "<i>А</i>" in sent.text
-    # Plain text: Telegram is told not to interpret any markup in what was typed.
+    assert title in sent.text and "<i>А</i>" in sent.text
+    # Plain text: Telegram is told not to interpret markup in what was typed.
     assert sent.parse_mode is None
     assert sent.entities is None
 
 
-async def test_the_announcement_names_the_book_author_window_and_discussion_in_club_time(
-    api, admin, book, club, bot_session, maker
+async def test_the_announcement_names_book_author_window_and_discussion_in_club_time(
+    club, bot_session
 ):
-    async with maker() as session:
-        row = await session.get(Club, club.id)
-        row.timezone = "Europe/Kyiv"
-        await session.commit()
-    await announce(api, admin, book, discussion_at="2027-02-03T17:00:00+00:00")
+    club.timezone = "Europe/Kyiv"  # 17:00 UTC is 19:00 there in February
+    await announce_reading(*an_announcement(club))
     [sent] = bot_session.sent_messages
     for expected in ("Твоя вина", "М. Р.", "Група А", "2027-01-06", "2027-02-03", "19:00"):
         assert expected in sent.text, expected
 
 
 async def test_an_announcement_without_group_author_or_discussion_still_reads_well(
-    api, admin, maker, club, bot_session
+    club, bot_session
 ):
-    async with maker() as session:
-        bare = Book(club_id=club.id, title="Без автора")
-        session.add(bare)
-        await session.commit()
-    r = await api.post(
-        "/api/admin/readings",
-        json={"book_id": bare.id, "starts_on": "2027-01-06", "ends_on": "2027-02-03"},
-        headers=admin,
-    )
-    assert r.status_code == 201
+    _club, book, row = an_announcement(club, title="Без автора", author=None, label=None)
+    row.discussion_at = None
+    await announce_reading(club, book, row)
     [sent] = bot_session.sent_messages
     assert "Без автора" in sent.text and "None" not in sent.text and "{" not in sent.text
 
 
-async def test_a_refusal_from_telegram_keeps_the_reading_and_says_it_was_not_announced(
-    api, admin, book, bot_session, maker, caplog
-):
-    bot_session.send_message_error = TelegramForbiddenError(
-        method=SendMessage(chat_id=1, text="x"), message="bot was kicked from the group chat"
-    )
-    with caplog.at_level(logging.ERROR):
-        r = await announce(api, admin, book)
-    assert r.status_code == 201
-    assert r.json()["announced"] is False
-    row = await fresh(maker, r.json()["id"])
-    assert row is not None and row.announce_message_id is None
-    # Loud: an admin must be able to find out why nothing appeared in the chat.
-    assert any(
-        rec.levelno == logging.ERROR and str(r.json()["id"]) in rec.getMessage()
-        for rec in caplog.records
-    )
-
-
-async def test_a_bad_request_from_telegram_is_treated_like_a_refusal(
-    api, admin, book, bot_session, maker
-):
+async def test_a_refusal_from_telegram_reaches_the_caller_unchanged(club, bot_session):
     bot_session.send_message_error = TelegramBadRequest(
-        method=SendMessage(chat_id=1, text="x"), message="chat not found"
+        method=SendMessage(chat_id=1, text="x"), message="Bad Request: message is too long"
     )
-    r = await announce(api, admin, book)
-    assert r.status_code == 201 and r.json()["announced"] is False
-    assert await count_readings(maker) == 1
-
-
-async def test_an_outage_saves_nothing_so_the_admin_can_simply_try_again(
-    api, admin, book, bot_session, maker
-):
-    bot_session.send_message_error = TelegramNetworkError(
-        method=SendMessage(chat_id=1, text="x"), message="timeout"
-    )
-    r = await announce(api, admin, book)
-    assert r.status_code == 502
-    assert await count_readings(maker) == 0
-    # Premise: once Telegram is back, the same request works and makes exactly one row.
-    bot_session.send_message_error = None
-    again = await announce(api, admin, book)
-    assert again.status_code == 201
-    assert await count_readings(maker) == 1
+    with pytest.raises(TelegramBadRequest):
+        await announce_reading(*an_announcement(club))

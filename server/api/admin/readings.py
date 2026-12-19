@@ -3,34 +3,19 @@
 Every lookup is scoped to the caller's club, so another club's book or reading is "no such
 book" / "no such reading", exactly like one that does not exist.
 
-Failure policy for the announcement made on creation (see `server.bot.announce`), following
-the house rule of `server.bot.setup`:
-
-* Telegram **refuses** (bad request, forbidden: the bot was removed or demoted, the chat is
-  gone). Retrying would fail the same way and the admin has just typed in a reading, so the
-  row is kept, `announced` is false and the refusal is logged at ERROR. Stage 4's re-announce
-  endpoint is what sends it later.
-* Telegram is **unreachable or erroring** (network, timeout, flood control). Nothing is
-  saved and the answer is 502: the same request can simply be sent again, and cannot leave
-  a duplicate row behind. (A timeout after Telegram did deliver would duplicate the
-  announcement; the cost of that is one extra chat message.)
+Creating a reading does not announce it: that is stage 4's own endpoint (the announcement is a
+photo, and `announce_message_id` must hold that message's id).
 """
 
-import logging
-
-from aiogram.exceptions import TelegramAPIError, TelegramBadRequest, TelegramForbiddenError
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from server.api.admin import BoundedRoute
 from server.api.deps import require_admin
-from server.bot.announce import announce_reading
 from server.db.models import Book, Club, Member, Reading
 from server.db.queries.readings import get_club_reading
 from server.db.session import get_session
 from server.schemas.reading import ReadingIn, ReadingOut, ReadingPatch
-
-logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/admin", route_class=BoundedRoute)
 
@@ -46,26 +31,6 @@ def _out(reading: Reading) -> ReadingOut:
         status=reading.status,
         announced=reading.announce_message_id is not None,
     )
-
-
-async def _announce(session: AsyncSession, club: Club, book: Book, reading: Reading) -> None:
-    club_id = club.id  # read before any rollback expires the instance
-    try:
-        reading.announce_message_id = await announce_reading(club, book, reading)
-    except (TelegramBadRequest, TelegramForbiddenError):
-        logger.error(
-            "Club %s: Telegram refused the announcement of reading %s; the reading is saved "
-            "but the group has not been told",
-            club.id,
-            reading.id,
-            exc_info=True,
-        )
-    except TelegramAPIError:
-        await session.rollback()
-        logger.warning("Club %s: Telegram is unreachable; reading not saved", club_id, exc_info=True)
-        raise HTTPException(
-            status_code=502, detail="could not reach Telegram; nothing was saved, try again"
-        ) from None
 
 
 @router.post("/readings", status_code=201, response_model=ReadingOut)
@@ -89,10 +54,6 @@ async def create_reading(
         created_by=member.id,
     )
     session.add(reading)
-    await session.flush()  # the announcement's link carries the id
-    # A past reading imported as history is not news.
-    if reading.status == "planned":
-        await _announce(session, club, book, reading)
     await session.commit()
     return _out(reading)
 
@@ -132,6 +93,8 @@ async def cancel_reading(
     reading = await get_club_reading(session, club.id, reading_id)
     if reading is None:
         raise HTTPException(status_code=404, detail="no such reading")
+    if reading.status == "finished":
+        raise HTTPException(status_code=409, detail="a finished reading is history; it cannot be cancelled")
     reading.status = "cancelled"
     await session.commit()
     return _out(reading)

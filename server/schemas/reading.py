@@ -74,6 +74,6 @@ class ReadingOut(BaseModel):
     ends_on: date | None
     discussion_at: AwareDatetime | None
     status: Literal["planned", "active", "finished", "cancelled"]
-    # Whether the group has been told. False for an imported past reading, and for one whose
-    # announcement Telegram refused: the admin needs to know the chat has not seen it.
+    # Whether the group has been told, from `announce_message_id`. Always false until stage 4's
+    # announce endpoint exists and fills that column.
     announced: bool

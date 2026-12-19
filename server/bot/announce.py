@@ -1,10 +1,15 @@
 """Telling the group about a new reading.
 
+Written for stage 4's `POST /api/admin/readings/{id}/announce` and deliberately not called yet:
+creating a reading does not announce it. (Stage 4 makes the announcement a photo; this text
+version is the part that carries over: link, locale, plain-text handling.)
+
 The message is plain text. A book title is whatever an admin typed, and Telegram's parse modes
 (HTML, MarkdownV2) turn `<`, `*`, `_`, `[` and friends into markup or into a 400 for text it
 cannot parse. So `parse_mode=None` is passed explicitly (aiogram's "use the default" is a
 sentinel, an explicit None means "none"), and the title is never escaped or reformatted:
-it reaches the chat character for character.
+it reaches the chat character for character and no markup in it is interpreted. Residual:
+Telegram still auto-links URLs and `@mentions` it finds in plain text.
 
 The link button is a plain `url` button to the mini app's direct link. `web_app` buttons work
 only in a private chat; in a group Telegram does not render them.
@@ -61,7 +66,7 @@ async def announce_reading(club: Club, book: Book, reading: Reading) -> int:
     which may pass (an outage). `reading.id` must already be assigned.
     """
     bot = bot_module.get_bot()
-    username = (await bot.get_me()).username
+    username = (await bot.me()).username
     settings = get_settings()
     link = f"https://t.me/{username}/{settings.mini_app_name}?startapp=reading_{reading.id}"
     locale = resolve_locale(None, club.locale)
