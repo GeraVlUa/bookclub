@@ -54,7 +54,9 @@ async def api(maker, env, bot_session, tmp_path):
     # `maker` first: the scratch database is derived from the real DATABASE_URL, which `env`
     # replaces with a placeholder.
     from server.config import get_settings
-    from server.db.session import get_session
+    # The name the router itself holds: test_schema re-imports server.db.session, so a fresh
+    # `from server.db.session import get_session` can be a different function object.
+    from server.api.session import get_session
     from server.main import create_app
 
     env.setenv("STATIC_DIR", str(tmp_path / "no-such-dist"))
