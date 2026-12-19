@@ -49,7 +49,15 @@ def test_a_build_without_an_assets_directory_does_not_stop_the_app(client_with_f
 
 
 def test_assets_cannot_escape_the_build_directory(client_with_fake_dist, tmp_path):
+    # A real file beside the build, so a missing guard would genuinely serve it. Percent-encoded
+    # so the client does not normalise the dots away: the asset route must see "../..".
     (tmp_path.parent / "secret.txt").write_text("nope")
-    assert client_with_fake_dist.get("/assets/..%2Fsecret.txt").status_code == 404
-    # The client normalises plain "../" away, so also check the secret never leaks as a body.
-    assert "nope" not in client_with_fake_dist.get("/assets/../../secret.txt").text
+    (tmp_path / "secret.txt").write_text("nope")
+    for url in (
+        "/assets/%2e%2e%2fsecret.txt",
+        "/assets/%2e%2e%2f%2e%2e%2fsecret.txt",
+        "/assets/%2e%2e%2f%2e%2e%2f%2e%2e%2fsecret.txt",
+    ):
+        r = client_with_fake_dist.get(url)
+        assert r.status_code == 404, url
+        assert "nope" not in r.text
