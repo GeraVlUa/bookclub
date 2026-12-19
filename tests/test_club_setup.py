@@ -8,6 +8,7 @@ overrides the dependency. Telegram is the FakeSession: no test reaches the netwo
 import asyncio
 
 import pytest
+from aiogram.exceptions import TelegramBadRequest, TelegramNetworkError
 from aiogram.methods import AnswerCallbackQuery, EditMessageText, GetChatMember
 from sqlalchemy import func, select
 
@@ -58,7 +59,8 @@ async def test_being_added_by_a_non_admin_registers_nothing(wired, db):
     wired.chat_member("member", chat_id=-100124, user_id=ADDER)
     await feed(bot_added_to_group(-100124, ADDER))
     assert await club_at(db, -100124) is None
-    assert wired.sent_messages == []
+    # The silence was the bug: the group is told why nothing happened.
+    assert [m.text for m in wired.sent_messages] == [t("en", "setup-admin-needed")]
     # The premise: the adder really was asked about, so this is not an early return elsewhere.
     assert wired.get_chat_member_calls == 1
 
@@ -204,11 +206,13 @@ async def test_a_private_chat_status_change_is_not_a_join(wired, db):
     assert await db.scalar(select(func.count()).select_from(Club)) == 0
 
 
-async def test_a_telegram_failure_while_checking_the_adder_is_not_swallowed(wired, db):
+async def test_a_transient_telegram_failure_while_checking_the_adder_is_not_swallowed(wired, db):
     # "Cannot ask" must not read as "not an admin": the update would be acknowledged and the club
     # never created. The error has to reach the webhook so it answers 5xx.
-    wired.chat_member_error = RuntimeError("telegram unreachable")
-    with pytest.raises(RuntimeError):
+    wired.chat_member_error = TelegramNetworkError(
+        method=GetChatMember(chat_id=1, user_id=1), message="timeout"
+    )
+    with pytest.raises(TelegramNetworkError):
         await feed(bot_added_to_group(-100123, ADDER))
     assert await club_at(db, -100123) is None
     assert any(isinstance(c, GetChatMember) for c in wired.calls)
@@ -240,3 +244,55 @@ async def test_a_refused_setup_message_leaves_the_club_registered(wired, db, env
     wired.chat_member("creator", chat_id=-100123, user_id=ADDER)
     await feed(bot_added_to_group(-100123, ADDER))
     assert await club_at(db, -100123) is not None
+
+
+ANONYMOUS = {"id": 1087968824, "is_bot": True, "first_name": "Group", "username": "GroupAnonymousBot"}
+
+
+async def test_an_anonymous_admin_adding_the_bot_registers_the_club(wired, db):
+    # Telegram says "left" about the placeholder account, as it would about any non-member: the
+    # club must be registered anyway, and without asking.
+    wired.chat_member("left", user_id=ANONYMOUS["id"])
+    await feed(bot_added_to_group(-100127, adder_override=ANONYMOUS))
+    assert await club_at(db, -100127) is not None
+    assert wired.get_chat_member_calls == 0
+    assert len(wired.sent_messages) == 1
+    assert wired.sent_messages[-1].text == t(
+        "en", "setup-message", language="English", timezone="UTC"
+    )
+
+
+async def test_a_bot_that_is_not_the_placeholder_does_not_get_the_anonymous_pass(wired, db):
+    other_bot = {**ANONYMOUS, "id": 999, "username": "SomeOtherBot"}
+    wired.chat_member("left", chat_id=-100127, user_id=999)
+    await feed(bot_added_to_group(-100127, adder_override=other_bot))
+    assert await club_at(db, -100127) is None
+    assert wired.get_chat_member_calls == 1
+
+
+async def test_a_definitive_telegram_refusal_is_acknowledged_and_explained(wired, db, caplog):
+    wired.chat_member_error = TelegramBadRequest(
+        method=GetChatMember(chat_id=1, user_id=1), message="Bad Request: user not found"
+    )
+    with caplog.at_level("ERROR", logger="server.bot.setup"):
+        await feed(bot_added_to_group(-100128, ADDER))  # must not raise
+    assert await club_at(db, -100128) is None
+    assert [m.text for m in wired.sent_messages] == [t("en", "setup-admin-needed")]
+    assert any(rec.exc_info for rec in caplog.records)
+
+
+async def test_the_admin_needed_notice_speaks_the_club_language_when_one_exists(wired, db, club):
+    wired.chat_member("member", chat_id=club.tg_chat_id, user_id=ADDER)
+    await feed(bot_added_to_group(club.tg_chat_id, ADDER))
+    assert [m.text for m in wired.sent_messages] == [t("uk", "setup-admin-needed")]
+
+
+async def test_a_button_on_a_message_the_bot_can_no_longer_reach_still_saves(wired, db, club):
+    wired.chat_member("creator", chat_id=club.tg_chat_id, user_id=ADDER)
+    await feed(
+        button_pressed("setup:locale:en", chat_id=club.tg_chat_id, by_user=ADDER, inaccessible=True)
+    )
+    assert (await club_at(db, club.tg_chat_id)).locale == "en"
+    assert not any(isinstance(c, EditMessageText) for c in wired.calls)
+    answer = [c for c in wired.calls if isinstance(c, AnswerCallbackQuery)][-1]
+    assert answer.text == t("en", "setup-saved", language="English", timezone="UTC")

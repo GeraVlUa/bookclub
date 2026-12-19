@@ -16,3 +16,5 @@ setup-language-en = English
 setup-language-uk = Українська
 setup-suggested = ★ { $label }
 setup-admin-only = Only a group admin can change this.
+setup-admin-needed = I can only set up the club when a group admin adds me. Please ask an admin to remove me and add me again.
+setup-saved = Saved: { $language }, { $timezone }.

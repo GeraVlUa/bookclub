@@ -22,6 +22,8 @@ from aiogram.types import (
     ChatMemberUpdated,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
+    Message,
+    User,
 )
 
 from server.auth import membership
@@ -53,6 +55,9 @@ TIMEZONES = (
 )
 
 GROUP_TYPES = {"group", "supergroup"}
+# An admin acting anonymously reaches us as this placeholder account (id 1087968824):
+# ChatMemberUpdated has no sender_chat field, so `from` is all Telegram gives.
+ANONYMOUS_ADMIN_USERNAME = "GroupAnonymousBot"
 ADMIN_STATUSES = {ChatMemberStatus.CREATOR, ChatMemberStatus.ADMINISTRATOR}
 
 
@@ -89,18 +94,56 @@ def _text(club: Club) -> str:
     )
 
 
+def _is_anonymous_admin(user: User) -> bool:
+    # Only an admin can act anonymously, so the placeholder is itself proof of admin rights.
+    # It is a real account that is not in the group: asking getChatMember about it would
+    # answer "left" (or fail) and the club would silently never be created.
+    return user.is_bot and user.username == ANONYMOUS_ADMIN_USERNAME
+
+
+async def _adder_is_admin(event: ChatMemberUpdated, bot: Bot) -> bool:
+    """Whether whoever added the bot may set the club up.
+
+    Asked of Telegram directly, not through membership.is_admin: that helper answers "no" when
+    Telegram cannot be reached, and here "no" means the club is never created and Telegram is
+    told the update was handled. A transient failure (network, timeout) propagates so the
+    webhook answers 5xx and Telegram redelivers. A definitive refusal (bad request, forbidden)
+    would fail identically on every redelivery, so it counts as "no", loudly.
+    """
+    if _is_anonymous_admin(event.from_user):
+        return True
+    try:
+        adder = await bot.get_chat_member(event.chat.id, event.from_user.id)
+    except (TelegramBadRequest, TelegramForbiddenError):
+        logger.error(
+            "Chat %s: Telegram refused getChatMember for the adder; not registering the club",
+            event.chat.id,
+            exc_info=True,
+        )
+        return False
+    return adder.status in ADMIN_STATUSES
+
+
+async def _say_admin_needed(bot: Bot, chat_id: int) -> None:
+    """The one visible symptom of a skipped registration. English until a club exists."""
+    async with db_session.get_sessionmaker()() as session:
+        club = await get_club_by_chat(session, chat_id)
+    locale = resolve_locale(None, club.locale if club else None)
+    try:
+        await bot.send_message(chat_id, t(locale, "setup-admin-needed"))
+    except (TelegramForbiddenError, TelegramBadRequest):
+        logger.warning("Chat %s: could not post the admin-needed notice", chat_id, exc_info=True)
+
+
 @router.my_chat_member(
     ChatMemberUpdatedFilter(JOIN_TRANSITION), F.chat.type.in_(GROUP_TYPES)
 )
 async def bot_added_to_group(event: ChatMemberUpdated, bot: Bot) -> None:
     # JOIN_TRANSITION is left/kicked -> member/administrator: a promotion of a bot that is
     # already in the group is not a join and must not post the setup message again.
-    # Asked directly, not through membership.is_admin: that helper answers "no" when Telegram
-    # cannot be reached, and here "no" means the club is never created and Telegram is told the
-    # update was handled. An error must propagate so the webhook asks for a redelivery.
-    adder = await bot.get_chat_member(event.chat.id, event.from_user.id)
-    if adder.status not in ADMIN_STATUSES:
-        logger.info("Ignoring chat %s: added by a non-admin", event.chat.id)
+    if not await _adder_is_admin(event, bot):
+        logger.warning("Chat %s: the bot was added by someone who is not an admin", event.chat.id)
+        await _say_admin_needed(bot, event.chat.id)
         return
 
     # The group's title is the club's name: stored exactly as Telegram gives it.
@@ -144,6 +187,14 @@ async def _admin_club(query: CallbackQuery) -> Club | None:
 
 async def _refresh(query: CallbackQuery, club: Club) -> None:
     locale = resolve_locale(None, club.locale)
+    # A message the bot can no longer reach (old or deleted) arrives as InaccessibleMessage,
+    # which cannot be edited: confirm in the callback answer instead.
+    if not isinstance(query.message, Message):
+        language = t(locale, f"setup-language-{locale}")
+        await query.answer(
+            t(locale, "setup-saved", language=language, timezone=club.timezone), show_alert=True
+        )
+        return
     try:
         await query.message.edit_text(_text(club), reply_markup=_keyboard(locale, None))
     except TelegramBadRequest:

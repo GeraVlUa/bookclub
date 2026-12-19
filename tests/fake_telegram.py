@@ -138,11 +138,14 @@ def bot_added_to_group(
     new: str = "member",
     chat_type: str = "supergroup",
     update_id: int = 1,
+    adder_override: dict | None = None,
 ) -> Update:
     """A my_chat_member update: the bot's own status in a chat changed, done by `by_user`."""
     adder = {"id": by_user, "is_bot": False, "first_name": "Ann"}
     if language_code:
         adder["language_code"] = language_code
+    if adder_override is not None:
+        adder = adder_override
     bot = {"id": BOT_USER.id, "is_bot": True, "first_name": "Bookclub"}
     chat = {"id": chat_id, "type": chat_type}
     if chat_type != "private":
@@ -162,7 +165,13 @@ def bot_added_to_group(
 
 
 def button_pressed(
-    data: str, *, chat_id: int, by_user: int, update_id: int = 1, language_code: str | None = None
+    data: str,
+    *,
+    chat_id: int,
+    by_user: int,
+    update_id: int = 1,
+    language_code: str | None = None,
+    inaccessible: bool = False,
 ) -> Update:
     """A callback_query update: `by_user` pressed an inline button on a bot message in a group."""
     presser = {"id": by_user, "is_bot": False, "first_name": "Ann"}
@@ -176,13 +185,22 @@ def button_pressed(
                 "from": presser,
                 "chat_instance": "ci",
                 "data": data,
-                "message": {
-                    "message_id": 5,
-                    "date": 1_700_000_000,
-                    "chat": {"id": chat_id, "type": "supergroup", "title": "Gossip Club"},
-                    "from": {"id": BOT_USER.id, "is_bot": True, "first_name": "Bookclub"},
-                    "text": "setup",
-                },
+                "message": (
+                    # Telegram marks a message the bot can no longer reach with date 0.
+                    {
+                        "message_id": 5,
+                        "date": 0,
+                        "chat": {"id": chat_id, "type": "supergroup", "title": "Gossip Club"},
+                    }
+                    if inaccessible
+                    else {
+                        "message_id": 5,
+                        "date": 1_700_000_000,
+                        "chat": {"id": chat_id, "type": "supergroup", "title": "Gossip Club"},
+                        "from": {"id": BOT_USER.id, "is_bot": True, "first_name": "Bookclub"},
+                        "text": "setup",
+                    }
+                ),
             },
         }
     )
