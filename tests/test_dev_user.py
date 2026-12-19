@@ -76,3 +76,16 @@ def test_real_settings_from_the_environment_gate_both_ways(env):
     env.setenv("ENV", "production")
     get_settings.cache_clear()
     assert fake_user(get_settings()) is None  # a leaked variable in production
+
+
+def test_a_malformed_variable_is_refused_with_a_warning_that_omits_the_value(caplog):
+    with caplog.at_level("WARNING", logger="server.auth.dev_user"):
+        assert fake_user(settings_for("development", '{"id":1,"first_nam":"Typo"}')) is None
+    assert "DEV_FAKE_USER" in caplog.text
+    assert "Typo" not in caplog.text
+
+
+def test_a_closed_gate_logs_nothing(caplog):
+    with caplog.at_level("WARNING", logger="server.auth.dev_user"):
+        assert fake_user(settings_for("production", "not json")) is None
+    assert caplog.text == ""

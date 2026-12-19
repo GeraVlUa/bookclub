@@ -13,11 +13,14 @@ no rights: admin status is read from Telegram, never from here.
 """
 
 import json
+import logging
 
 from pydantic import ValidationError
 
 from server.auth.init_data import TelegramUser
 from server.config import Settings
+
+logger = logging.getLogger(__name__)
 
 
 def fake_user(settings: Settings) -> TelegramUser | None:
@@ -27,8 +30,11 @@ def fake_user(settings: Settings) -> TelegramUser | None:
     # A malformed variable is a refusal, never a crash and never a surprising identity.
     try:
         user = TelegramUser.model_validate(json.loads(settings.dev_fake_user), strict=True)
+        if user.id <= 0:
+            raise ValueError("id must be positive")
     except (ValueError, ValidationError):
-        return None
-    if user.id <= 0:
+        # Reachable only in development, and does not echo the value: without it a typo in the
+        # variable shows up as an unexplained 401.
+        logger.warning("DEV_FAKE_USER is set but is not a valid user; the fake user is disabled")
         return None
     return user
