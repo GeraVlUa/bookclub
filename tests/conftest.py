@@ -133,3 +133,22 @@ async def migrated_db():
         async with admin.connect() as conn:
             await conn.execute(sa.text(f'DROP DATABASE IF EXISTS "{TEST_DB}" WITH (FORCE)'))
         await admin.dispose()
+
+
+def sign_init_data(user: dict, bot_token: str, auth_date: int | None = None, **extra: str) -> str:
+    """A signed initData query string, built the way the Telegram documentation describes."""
+    import hashlib
+    import hmac
+    import json
+    import time
+    from urllib.parse import urlencode
+
+    fields = {
+        "auth_date": str(auth_date if auth_date is not None else int(time.time())),
+        "user": json.dumps(user, separators=(",", ":"), ensure_ascii=False),
+        **extra,
+    }
+    check = "\n".join(f"{k}={v}" for k, v in sorted(fields.items()))
+    secret = hmac.new(b"WebAppData", bot_token.encode(), hashlib.sha256).digest()
+    fields["hash"] = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
+    return urlencode(fields)
