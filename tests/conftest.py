@@ -30,15 +30,20 @@ def env(monkeypatch):
     monkeypatch.delenv("DEV_FAKE_USER", raising=False)
     from server.config import get_settings
 
+    from server.auth import membership
     from server.bot import bot as bot_module
 
     get_settings.cache_clear()
     bot_module.get_bot.cache_clear()
+    # The admin-rights cache is process-wide: an answer cached by one test must never be read by
+    # the next.
+    membership.clear_cache()
     yield monkeypatch
     # Undo patches first (a test may replace get_bot), then drop anything built from them.
     monkeypatch.undo()
     get_settings.cache_clear()
     bot_module.get_bot.cache_clear()
+    membership.clear_cache()
 
 
 @pytest.fixture
@@ -51,6 +56,27 @@ def bot_session(env):
     bot = make_bot(session)
     env.setattr(bot_module, "get_bot", lambda: bot)
     return session
+
+
+class FrozenTime:
+    def __init__(self):
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+    def tick(self, seconds: float) -> None:
+        self.now += seconds
+
+
+@pytest.fixture
+def frozen_time(env):
+    """The membership cache's clock, under the test's control."""
+    from server.auth import membership
+
+    clock = FrozenTime()
+    env.setattr(membership, "_clock", clock)
+    return clock
 
 
 @pytest.fixture

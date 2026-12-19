@@ -5,10 +5,45 @@ from datetime import datetime, timezone
 from aiogram import Bot
 from aiogram.client.session.base import BaseSession
 from aiogram.exceptions import TelegramUnauthorizedError
-from aiogram.methods import GetMe, SendMessage
+from aiogram.methods import GetChatMember, GetMe, SendMessage
 from aiogram.types import Chat, Message, Update, User
+from pydantic import TypeAdapter
 
 BOT_USER = User(id=1, is_bot=True, first_name="Bookclub", username="bookclub_test_bot")
+
+
+_CAN = {
+    "can_be_edited": False, "can_manage_chat": False, "can_delete_messages": False,
+    "can_manage_video_chats": False, "can_restrict_members": False,
+    "can_promote_members": False, "can_change_info": False, "can_invite_users": False,
+    "can_post_stories": False, "can_edit_stories": False, "can_delete_stories": False,
+    "can_send_welcome_messages": False,
+}  # fmt: skip
+_RESTRICTED = {
+    k: False
+    for k in (
+        "can_send_messages can_send_audios can_send_documents can_send_photos can_send_videos "
+        "can_send_video_notes can_send_voice_notes can_send_polls can_send_other_messages "
+        "can_add_web_page_previews can_react_to_messages can_edit_tag can_change_info "
+        "can_invite_users can_pin_messages can_manage_topics"
+    ).split()
+}
+_CHAT_MEMBER = TypeAdapter(GetChatMember.__returning__)
+
+
+def chat_member_payload(status: str, user_id: int, *, is_member: bool = True) -> dict:
+    """A getChatMember result of the given status, shaped the way Telegram sends it."""
+    user = {"id": user_id, "is_bot": False, "first_name": "Ann"}
+    base = {"status": status, "user": user}
+    if status == "creator":
+        return {**base, "is_anonymous": False}
+    if status == "administrator":
+        return {**base, **_CAN, "is_anonymous": False}
+    if status == "restricted":
+        return {**base, **_RESTRICTED, "is_member": is_member, "until_date": 0}
+    if status == "kicked":
+        return {**base, "until_date": 0}
+    return base  # member, left
 
 
 class FakeSession(BaseSession):
@@ -16,6 +51,25 @@ class FakeSession(BaseSession):
         super().__init__()
         self.unauthorized = unauthorized
         self.calls: list = []
+        # getChatMember: a default answer, per-(chat, user) overrides, and an optional failure.
+        self._default_status = "member"
+        self._default_is_member = True
+        self._chat_members: dict[tuple[int, int], tuple[str, bool]] = {}
+        self.chat_member_error: Exception | None = None
+
+    def chat_member(
+        self, status: str, *, chat_id: int | None = None, user_id: int | None = None,
+        is_member: bool = True,
+    ) -> None:
+        """What getChatMember answers: for everyone, or only for one chat and user."""
+        if chat_id is None and user_id is None:
+            self._default_status, self._default_is_member = status, is_member
+        else:
+            self._chat_members[(chat_id, user_id)] = (status, is_member)
+
+    @property
+    def get_chat_member_calls(self) -> int:
+        return sum(isinstance(c, GetChatMember) for c in self.calls)
 
     async def make_request(self, bot, method, timeout=None):
         self.calls.append(method)
@@ -23,6 +77,15 @@ class FakeSession(BaseSession):
             raise TelegramUnauthorizedError(method=method, message="Unauthorized")
         if isinstance(method, GetMe):
             return BOT_USER
+        if isinstance(method, GetChatMember):
+            if self.chat_member_error is not None:
+                raise self.chat_member_error
+            status, is_member = self._chat_members.get(
+                (method.chat_id, method.user_id), (self._default_status, self._default_is_member)
+            )
+            return _CHAT_MEMBER.validate_python(
+                chat_member_payload(status, method.user_id, is_member=is_member)
+            )
         if isinstance(method, SendMessage):
             return Message(
                 message_id=len(self.calls),

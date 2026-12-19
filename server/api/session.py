@@ -75,11 +75,14 @@ async def create_session(
     club = await club_for_new_sessions(session)
     member = await upsert_member(session, club.id, user)
     await session.commit()
+    # Imported here: membership builds `require_admin` on `current_member` from this module.
+    from server.auth.membership import is_admin
+
     return SessionResponse(
         member=MemberOut.model_validate(member),
-        # Task 10 derives this from getChatMember. Until then nobody is an admin: the closed
-        # answer, and never anything the client sent.
-        is_admin=False,
+        # From Telegram, never from anything the client sent. The development fake user gets
+        # no special treatment: it is an admin only if Telegram says its id is one.
+        is_admin=await is_admin(club, member.tg_user_id),
         locale=resolve_locale(member.locale, club.locale),
         token=issue_token(settings, member),
     )
