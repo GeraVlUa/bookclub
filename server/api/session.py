@@ -8,12 +8,13 @@ import logging
 import time
 
 import jwt
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from server.auth.dev_user import fake_user
 from server.auth.init_data import InvalidInitData, TelegramUser, parse_init_data
+from server.auth.membership import has_access, is_admin
 from server.config import Settings, get_settings
 from server.db.models import Club, Member
 from server.db.queries.members import upsert_member
@@ -73,11 +74,12 @@ async def create_session(
 ) -> SessionResponse:
     user = resolve_identity(body.init_data, settings)
     club = await club_for_new_sessions(session)
+    # Before the upsert, so a stranger's row is never written. 403, not 401: she authenticated
+    # fine, she is just not in the club.
+    if not await has_access(club, user.id):
+        raise HTTPException(status_code=403, detail="not a member of the club")
     member = await upsert_member(session, club.id, user)
     await session.commit()
-    # Imported here: membership builds `require_admin` on `current_member` from this module.
-    from server.auth.membership import is_admin
-
     return SessionResponse(
         member=MemberOut.model_validate(member),
         # From Telegram, never from anything the client sent. The development fake user gets
@@ -86,29 +88,3 @@ async def create_session(
         locale=resolve_locale(member.locale, club.locale),
         token=issue_token(settings, member),
     )
-
-
-async def current_member(
-    authorization: str | None = Header(default=None),
-    session: AsyncSession = Depends(get_session),
-    settings: Settings = Depends(get_settings),
-) -> tuple[Member, Club]:
-    """The caller's `(Member, Club)`, from the bearer token. 401 on anything unusable."""
-    scheme, _, token = (authorization or "").partition(" ")
-    if scheme.lower() != "bearer" or not token:
-        raise HTTPException(status_code=401, detail="missing bearer token")
-    try:
-        claims = jwt.decode(
-            token,
-            settings.jwt_secret,
-            algorithms=[JWT_ALGORITHM],
-            options={"require": ["exp", "member_id", "club_id"]},
-        )
-        member_id, club_id = int(claims["member_id"]), int(claims["club_id"])
-    except (jwt.InvalidTokenError, ValueError, TypeError):
-        raise HTTPException(status_code=401, detail="invalid token") from None
-    member = await session.get(Member, member_id)
-    club = await session.get(Club, club_id)
-    if member is None or club is None or member.club_id != club.id:
-        raise HTTPException(status_code=401, detail="unknown member")
-    return member, club

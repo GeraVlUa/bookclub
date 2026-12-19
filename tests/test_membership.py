@@ -4,6 +4,7 @@ socket, so it proves what we actually ask Telegram and what we do with the answe
 
 import httpx2
 import pytest
+from sqlalchemy import select
 from aiogram.exceptions import (
     TelegramBadRequest,
     TelegramForbiddenError,
@@ -12,15 +13,12 @@ from aiogram.exceptions import (
 )
 from aiogram.methods import GetChatMember
 from fastapi import Depends, FastAPI
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-from sqlalchemy.pool import NullPool
 
-from server.auth.membership import has_access, is_admin, require_admin
-from server.db.models import Club
+from server.api.deps import current_member, require_admin
+from server.auth.membership import has_access, is_admin
+from server.db.models import Club, Member
 from tests.conftest import REQUIRED_ENV, sign_init_data
 
-# Re-use the scratch-database fixtures of the session tests.
-from tests.test_session import club, maker  # noqa: F401
 
 @pytest.fixture
 def fake_api(bot_session):
@@ -273,3 +271,43 @@ async def test_the_development_fake_user_is_an_admin_only_when_telegram_says_so(
     fake_api.chat_member("administrator", chat_id=club.tg_chat_id, user_id=1)
     r = await admin_api.post("/api/session", json={"init_data": ""})
     assert r.json()["is_admin"] is True
+
+
+# --- the gates: a stranger gets no session, and a token does not outlive her membership --------
+
+
+@pytest.mark.parametrize("status", ["left", "kicked"])
+async def test_someone_outside_the_group_gets_no_session_and_no_row(status, admin_api, club, fake_api, maker):
+    fake_api.chat_member(status)
+    raw = sign_init_data({"id": 42, "first_name": "Ann"}, REQUIRED_ENV["BOT_TOKEN"])
+    r = await admin_api.post("/api/session", json={"init_data": raw})
+    assert r.status_code == 403
+    assert "token" not in r.json()
+    async with maker() as s:
+        assert (await s.scalars(select(Member))).all() == []
+
+
+async def test_a_telegram_outage_gives_no_session_and_no_row(admin_api, club, fake_api, maker):
+    fake_api.chat_member_error = RuntimeError("down")
+    raw = sign_init_data({"id": 42, "first_name": "Ann"}, REQUIRED_ENV["BOT_TOKEN"])
+    assert (await admin_api.post("/api/session", json={"init_data": raw})).status_code == 403
+    async with maker() as s:
+        assert (await s.scalars(select(Member))).all() == []
+
+
+async def test_an_issued_token_stops_working_once_she_leaves_the_group(
+    admin_api, club, fake_api, frozen_time
+):
+    from fastapi import Depends
+
+    app = admin_api._transport.app
+    app.add_api_route("/api/_whoami", lambda mc=Depends(current_member): {})
+    fake_api.chat_member("member")
+    headers = await sign_in(admin_api)
+    assert (await admin_api.get("/api/_whoami", headers=headers)).status_code == 200
+
+    fake_api.chat_member("left")
+    # Still inside the cache window: the old answer stands (the chosen revocation latency).
+    assert (await admin_api.get("/api/_whoami", headers=headers)).status_code == 200
+    frozen_time.tick(301)
+    assert (await admin_api.get("/api/_whoami", headers=headers)).status_code == 403

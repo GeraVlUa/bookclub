@@ -27,11 +27,9 @@ from dataclasses import dataclass
 from enum import Enum
 
 from aiogram.enums import ChatMemberStatus
-from fastapi import Depends, HTTPException
 
-from server.api.session import current_member
 from server.bot import bot as bot_module
-from server.db.models import Club, Member
+from server.db.models import Club
 
 logger = logging.getLogger(__name__)
 
@@ -103,13 +101,3 @@ async def is_admin(club: Club, tg_user_id: int) -> bool:
 async def has_access(club: Club, tg_user_id: int) -> bool:
     return await standing(club, tg_user_id) is not Standing.NONE
 
-
-async def require_admin(
-    caller: tuple[Member, Club] = Depends(current_member),
-) -> tuple[Member, Club]:
-    """Every admin endpoint declares this. Nothing the client sends influences the answer:
-    the member comes from our own JWT and the rights from Telegram, on every call."""
-    member, club = caller
-    if not await is_admin(club, member.tg_user_id):
-        raise HTTPException(status_code=403, detail="admin rights required")
-    return member, club

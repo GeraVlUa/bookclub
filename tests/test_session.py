@@ -28,25 +28,9 @@ def signed(user: dict, **kwargs) -> str:
 
 
 @pytest.fixture
-async def maker(migrated_db):
-    engine = create_async_engine(migrated_db.engine.url, poolclass=NullPool)
-    yield async_sessionmaker(engine, expire_on_commit=False)
-    await engine.dispose()
-
-
-@pytest.fixture
 async def db(maker):
     async with maker() as session:
         yield session
-
-
-@pytest.fixture
-async def club(maker):
-    async with maker() as session:
-        row = Club(tg_chat_id=-1001, title="Test Club", locale="uk")
-        session.add(row)
-        await session.commit()
-        return row
 
 
 @pytest.fixture
@@ -137,7 +121,7 @@ async def test_an_open_leaves_the_members_own_locale_alone(api, club, db):
 
 
 async def test_the_token_opens_the_door_for_later_requests(api, club):
-    from server.api.session import current_member
+    from server.api.deps import current_member
 
     token = (await open_app(api, signed({"id": 42, "first_name": "Оля"}))).json()["token"]
     claims = jwt.decode(token, REQUIRED_ENV["JWT_SECRET"], algorithms=["HS256"])
@@ -221,7 +205,7 @@ async def test_an_oversized_body_is_rejected_before_any_validation(api, club, mo
 async def test_a_valid_token_for_a_member_who_no_longer_exists_is_rejected(api, club, db):
     from fastapi import Depends
 
-    from server.api.session import current_member
+    from server.api.deps import current_member
 
     token = (await open_app(api, signed({"id": 42, "first_name": "Оля"}))).json()["token"]
     await db.execute(delete(Member).where(Member.tg_user_id == 42))

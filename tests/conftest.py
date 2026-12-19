@@ -7,7 +7,8 @@ import pytest
 import sqlalchemy as sa
 from fastapi.testclient import TestClient
 from sqlalchemy.engine import make_url
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
 
 WEBHOOK_SECRET = "test-webhook-secret-0123"
 
@@ -189,3 +190,21 @@ def sign_init_data(user, bot_token: str, auth_date=NOW, **extra: str) -> str:
     secret = hmac.new(b"WebAppData", bot_token.encode(), hashlib.sha256).digest()
     fields["hash"] = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
     return urlencode(fields)
+
+
+@pytest.fixture
+async def maker(migrated_db):
+    engine = create_async_engine(migrated_db.engine.url, poolclass=NullPool)
+    yield async_sessionmaker(engine, expire_on_commit=False)
+    await engine.dispose()
+
+
+@pytest.fixture
+async def club(maker):
+    async with maker() as session:
+        from server.db.models import Club
+
+        row = Club(tg_chat_id=-1001, title="Test Club", locale="uk")
+        session.add(row)
+        await session.commit()
+        return row
