@@ -9,6 +9,11 @@ export default defineConfig({
     fs: { allow: [".."] },
     // The mini app is reached through a tunnel, so any host name must be accepted in development.
     allowedHosts: true,
+    // Development only: the API container serves the built app in production, no proxy there.
+    proxy: {
+      "/api": "http://localhost:8000",
+      "/tg": "http://localhost:8000",
+    },
   },
   test: {
     environment: "jsdom",

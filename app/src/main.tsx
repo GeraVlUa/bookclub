@@ -3,7 +3,6 @@ import { createRoot } from "react-dom/client";
 import { L10nProvider } from "./i18n";
 import { SessionProvider, useSession } from "./session";
 import { More } from "./tabs/More";
-import { initTelegram } from "./telegram";
 import { SessionGate } from "./ui/Gate";
 import "./ui/theme.css";
 
@@ -19,8 +18,6 @@ function App() {
     </L10nProvider>
   );
 }
-
-initTelegram();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

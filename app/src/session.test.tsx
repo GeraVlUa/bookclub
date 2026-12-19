@@ -53,8 +53,20 @@ function Locale() {
   );
 }
 
+function telegram(initData: string) {
+  window.Telegram = {
+    WebApp: {
+      initData,
+      expand: vi.fn(),
+      setHeaderColor: vi.fn(),
+      setBackgroundColor: vi.fn(),
+      setBottomBarColor: vi.fn(),
+    },
+  };
+}
+
 beforeEach(() => {
-  window.Telegram = { WebApp: { initData: "signed-init-data" } as never };
+  telegram("signed-init-data");
 });
 
 afterEach(() => {
@@ -133,5 +145,30 @@ it("falls into the generic failure outside Telegram instead of crashing", async 
   await waitFor(() =>
     expect(screen.getByRole("heading", { name: /Something went wrong/ })).toBeInTheDocument(),
   );
+  expect(post).not.toHaveBeenCalled();
+});
+
+it("tells the person to open it from Telegram when initData is empty, without posting", async () => {
+  telegram("");
+  renderGate();
+  expect(await screen.findByRole("heading", { name: /Open this from Telegram/ })).toBeInTheDocument();
+  expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+});
+
+it("shows the generic failure, not a blank page, when the Telegram script is missing", async () => {
+  // Same state as a script blocked or offline: window.Telegram never appears.
+  delete window.Telegram;
+  renderGate();
+  expect(await screen.findByRole("heading", { name: /Something went wrong/ })).toBeInTheDocument();
+});
+
+it("shows the generic failure when initTelegram itself throws", async () => {
+  telegram("signed-init-data");
+  window.Telegram!.WebApp!.expand = () => {
+    throw new Error("boom");
+  };
+  renderGate();
+  expect(await screen.findByRole("heading", { name: /Something went wrong/ })).toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
 });

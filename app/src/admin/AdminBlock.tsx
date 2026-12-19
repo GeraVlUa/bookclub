@@ -10,7 +10,6 @@ export function AdminBlock() {
   const t = useT();
   const { isAdmin } = useSession();
   if (!isAdmin) return null;
-  
 
   return (
     <section>

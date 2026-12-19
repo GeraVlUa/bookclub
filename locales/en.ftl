@@ -35,3 +35,6 @@ more-admin-label = for admins
 more-admin-badge = only for you
 more-new-reading = New reading
 more-new-reading-hint = add a book and set the dates
+
+session-outside-title = Open this from Telegram
+session-outside-body = This page only works inside Telegram. Open the club's chat and start the app from there.

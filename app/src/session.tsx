@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, setSessionToken } from "./api/client";
 import type { components } from "./api/types";
-import { getInitData } from "./telegram";
+import { getInitData, initTelegram } from "./telegram";
 
 export type Member = components["schemas"]["MemberOut"];
 
@@ -9,6 +9,7 @@ export type Member = components["schemas"]["MemberOut"];
 export type SessionError =
   | "invalid" // 401: initData missing or not valid
   | "left" // 403: Telegram says she is not in the club's group (left, kicked, never joined)
+  | "outside" // no initData at all: the page was not opened from Telegram, so nothing is sent
   | "no-club" // 503: the bot has not been added to a group yet, so no club exists
   | "failed"; // anything else: network down, 5xx, unexpected answer
 
@@ -29,8 +30,6 @@ function errorKind(status: number | undefined): SessionError {
   if (status === 401) return "invalid";
   if (status === 403) return "left";
   if (status === 503) return "no-club";
-  
-  
   return "failed";
 }
 
@@ -59,11 +58,27 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const fail = (error: SessionError) =>
       setValue({ status: "error", member: null, isAdmin: false, locale: fallback, error, retry: open });
 
-    setValue((v) => ({ ...v, status: "loading", member: null, isAdmin: false, error: null }) as SessionValue);
+    setValue({
+      status: "loading",
+      member: null,
+      isAdmin: false,
+      locale: fallback,
+      error: null,
+      retry: open,
+    });
     void (async () => {
       try {
-        // getInitData throws outside Telegram; that lands in the generic failure below.
-        const { data, response } = await api.post("/api/session", { body: { init_data: getInitData() } });
+        // Inside the try: if the Telegram script failed to load these throw, and the person
+        // must see the generic failure screen rather than a blank page.
+        initTelegram();
+        const initData = getInitData();
+        if (!initData) {
+          // The SDK always loads, so it is present in an ordinary browser; empty initData is the
+          // signal that Telegram did not open this page. Do not post.
+          fail("outside");
+          return;
+        }
+        const { data, response } = await api.post("/api/session", { body: { init_data: initData } });
         if (!data) {
           fail(errorKind(response.status));
           return;

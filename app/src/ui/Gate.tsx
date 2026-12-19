@@ -2,17 +2,20 @@ import type { ReactNode } from "react";
 import { useT } from "../i18n";
 import { useSession, type SessionError } from "../session";
 
-const PREFIX: Record<SessionError, string> = {
-  invalid: "session-invalid",
-  left: "session-left",
-  "no-club": "session-no-club",
-  failed: "session-failed",
+// Literal ids, so the strings can be found by searching for them.
+const MESSAGES: Record<SessionError, { title: string; body: string }> = {
+  invalid: { title: "session-invalid-title", body: "session-invalid-body" },
+  left: { title: "session-left-title", body: "session-left-body" },
+  outside: { title: "session-outside-title", body: "session-outside-body" },
+  "no-club": { title: "session-no-club-title", body: "session-no-club-body" },
+  failed: { title: "session-failed-title", body: "session-failed-body" },
 };
 
 // Opening again cannot fix a bad signature or a person who is not in the group.
 const RETRYABLE: Record<SessionError, boolean> = {
   invalid: false,
   left: false,
+  outside: false,
   "no-club": true,
   failed: true,
 };
@@ -35,8 +38,8 @@ export function SessionGate({ children }: { children: ReactNode }) {
   const { error, retry } = session;
   return (
     <main className="notice" role="alert">
-      <h1>{t(`${PREFIX[error]}-title`)}</h1>
-      <p>{t(`${PREFIX[error]}-body`)}</p>
+      <h1>{t(MESSAGES[error].title)}</h1>
+      <p>{t(MESSAGES[error].body)}</p>
       {RETRYABLE[error] && (
         <button type="button" className="btn" onClick={retry}>
           {t("session-retry")}

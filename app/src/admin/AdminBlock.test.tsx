@@ -41,3 +41,22 @@ it("shows the admin block in English too, and the name exactly as entered", () =
   expect(screen.getByText("New reading")).toBeInTheDocument();
   expect(screen.getByText("Наталя")).toBeInTheDocument();
 });
+
+it("shows a whole emoji as the avatar initial, not half of it", () => {
+  const value: SessionValue = {
+    status: "ready",
+    member: { id: 8, first_name: "👩‍👩‍👧 Mum", username: null, photo_url: null },
+    isAdmin: false,
+    locale: "en",
+    error: null,
+    retry: () => {},
+  };
+  const { container } = render(
+    <L10nProvider locale="en">
+      <SessionContext value={value}>
+        <More />
+      </SessionContext>
+    </L10nProvider>,
+  );
+  expect(container.querySelector(".av")).toHaveTextContent(/^👩‍👩‍👧$/);
+});

@@ -39,3 +39,6 @@ more-admin-label = адміністраторкам
 more-admin-badge = тільки для вас
 more-new-reading = Нове читання
 more-new-reading-hint = додати книжку й призначити дати
+
+session-outside-title = Відкрийте це з Telegram
+session-outside-body = Ця сторінка працює лише всередині Telegram. Відкрийте чат клубу і запустіть застосунок звідти.
