@@ -54,8 +54,13 @@ def bot_session(env):
 
 
 @pytest.fixture
-def client(env, bot_session):
+def client(env, bot_session, tmp_path):
+    """The app with no front end build: the normal development state, whatever the host has."""
+    from server.config import get_settings
     from server.main import app
+
+    env.setenv("STATIC_DIR", str(tmp_path / "no-such-dist"))
+    get_settings.cache_clear()
 
     with TestClient(app) as c:
         yield c

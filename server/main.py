@@ -1,10 +1,8 @@
 import asyncio
 from contextlib import asynccontextmanager
-from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
 
 from server.bot import bot as bot_module
 from server.bot.webhook import router as webhook_router
@@ -14,9 +12,6 @@ from server.config import get_settings
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = get_settings()
-    # Mounted here rather than at import so importing this module never reads settings.
-    # It still comes after every router, which is all the catch-all needs.
-    mount_front_end(app, settings.static_dir)
     polling: asyncio.Task | None = None
     bot = None
     if settings.run_bot:
@@ -39,34 +34,36 @@ async def lifespan(app: FastAPI):
             await bot.session.close()
 
 
-class ImmutableStaticFiles(StaticFiles):
-    """Vite fingerprints everything under /assets, so a given URL never changes content."""
-
-    def file_response(self, *args, **kwargs):
-        response = super().file_response(*args, **kwargs)
-        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
-        return response
-
-
 # Paths owned by the server: an unknown one under these is a real 404, never the SPA shell.
 SERVER_PREFIXES = ("api/", "tg/")
+ALL_METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
 
 
-def mount_front_end(app: FastAPI, static_dir: Path) -> None:
+def register_front_end(app: FastAPI) -> None:
     """Serve the built mini app from the same origin as the API, so there is no CORS.
 
-    Must run after every router is included: the catch-all matches any GET path.
+    Both routes resolve the build directory per request, so building the app never reads
+    settings and a missing build (development) simply answers 404. Must be called after
+    every router is included: the catch-all matches any path.
     """
-    index = static_dir / "index.html"
-    if not index.is_file():
-        # Development: Vite serves the app, and the dev image does not build it.
-        return
 
-    app.mount("/assets", ImmutableStaticFiles(directory=static_dir / "assets"), name="assets")
+    @app.api_route("/assets/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
+    async def asset(path: str) -> FileResponse:
+        assets = (get_settings().static_dir / "assets").resolve()
+        file = (assets / path).resolve()
+        if not file.is_relative_to(assets) or not file.is_file():
+            raise HTTPException(status_code=404)
+        # Vite fingerprints everything under /assets, so a URL never changes content.
+        return FileResponse(file, headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
-    @app.get("/{path:path}", include_in_schema=False)
-    async def spa(path: str) -> FileResponse:
-        if path.startswith(SERVER_PREFIXES):
+    @app.api_route("/{path:path}", methods=ALL_METHODS, include_in_schema=False)
+    async def spa(path: str, request: Request) -> FileResponse:
+        index = get_settings().static_dir / "index.html"
+        if (
+            request.method not in ("GET", "HEAD")
+            or path.startswith(SERVER_PREFIXES)
+            or not index.is_file()
+        ):
             raise HTTPException(status_code=404)
         # Client-side routes must survive a reload, and a stale shell would point at
         # asset hashes that no longer exist after a deploy.
@@ -81,6 +78,7 @@ def create_app() -> FastAPI:
     async def health() -> dict[str, str]:
         return {"status": "ok"}
 
+    register_front_end(app)
     return app
 
 

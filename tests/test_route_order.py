@@ -34,3 +34,22 @@ def test_a_missing_front_end_build_is_skipped_not_fatal(client):
     # still boot, and the front end paths are simply not there.
     assert client.get("/health").status_code == 200
     assert client.get("/shelf/2026").status_code == 404
+
+
+def test_other_methods_on_an_unknown_path_are_404_not_405(client_with_fake_dist):
+    assert client_with_fake_dist.post("/shelf/2026").status_code == 404
+    assert client_with_fake_dist.head("/shelf/2026").status_code == 200
+
+
+def test_a_build_without_an_assets_directory_does_not_stop_the_app(client_with_fake_dist, tmp_path):
+    (tmp_path / "assets" / "index-abc123.js").unlink()
+    (tmp_path / "assets").rmdir()
+    assert client_with_fake_dist.get("/health").status_code == 200
+    assert client_with_fake_dist.get("/assets/index-abc123.js").status_code == 404
+
+
+def test_assets_cannot_escape_the_build_directory(client_with_fake_dist, tmp_path):
+    (tmp_path.parent / "secret.txt").write_text("nope")
+    assert client_with_fake_dist.get("/assets/..%2Fsecret.txt").status_code == 404
+    # The client normalises plain "../" away, so also check the secret never leaks as a body.
+    assert "nope" not in client_with_fake_dist.get("/assets/../../secret.txt").text
