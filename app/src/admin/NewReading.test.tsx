@@ -12,13 +12,18 @@ vi.mock("../api/client", () => ({ api: { post, get } }));
 
 function renderWithSession(
   ui: ReactNode,
-  { isAdmin = true, locale = "uk" }: { isAdmin?: boolean; locale?: string } = {},
+  {
+    isAdmin = true,
+    locale = "uk",
+    timezone = "Europe/Kyiv",
+  }: { isAdmin?: boolean; locale?: string; timezone?: string } = {},
 ) {
   const value: SessionValue = {
     status: "ready",
     member: { id: 7, first_name: "Наталя", username: null, photo_url: null },
     isAdmin,
     locale,
+    timezone,
     error: null,
     retry: () => {},
   };
@@ -168,18 +173,49 @@ it("sends a chosen cover file, and never a file and a link together", async () =
   expect(form.has("cover_url")).toBe(false);
 });
 
-it("sends the discussion as an instant, the wall-clock time in the phone's zone", async () => {
+// What the form puts on the wire is asserted as literal strings, never rebuilt through `new Date()`:
+// that would be read in the test runner's own zone and pass whatever the form assumed. The suite
+// is also run under two different `TZ` values (see the task report) to show nothing here moves.
+it("sends the typed wall-clock time as it is, with no zone, and no instant of its own", async () => {
   renderWithSession(<NewReading />);
   fillRequired();
   type(/дата обговорення/i, "2027-02-05");
   type(/час обговорення/i, "18:30");
   fireEvent.click(submit());
   await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
-  const sent = sentReading().discussion_at as string;
-  expect(sent).toMatch(/Z$/); // aware: the server refuses a naive time
-  const local = new Date(sent);
-  expect([local.getFullYear(), local.getMonth(), local.getDate()]).toEqual([2027, 1, 5]);
-  expect([local.getHours(), local.getMinutes()]).toEqual([18, 30]);
+  expect(sentReading()).toEqual({
+    book_id: 5, status: "planned", starts_on: "2027-01-06", ends_on: "2027-02-03",
+    discussion_at_local: "2027-02-05T18:30:00",
+  });
+});
+
+it("sends the same wall-clock time whatever the club's zone is, because the server decides", async () => {
+  // 03:30 on 28 March 2027 does not exist in Kyiv. The form must not resolve, shift or refuse it
+  // (that is the server's job, and it answers with its own message): it sends what was typed.
+  renderWithSession(<NewReading />, { timezone: "Europe/Kyiv" });
+  fillRequired();
+  type(/дата обговорення/i, "2027-03-28");
+  type(/час обговорення/i, "03:30");
+  fireEvent.click(submit());
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+  expect(sentReading().discussion_at_local).toBe("2027-03-28T03:30:00");
+  expect(sentReading()).not.toHaveProperty("discussion_at");
+});
+
+it("names the club's zone, exactly as stored, as the zone the time is read in", () => {
+  renderWithSession(<NewReading />, { timezone: "America/Argentina/Buenos_Aires" });
+  expect(screen.getByText(/America\/Argentina\/Buenos_Aires/)).toBeInTheDocument();
+});
+
+it("shows the discussion hint in English too, with the same zone name", () => {
+  renderWithSession(<NewReading />, { locale: "en", timezone: "Europe/Lisbon" });
+  expect(screen.getByText(/club.*Europe\/Lisbon/i)).toBeInTheDocument();
+});
+
+it("does not name the phone's zone any more", () => {
+  const phone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  renderWithSession(<NewReading />, { timezone: phone === "Pacific/Auckland" ? "Europe/Kyiv" : "Pacific/Auckland" });
+  expect(screen.queryByText(new RegExp(phone.replace("/", "\\/")))).not.toBeInTheDocument();
 });
 
 it("needs both the day and the time of the discussion, or neither", () => {

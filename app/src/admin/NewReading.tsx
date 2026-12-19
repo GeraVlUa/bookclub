@@ -26,9 +26,10 @@ class Refused extends Error {}
  * The admin's new-reading form: creates the book (with its cover), then the reading.
  * It does not announce anything in the group; that is a separate step, later.
  *
- * The discussion time is typed as a wall-clock date and time and read in the phone's own zone,
- * then sent as an instant (the server refuses a time without a zone). The session does not tell
- * the app the club's zone, and the phone is where the admin is looking at the clock.
+ * The discussion time is a club event, so it is typed as a wall-clock date and time and sent as
+ * exactly that (`discussion_at_local`, no zone). The server reads it in the club's zone, which the
+ * session reports for display only: nothing here computes an instant, so the phone's own zone,
+ * and the clock-change hours the browser cannot be trusted with, never come into it.
  */
 export function NewReading({
   onCreated,
@@ -38,7 +39,7 @@ export function NewReading({
   onBack?: () => void;
 }) {
   const t = useT();
-  const { isAdmin } = useSession();
+  const { isAdmin, timezone } = useSession();
 
   const [file, setFile] = useState<File | null>(null);
   const [coverUrl, setCoverUrl] = useState("");
@@ -111,7 +112,10 @@ export function NewReading({
           group_label: separateGroup ? groupLabel.trim() : undefined,
           starts_on: startsOn,
           ends_on: endsOn,
-          discussion_at: discussionDate ? new Date(`${discussionDate}T${discussionTime}`).toISOString() : undefined,
+          // A time input answers "HH:MM", or "HH:MM:SS" when seconds are enabled.
+          discussion_at_local: discussionDate
+            ? `${discussionDate}T${discussionTime.length === 5 ? `${discussionTime}:00` : discussionTime}`
+            : undefined,
         },
       });
       if (!data) throw new Refused(serverMessage(error) ?? undefined);
@@ -212,7 +216,7 @@ export function NewReading({
             <input className="field" type="time" value={discussionTime} onChange={(e) => setDiscussionTime(e.target.value)} />
           </label>
         </div>
-        <p className="hint">{t("new-reading-discussion-zone", { zone: Intl.DateTimeFormat().resolvedOptions().timeZone })}</p>
+        {timezone && <p className="hint">{t("new-reading-discussion-zone", { zone: timezone })}</p>}
 
         <span className="label">{t("new-reading-audience")}</span>
         <div className="seg" role="radiogroup" aria-label={t("new-reading-audience")}>

@@ -12,6 +12,7 @@ function renderMore(isAdmin: boolean) {
     member: { id: 7, first_name: "Наталя", username: null, photo_url: null },
     isAdmin,
     locale: "en",
+    timezone: "Europe/Kyiv",
     error: null,
     retry: () => {},
   };

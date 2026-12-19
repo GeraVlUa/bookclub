@@ -20,7 +20,7 @@ function answer(status: number, data?: unknown) {
 }
 
 function Probe() {
-  const { status, member, isAdmin } = useSession();
+  const { status, member, isAdmin, timezone } = useSession();
   const t = useT();
   return (
     <>
@@ -28,6 +28,7 @@ function Probe() {
         {status}:{member?.first_name ?? "nobody"}:{isAdmin ? "admin" : "plain"}
       </p>
       <p data-testid="word">{t("more-title")}</p>
+      <p data-testid="zone">{timezone ?? "no zone yet"}</p>
     </>
   );
 }
@@ -76,7 +77,7 @@ afterEach(() => {
 
 it("posts initData once on mount, hands the token to the client and exposes the member", async () => {
   post.mockResolvedValue(
-    answer(200, { member: MEMBER, is_admin: true, locale: "en", token: "jwt.value" }),
+    answer(200, { member: MEMBER, is_admin: true, locale: "en", timezone: "UTC", token: "jwt.value" }),
   );
   renderGate(true); // StrictMode double-runs effects; still one request
 
@@ -87,15 +88,24 @@ it("posts initData once on mount, hands the token to the client and exposes the 
 });
 
 it("does not store the token anywhere in the browser", async () => {
-  post.mockResolvedValue(answer(200, { member: MEMBER, is_admin: false, locale: "en", token: "jwt.value" }));
+  post.mockResolvedValue(answer(200, { member: MEMBER, is_admin: false, locale: "en", timezone: "UTC", token: "jwt.value" }));
   renderGate();
   await screen.findByText("ready:Natalia:plain");
   expect(JSON.stringify({ ...localStorage })).not.toContain("jwt.value");
   expect(JSON.stringify({ ...sessionStorage })).not.toContain("jwt.value");
 });
 
+it("exposes the club's timezone from the session", async () => {
+  post.mockResolvedValue(
+    answer(200, { member: MEMBER, is_admin: false, locale: "en", timezone: "Europe/Kyiv", token: "t" }),
+  );
+  renderGate();
+  await screen.findByText("ready:Natalia:plain");
+  expect(screen.getByTestId("zone")).toHaveTextContent("Europe/Kyiv");
+});
+
 it("uses the locale the server returns", async () => {
-  post.mockResolvedValue(answer(200, { member: MEMBER, is_admin: false, locale: "uk", token: "t" }));
+  post.mockResolvedValue(answer(200, { member: MEMBER, is_admin: false, locale: "uk", timezone: "UTC", token: "t" }));
   renderGate();
   await screen.findByText("ready:Natalia:plain");
   expect(screen.getByTestId("word")).toHaveTextContent("Ще");
@@ -116,7 +126,7 @@ it.each([
 it("shows a retry affordance when the call fails, and retrying recovers", async () => {
   post.mockRejectedValueOnce(new TypeError("network down"));
   post.mockResolvedValueOnce(
-    answer(200, { member: MEMBER, is_admin: false, locale: "en", token: "jwt.value" }),
+    answer(200, { member: MEMBER, is_admin: false, locale: "en", timezone: "UTC", token: "jwt.value" }),
   );
   renderGate();
 

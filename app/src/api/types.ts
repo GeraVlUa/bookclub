@@ -225,6 +225,8 @@ export interface components {
             ends_on: string;
             /** Discussion At */
             discussion_at?: string | null;
+            /** Discussion At Local */
+            discussion_at_local?: string | null;
             /**
              * Status
              * @default planned
@@ -268,6 +270,8 @@ export interface components {
             ends_on?: string | null;
             /** Discussion At */
             discussion_at?: string | null;
+            /** Discussion At Local */
+            discussion_at_local?: string | null;
         };
         /** SessionRequest */
         SessionRequest: {
@@ -281,6 +285,8 @@ export interface components {
             is_admin: boolean;
             /** Locale */
             locale: string;
+            /** Timezone */
+            timezone: string;
             /** Token */
             token: string;
         };

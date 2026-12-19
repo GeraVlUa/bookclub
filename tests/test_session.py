@@ -110,6 +110,16 @@ async def test_the_response_carries_the_resolved_locale(api, club, db):
     assert (await open_app(api, raw)).json()["locale"] == "en"
 
 
+async def test_the_response_carries_the_clubs_timezone_as_stored(api, club, db):
+    raw = signed({"id": 42, "first_name": "Оля"})
+    # The column default, before anyone has chosen.
+    assert (await open_app(api, raw)).json()["timezone"] == "UTC"
+    await db.execute(update(Club).where(Club.id == club.id).values(timezone="America/Argentina/Buenos_Aires"))
+    await db.commit()
+    # Shown exactly as stored: it is content, and nothing here validates or rewrites it.
+    assert (await open_app(api, raw)).json()["timezone"] == "America/Argentina/Buenos_Aires"
+
+
 async def test_an_open_leaves_the_members_own_locale_alone(api, club, db):
     raw = signed({"id": 42, "first_name": "Оля"})
     await open_app(api, raw)

@@ -86,5 +86,6 @@ async def create_session(
         # no special treatment: it is an admin only if Telegram says its id is one.
         is_admin=await is_admin(club, member.tg_user_id),
         locale=resolve_locale(member.locale, club.locale),
+        timezone=club.timezone,
         token=issue_token(settings, member),
     )

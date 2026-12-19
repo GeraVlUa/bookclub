@@ -13,6 +13,7 @@ function renderWithSession(ui: ReactNode, { isAdmin }: { isAdmin: boolean }, loc
     member: { id: 7, first_name: "Наталя", username: null, photo_url: null },
     isAdmin,
     locale,
+    timezone: "Europe/Kyiv",
     error: null,
     retry: () => {},
   };
@@ -48,6 +49,7 @@ it("shows a whole emoji as the avatar initial, not half of it", () => {
     member: { id: 8, first_name: "👩‍👩‍👧 Mum", username: null, photo_url: null },
     isAdmin: false,
     locale: "en",
+    timezone: "Europe/Kyiv",
     error: null,
     retry: () => {},
   };

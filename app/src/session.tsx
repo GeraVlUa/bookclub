@@ -14,9 +14,9 @@ export type SessionError =
   | "failed"; // anything else: network down, 5xx, unexpected answer
 
 export type SessionValue =
-  | { status: "loading"; member: null; isAdmin: false; locale: string; error: null; retry: () => void }
-  | { status: "error"; member: null; isAdmin: false; locale: string; error: SessionError; retry: () => void }
-  | { status: "ready"; member: Member; isAdmin: boolean; locale: string; error: null; retry: () => void };
+  | { status: "loading"; member: null; isAdmin: false; locale: string; timezone: null; error: null; retry: () => void }
+  | { status: "error"; member: null; isAdmin: false; locale: string; timezone: null; error: SessionError; retry: () => void }
+  | { status: "ready"; member: Member; isAdmin: boolean; locale: string; timezone: string; error: null; retry: () => void };
 
 /** Exported so tests can render a screen under a chosen session without a network. */
 export const SessionContext = createContext<SessionValue | null>(null);
@@ -45,6 +45,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     member: null,
     isAdmin: false,
     locale: guessLocale(),
+    timezone: null,
     error: null,
     retry: () => {},
   });
@@ -56,13 +57,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     inFlight.current = true;
     const fallback = guessLocale();
     const fail = (error: SessionError) =>
-      setValue({ status: "error", member: null, isAdmin: false, locale: fallback, error, retry: open });
+      setValue({ status: "error", member: null, isAdmin: false, locale: fallback, timezone: null, error, retry: open });
 
     setValue({
       status: "loading",
       member: null,
       isAdmin: false,
       locale: fallback,
+      timezone: null,
       error: null,
       retry: open,
     });
@@ -89,6 +91,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           member: data.member,
           isAdmin: data.is_admin,
           locale: data.locale,
+          timezone: data.timezone,
           error: null,
           retry: open,
         });

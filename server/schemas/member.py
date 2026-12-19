@@ -19,4 +19,7 @@ class SessionResponse(BaseModel):
     member: MemberOut
     is_admin: bool
     locale: str
+    # The club's IANA zone, for display only: the server turns a typed wall-clock time into an
+    # instant, so nothing on the client computes with this.
+    timezone: str
     token: str

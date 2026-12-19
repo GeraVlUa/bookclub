@@ -5,6 +5,7 @@ from pydantic import (
     AwareDatetime,
     BaseModel,
     ConfigDict,
+    NaiveDatetime,
     StringConstraints,
     field_validator,
     model_validator,
@@ -16,6 +17,12 @@ GroupLabel = Annotated[str, StringConstraints(strip_whitespace=True, max_length=
 
 def _blank_label_is_none(value: str | None) -> str | None:
     return value or None
+
+
+def _one_discussion_field(model: BaseModel) -> None:
+    # Sent together they could disagree, and neither is obviously the one meant.
+    if {"discussion_at", "discussion_at_local"} <= model.model_fields_set:
+        raise ValueError("give discussion_at or discussion_at_local, not both")
 
 
 class ReadingIn(BaseModel):
@@ -30,6 +37,9 @@ class ReadingIn(BaseModel):
     ends_on: date
     # An instant, so a naive wall-clock time is refused rather than guessed at.
     discussion_at: AwareDatetime | None = None
+    # The same thing as a wall-clock time in the club's own zone, which the server turns into
+    # an instant. For clients that know what time was typed but not which zone the club is in.
+    discussion_at_local: NaiveDatetime | None = None
     status: Literal["planned", "finished"] = "planned"
 
     _label = field_validator("group_label")(_blank_label_is_none)
@@ -38,6 +48,11 @@ class ReadingIn(BaseModel):
     def window_does_not_end_before_it_starts(self) -> Self:
         if self.ends_on < self.starts_on:
             raise ValueError("ends_on must not be before starts_on")
+        return self
+
+    @model_validator(mode="after")
+    def discussion_is_given_one_way(self) -> Self:
+        _one_discussion_field(self)
         return self
 
 
@@ -51,8 +66,15 @@ class ReadingPatch(BaseModel):
     starts_on: date | None = None
     ends_on: date | None = None
     discussion_at: AwareDatetime | None = None
+    # Null clears the discussion here too, exactly as it does for `discussion_at`.
+    discussion_at_local: NaiveDatetime | None = None
 
     _label = field_validator("group_label")(_blank_label_is_none)
+
+    @model_validator(mode="after")
+    def discussion_is_given_one_way(self) -> Self:
+        _one_discussion_field(self)
+        return self
 
     @model_validator(mode="after")
     def the_window_is_never_removed(self) -> Self:

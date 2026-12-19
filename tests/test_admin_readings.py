@@ -332,6 +332,259 @@ async def test_a_reading_that_does_not_exist_is_404_to_correct(api, admin):
     assert r.status_code == 404
 
 
+# --- the discussion time is the club's wall clock ------------------------------------------------
+# The club sits in Europe/Kyiv: UTC+2 in winter, UTC+3 in summer. Kyiv changes clocks at 01:00 UTC
+# on the last Sunday of March (03:00 -> 04:00, so 03:xx never happens) and of October
+# (04:00 -> 03:00, so 03:xx happens twice). The 2027 dates are 28 March and 31 October.
+
+
+async def set_zone(maker, club_id: int, name: str) -> None:
+    async with maker() as session:
+        row = await session.get(Club, club_id)
+        row.timezone = name
+        await session.commit()
+
+
+@pytest.fixture
+async def kyiv(maker, club):
+    await set_zone(maker, club.id, "Europe/Kyiv")
+
+
+def wall(when: str) -> dict:
+    """A reading body that carries the discussion as a wall-clock time, not as an instant."""
+    body = {k: v for k, v in BASE.items() if k != "discussion_at"}
+    return {**body, "discussion_at_local": when}
+
+
+@pytest.mark.parametrize(
+    ("typed", "utc"),
+    [
+        ("2027-02-03T19:00:00", "2027-02-03T17:00:00+00:00"),  # winter: +02:00
+        ("2027-07-15T19:00:00", "2027-07-15T16:00:00+00:00"),  # summer: +03:00
+    ],
+)
+async def test_a_wall_clock_time_is_read_in_the_clubs_zone(
+    api, admin, book, kyiv, club, maker, typed, utc
+):
+    r = await api.post(
+        "/api/admin/readings", json={"book_id": book.id, **wall(typed)}, headers=admin
+    )
+    assert r.status_code == 201
+    assert datetime.fromisoformat(r.json()["discussion_at"]) == datetime.fromisoformat(utc)
+    row = await fresh(maker, r.json()["id"])
+    assert row.discussion_at.isoformat() == utc
+    # And the bot's announcement, which renders in the club's zone, says what was typed.
+    async with maker() as session:
+        from server.bot.announce import announcement_text
+
+        text = announcement_text("en", await session.get(Club, club.id), await session.get(Book, book.id), row)
+    assert typed[:10] + " 19:00" in text
+
+
+async def test_a_wall_clock_time_and_the_equivalent_instant_land_on_the_same_moment(
+    api, admin, book, kyiv, maker
+):
+    # The same typed 19:00 on the same day, sent both ways, must land on one instant.
+    wall_r = await api.post(
+        "/api/admin/readings", json={"book_id": book.id, **wall("2027-07-15T19:00:00")}, headers=admin
+    )
+    instant_r = await api.post(
+        "/api/admin/readings",
+        json={"book_id": book.id, **BASE, "discussion_at": "2027-07-15T19:00:00+03:00"},
+        headers=admin,
+    )
+    assert wall_r.status_code == instant_r.status_code == 201
+    stored = [(await fresh(maker, r.json()["id"])).discussion_at for r in (wall_r, instant_r)]
+    assert stored[0] == stored[1]
+
+
+async def test_the_zone_is_the_clubs_not_utc(api, admin, book, club, maker):
+    # Same request as the winter case above, but the club is on UTC (the column default).
+    r = await api.post(
+        "/api/admin/readings", json={"book_id": book.id, **wall("2027-02-03T19:00:00")}, headers=admin
+    )
+    assert r.status_code == 201
+    assert (await fresh(maker, r.json()["id"])).discussion_at.isoformat() == "2027-02-03T19:00:00+00:00"
+
+
+async def test_giving_both_discussion_fields_is_refused_and_says_which(
+    api, admin, book, kyiv, maker
+):
+    r = await api.post(
+        "/api/admin/readings",
+        json={"book_id": book.id, **BASE, "discussion_at_local": "2027-02-03T19:00:00"},
+        headers=admin,
+    )
+    assert r.status_code == 422
+    assert "not both" in r.text and "discussion_at_local" in r.text and "discussion_at or" in r.text
+    assert await count_readings(maker) == 0
+    # Either one alone is fine (the two tests above and the baseline create).
+    assert (
+        await api.post("/api/admin/readings", json={"book_id": book.id, **BASE}, headers=admin)
+    ).status_code == 201
+
+
+async def test_a_wall_clock_time_that_carries_a_zone_is_refused(api, admin, book, kyiv, maker):
+    for typed in ("2027-02-03T19:00:00Z", "2027-02-03T19:00:00+05:00"):
+        r = await api.post(
+            "/api/admin/readings", json={"book_id": book.id, **wall(typed)}, headers=admin
+        )
+        assert r.status_code == 422, typed
+        assert r.json()["detail"][0]["type"] == "timezone_naive", typed  # not some other 422
+    assert await count_readings(maker) == 0
+
+
+@pytest.mark.parametrize(
+    ("typed", "utc"),
+    [
+        ("2027-02-10T20:30:00", "2027-02-10T18:30:00+00:00"),  # winter
+        ("2027-07-15T20:30:00", "2027-07-15T17:30:00+00:00"),  # summer
+    ],
+)
+async def test_a_correction_reads_the_wall_clock_in_the_clubs_zone_too(
+    api, admin, reading, kyiv, maker, typed, utc
+):
+    r = await api.patch(
+        f"/api/admin/readings/{reading.id}", json={"discussion_at_local": typed}, headers=admin
+    )
+    assert r.status_code == 200
+    assert (await fresh(maker, reading.id)).discussion_at.isoformat() == utc
+    assert datetime.fromisoformat(r.json()["discussion_at"]) == datetime.fromisoformat(utc)
+
+
+async def test_a_correction_with_both_discussion_fields_is_refused(api, admin, reading, kyiv, maker):
+    r = await api.patch(
+        f"/api/admin/readings/{reading.id}",
+        json={"discussion_at": "2027-02-10T20:30:00+02:00", "discussion_at_local": "2027-02-10T20:30:00"},
+        headers=admin,
+    )
+    assert r.status_code == 422
+    assert "not both" in r.text and "discussion_at_local" in r.text and "discussion_at or" in r.text
+    assert (await fresh(maker, reading.id)).discussion_at is None
+
+
+async def test_a_correction_can_clear_the_discussion_with_the_wall_clock_field(
+    api, admin, reading, kyiv, maker
+):
+    ok = await api.patch(
+        f"/api/admin/readings/{reading.id}",
+        json={"discussion_at_local": "2027-02-10T20:30:00"},
+        headers=admin,
+    )
+    assert ok.status_code == 200 and (await fresh(maker, reading.id)).discussion_at is not None
+    cleared = await api.patch(
+        f"/api/admin/readings/{reading.id}", json={"discussion_at_local": None}, headers=admin
+    )
+    assert cleared.status_code == 200
+    assert (await fresh(maker, reading.id)).discussion_at is None
+
+
+async def test_a_correction_that_does_not_mention_the_discussion_leaves_it_alone(
+    api, admin, reading, kyiv, maker
+):
+    await api.patch(
+        f"/api/admin/readings/{reading.id}",
+        json={"discussion_at_local": "2027-02-10T20:30:00"},
+        headers=admin,
+    )
+    r = await api.patch(
+        f"/api/admin/readings/{reading.id}", json={"group_label": "Група В"}, headers=admin
+    )
+    assert r.status_code == 200
+    assert (await fresh(maker, reading.id)).discussion_at.isoformat() == "2027-02-10T18:30:00+00:00"
+
+
+# The rule for a time that does not exist, or exists twice: refuse it, by name. A person typing
+# 03:30 on those two nights has made a mistake or is guessing which of two hours she means, and a
+# discussion is the one event where a silent hour of drift means someone arrives at the wrong
+# time. `zoneinfo` would not refuse: for the missing hour `fold=0` returns the offset from before
+# the jump and quietly lands an hour later on the wall clock (03:30 -> 04:30), and for the
+# repeated hour `fold=0` picks the first pass without telling anyone.
+
+
+@pytest.mark.parametrize(
+    ("typed", "utc"),
+    [
+        ("2027-03-28T02:59:00", "2027-03-28T00:59:00+00:00"),  # last minute before the jump, +02
+        ("2027-03-28T04:00:00", "2027-03-28T01:00:00+00:00"),  # first minute after it, +03
+        ("2027-10-31T02:59:00", "2027-10-30T23:59:00+00:00"),  # last unambiguous minute, +03
+        ("2027-10-31T04:00:00", "2027-10-31T02:00:00+00:00"),  # first unambiguous minute after, +02
+    ],
+)
+async def test_the_minutes_either_side_of_a_clock_change_are_accepted(
+    api, admin, book, kyiv, maker, typed, utc
+):
+    r = await api.post(
+        "/api/admin/readings", json={"book_id": book.id, **wall(typed)}, headers=admin
+    )
+    assert r.status_code == 201
+    assert (await fresh(maker, r.json()["id"])).discussion_at.isoformat() == utc
+
+
+async def test_a_time_in_the_hour_that_spring_forward_skips_is_refused(
+    api, admin, book, reading, kyiv, maker
+):
+    # 2027-03-28 in Kyiv: the clocks go from 03:00 straight to 04:00, so 03:30 never happens.
+    before = await count_readings(maker)
+    r = await api.post(
+        "/api/admin/readings", json={"book_id": book.id, **wall("2027-03-28T03:30:00")}, headers=admin
+    )
+    assert r.status_code == 422
+    assert "does not exist" in r.text and "2027-03-28T03:30:00" in r.text
+    assert await count_readings(maker) == before
+    patched = await api.patch(
+        f"/api/admin/readings/{reading.id}",
+        json={"discussion_at_local": "2027-03-28T03:30:00"},
+        headers=admin,
+    )
+    assert patched.status_code == 422 and "does not exist" in patched.text
+    assert (await fresh(maker, reading.id)).discussion_at is None
+
+
+async def test_a_time_in_the_hour_that_autumn_repeats_is_refused(
+    api, admin, book, reading, kyiv, maker
+):
+    # 2027-10-31 in Kyiv: the clocks go from 04:00 back to 03:00, so 03:30 happens twice.
+    before = await count_readings(maker)
+    r = await api.post(
+        "/api/admin/readings", json={"book_id": book.id, **wall("2027-10-31T03:30:00")}, headers=admin
+    )
+    assert r.status_code == 422
+    assert "twice" in r.text and "discussion_at" in r.text
+    assert await count_readings(maker) == before
+    patched = await api.patch(
+        f"/api/admin/readings/{reading.id}",
+        json={"discussion_at_local": "2027-10-31T03:30:00"},
+        headers=admin,
+    )
+    assert patched.status_code == 422 and "twice" in patched.text
+    assert (await fresh(maker, reading.id)).discussion_at is None
+
+
+async def test_the_same_wall_time_on_an_ordinary_night_is_fine(api, admin, book, kyiv, maker):
+    # 03:30 on the Sunday a week earlier is neither skipped nor repeated.
+    r = await api.post(
+        "/api/admin/readings", json={"book_id": book.id, **wall("2027-03-21T03:30:00")}, headers=admin
+    )
+    assert r.status_code == 201
+
+
+@pytest.mark.parametrize("name", ["Not/AZone", "", "../../etc/passwd", "Europe"])
+async def test_a_club_zone_that_zoneinfo_does_not_know_is_a_refusal_not_a_500(
+    api, admin, book, club, maker, name
+):
+    await set_zone(maker, club.id, name)
+    r = await api.post(
+        "/api/admin/readings", json={"book_id": book.id, **wall("2027-02-03T19:00:00")}, headers=admin
+    )
+    assert r.status_code == 422
+    assert "time zone" in r.text
+    assert await count_readings(maker) == 0
+    # A caller that already holds an instant is not affected by the bad zone.
+    ok = await api.post("/api/admin/readings", json={"book_id": book.id, **BASE}, headers=admin)
+    assert ok.status_code == 201
+
+
 # --- cancelling ----------------------------------------------------------------------------------
 
 
