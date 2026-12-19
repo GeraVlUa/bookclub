@@ -135,19 +135,30 @@ async def migrated_db():
         await admin.dispose()
 
 
-def sign_init_data(user: dict, bot_token: str, auth_date: int | None = None, **extra: str) -> str:
-    """A signed initData query string, built the way the Telegram documentation describes."""
+NOW = object()
+
+
+def sign_init_data(user, bot_token: str, auth_date=NOW, **extra: str) -> str:
+    """A signed initData query string, built the way the Telegram documentation describes.
+
+    `user` is a dict (JSON-encoded), a str (used verbatim) or None (field omitted).
+    `auth_date` defaults to now; pass an int or str, or None to omit the field.
+    """
     import hashlib
     import hmac
     import json
     import time
     from urllib.parse import urlencode
 
-    fields = {
-        "auth_date": str(auth_date if auth_date is not None else int(time.time())),
-        "user": json.dumps(user, separators=(",", ":"), ensure_ascii=False),
-        **extra,
-    }
+    fields = dict(extra)
+    if auth_date is NOW:
+        auth_date = int(time.time())
+    if auth_date is not None:
+        fields["auth_date"] = str(auth_date)
+    if user is not None:
+        fields["user"] = (
+            user if isinstance(user, str) else json.dumps(user, separators=(",", ":"), ensure_ascii=False)
+        )
     check = "\n".join(f"{k}={v}" for k, v in sorted(fields.items()))
     secret = hmac.new(b"WebAppData", bot_token.encode(), hashlib.sha256).digest()
     fields["hash"] = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()

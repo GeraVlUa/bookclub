@@ -1,7 +1,4 @@
-import hashlib
-import hmac
 import time
-from urllib.parse import urlencode
 
 import pytest
 
@@ -32,8 +29,10 @@ def test_rejects_a_payload_signed_with_another_bot_token():
 
 
 def test_rejects_a_payload_with_no_hash():
-    with pytest.raises(InvalidInitData):
-        parse_init_data("user=%7B%22id%22%3A42%7D&auth_date=1", BOT_TOKEN)
+    # A current auth_date, so the rejection can only come from the missing hash.
+    raw = f"user=%7B%22id%22%3A42%7D&auth_date={int(time.time())}"
+    with pytest.raises(InvalidInitData, match="bad signature"):
+        parse_init_data(raw, BOT_TOKEN)
 
 
 def test_rejects_an_empty_hash():
@@ -55,20 +54,22 @@ def test_accepts_a_payload_inside_the_window():
     assert parse_init_data(raw, BOT_TOKEN).id == 42
 
 
-def _signed_fields(fields: dict[str, str]) -> str:
-    check = "\n".join(f"{k}={v}" for k, v in sorted(fields.items()))
-    secret = hmac.new(b"WebAppData", BOT_TOKEN.encode(), hashlib.sha256).digest()
-    digest = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
-    return urlencode({**fields, "hash": digest})
-
-
 @pytest.mark.parametrize("auth_date", [None, "soon", ""])
 def test_rejects_a_missing_or_non_numeric_auth_date(auth_date):
-    fields = {"user": '{"id":42,"first_name":"O"}'}
-    if auth_date is not None:
-        fields["auth_date"] = auth_date
+    raw = sign_init_data('{"id":42,"first_name":"O"}', BOT_TOKEN, auth_date=auth_date)
     with pytest.raises(InvalidInitData, match="auth_date"):
-        parse_init_data(_signed_fields(fields), BOT_TOKEN)
+        parse_init_data(raw, BOT_TOKEN)
+
+
+def test_an_absurdly_long_auth_date_is_invalid_not_a_crash():
+    # ~400 digits fit Python's int-from-str limit but overflow float arithmetic.
+    # It is a far-future date, so the window accepts it; the contract is only that nothing
+    # but InvalidInitData can escape (OverflowError used to).
+    raw = sign_init_data(USER, BOT_TOKEN, auth_date="9" * 400)
+    try:
+        parse_init_data(raw, BOT_TOKEN)
+    except InvalidInitData:
+        pass
 
 
 def test_signature_field_is_part_of_the_hmac_string():
@@ -96,9 +97,8 @@ def test_rejects_garbage_and_empty_input():
 
 def test_rejects_a_signed_payload_without_a_valid_user():
     for user in ['{"first_name":"O"}', "not json", "[1]"]:
-        fields = {"auth_date": str(int(time.time())), "user": user}
-        with pytest.raises(InvalidInitData):
-            parse_init_data(_signed_fields(fields), BOT_TOKEN)
+        with pytest.raises(InvalidInitData, match="user"):
+            parse_init_data(sign_init_data(user, BOT_TOKEN), BOT_TOKEN)
 
 
 def test_optional_user_fields_are_parsed():

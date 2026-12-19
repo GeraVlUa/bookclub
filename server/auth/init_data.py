@@ -60,7 +60,10 @@ def parse_init_data(raw: str, bot_token: str, max_age_seconds: int = 86400) -> T
         auth_date = int(fields["auth_date"])
     except (KeyError, ValueError) as exc:
         raise InvalidInitData("missing or non-numeric auth_date") from exc
-    if time.time() - auth_date > max_age_seconds:
+    # Integer arithmetic: a huge signed auth_date must not overflow into a float error.
+    # One-sided on purpose: a future auth_date (clock skew) passes; Telegram stamps the
+    # field itself, so it cannot be chosen without the bot token.
+    if int(time.time()) - auth_date > max_age_seconds:
         raise InvalidInitData("initData expired")
 
     try:
