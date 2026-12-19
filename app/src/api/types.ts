@@ -72,6 +72,44 @@ export interface paths {
         patch: operations["update_book_api_admin_books__book_id__patch"];
         trace?: never;
     };
+    "/api/admin/readings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Reading */
+        post: operations["create_reading_api_admin_readings_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/readings/{reading_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Cancel Reading
+         * @description Cancelling is not deleting: the row, and whatever hangs off it, stays.
+         */
+        delete: operations["cancel_reading_api_admin_readings__reading_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Reading */
+        patch: operations["update_reading_api_admin_readings__reading_id__patch"];
+        trace?: never;
+    };
     "/api/covers/{book_id}": {
         parameters: {
             query?: never;
@@ -164,6 +202,72 @@ export interface components {
             username: string | null;
             /** Photo Url */
             photo_url: string | null;
+        };
+        /**
+         * ReadingIn
+         * @description `status` can be `finished` so the club's history can be imported with past dates; a
+         *     reading is never created `active` (that is derived from the dates later) or `cancelled`.
+         */
+        ReadingIn: {
+            /** Book Id */
+            book_id: number;
+            /** Group Label */
+            group_label?: string | null;
+            /**
+             * Starts On
+             * Format: date
+             */
+            starts_on: string;
+            /**
+             * Ends On
+             * Format: date
+             */
+            ends_on: string;
+            /** Discussion At */
+            discussion_at?: string | null;
+            /**
+             * Status
+             * @default planned
+             * @enum {string}
+             */
+            status: "planned" | "finished";
+        };
+        /** ReadingOut */
+        ReadingOut: {
+            /** Id */
+            id: number;
+            /** Book Id */
+            book_id: number;
+            /** Group Label */
+            group_label: string | null;
+            /** Starts On */
+            starts_on: string | null;
+            /** Ends On */
+            ends_on: string | null;
+            /** Discussion At */
+            discussion_at: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "planned" | "active" | "finished" | "cancelled";
+            /** Announced */
+            announced: boolean;
+        };
+        /**
+         * ReadingPatch
+         * @description Only what the admin sends changes. The book, the club and the status are not here: a
+         *     wrong book is a new reading, and cancelling has its own verb.
+         */
+        ReadingPatch: {
+            /** Group Label */
+            group_label?: string | null;
+            /** Starts On */
+            starts_on?: string | null;
+            /** Ends On */
+            ends_on?: string | null;
+            /** Discussion At */
+            discussion_at?: string | null;
         };
         /** SessionRequest */
         SessionRequest: {
@@ -316,6 +420,111 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BookOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_reading_api_admin_readings_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadingIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_reading_api_admin_readings__reading_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                reading_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_reading_api_admin_readings__reading_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                reading_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadingPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingOut"];
                 };
             };
             /** @description Validation Error */

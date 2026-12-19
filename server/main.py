@@ -5,6 +5,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 
 from server.api.admin.books import router as books_router
+from server.api.admin.readings import router as readings_router
 from server.api.covers import router as covers_router
 from server.api.session import router as session_router
 from server.bot import bot as bot_module
@@ -78,6 +79,7 @@ def create_app() -> FastAPI:
     app.include_router(webhook_router)
     app.include_router(session_router)
     app.include_router(books_router)
+    app.include_router(readings_router)
     app.include_router(covers_router)
 
     @app.get("/health")

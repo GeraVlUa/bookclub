@@ -17,6 +17,9 @@ class Settings(BaseSettings):
     public_url: str
     jwt_secret: str
     dev_fake_user: str | None = None
+    # The short name BotFather's /newapp gave the mini app: the `<app>` in
+    # https://t.me/<bot>/<app>?startapp=..., the only link that opens the app from a group.
+    mini_app_name: str = "app"
     # Set RUN_BOT=false to serve the API without touching Telegram at all.
     run_bot: bool = True
     # The Vite build output. Absent in development, where Vite serves the app itself.

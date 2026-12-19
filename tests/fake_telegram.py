@@ -56,6 +56,8 @@ class FakeSession(BaseSession):
         self._default_is_member = True
         self._chat_members: dict[tuple[int, int], tuple[str, bool]] = {}
         self.chat_member_error: Exception | None = None
+        # sendMessage: an optional failure, to play a refusal or an outage.
+        self.send_message_error: Exception | None = None
 
     def chat_member(
         self, status: str, *, chat_id: int | None = None, user_id: int | None = None,
@@ -87,6 +89,8 @@ class FakeSession(BaseSession):
                 chat_member_payload(status, method.user_id, is_member=is_member)
             )
         if isinstance(method, SendMessage):
+            if self.send_message_error is not None:
+                raise self.send_message_error
             return Message(
                 message_id=len(self.calls),
                 date=datetime.now(timezone.utc),

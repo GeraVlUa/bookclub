@@ -38,3 +38,10 @@ more-new-reading-hint = add a book and set the dates
 
 session-outside-title = Open this from Telegram
 session-outside-body = This page only works inside Telegram. Open the club's chat and start the app from there.
+
+reading-announcement-title = 📖 New reading: { $title }
+reading-announcement-author = by { $author }
+reading-announcement-group = Group: { $group }
+reading-announcement-window = We read from { $start } to { $end }
+reading-announcement-discussion = Discussion: { $when }
+reading-announcement-open = Open in the app

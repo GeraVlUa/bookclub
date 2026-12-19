@@ -42,3 +42,10 @@ more-new-reading-hint = додати книжку й призначити дат
 
 session-outside-title = Відкрийте це з Telegram
 session-outside-body = Ця сторінка працює лише всередині Telegram. Відкрийте чат клубу і запустіть застосунок звідти.
+
+reading-announcement-title = 📖 Нове читання: { $title }
+reading-announcement-author = автор: { $author }
+reading-announcement-group = Група: { $group }
+reading-announcement-window = Читаємо з { $start } до { $end }
+reading-announcement-discussion = Обговорення: { $when }
+reading-announcement-open = Відкрити в застосунку
