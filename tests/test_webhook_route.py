@@ -51,3 +51,19 @@ def test_webhook_acknowledges_an_update_that_fails_to_process(client, bot_sessio
         )
     assert r.status_code == 200
     assert any(rec.exc_info for rec in caplog.records)
+
+
+def test_webhook_answers_5xx_when_a_handler_fails_so_telegram_redelivers(
+    client, bot_session, caplog, monkeypatch
+):
+    # Handlers write to the database now: acknowledging a failed one would lose the update.
+    from server.bot import bot as bot_module
+
+    async def failing(bot, update):
+        raise ConnectionError("database down")
+
+    monkeypatch.setattr(bot_module.dispatcher, "feed_update", failing)
+    with caplog.at_level(logging.ERROR, logger="server.bot.webhook"):
+        r = client.post("/tg/webhook", json=START, headers={HEADER: WEBHOOK_SECRET})
+    assert r.status_code == 500
+    assert any(rec.exc_info for rec in caplog.records)

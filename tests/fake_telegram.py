@@ -126,3 +126,63 @@ def private_message_update(text: str, update_id: int = 1, chat_type: str = "priv
             },
         }
     )
+
+
+def bot_added_to_group(
+    chat_id: int,
+    by_user: int = 7,
+    *,
+    title: str = "Gossip Club",
+    language_code: str | None = None,
+    old: str = "left",
+    new: str = "member",
+    chat_type: str = "supergroup",
+    update_id: int = 1,
+) -> Update:
+    """A my_chat_member update: the bot's own status in a chat changed, done by `by_user`."""
+    adder = {"id": by_user, "is_bot": False, "first_name": "Ann"}
+    if language_code:
+        adder["language_code"] = language_code
+    bot = {"id": BOT_USER.id, "is_bot": True, "first_name": "Bookclub"}
+    chat = {"id": chat_id, "type": chat_type}
+    if chat_type != "private":
+        chat["title"] = title
+    return Update.model_validate(
+        {
+            "update_id": update_id,
+            "my_chat_member": {
+                "chat": chat,
+                "from": adder,
+                "date": 1_700_000_000,
+                "old_chat_member": chat_member_payload(old, bot["id"]) | {"user": bot},
+                "new_chat_member": chat_member_payload(new, bot["id"]) | {"user": bot},
+            },
+        }
+    )
+
+
+def button_pressed(
+    data: str, *, chat_id: int, by_user: int, update_id: int = 1, language_code: str | None = None
+) -> Update:
+    """A callback_query update: `by_user` pressed an inline button on a bot message in a group."""
+    presser = {"id": by_user, "is_bot": False, "first_name": "Ann"}
+    if language_code:
+        presser["language_code"] = language_code
+    return Update.model_validate(
+        {
+            "update_id": update_id,
+            "callback_query": {
+                "id": "cb-1",
+                "from": presser,
+                "chat_instance": "ci",
+                "data": data,
+                "message": {
+                    "message_id": 5,
+                    "date": 1_700_000_000,
+                    "chat": {"id": chat_id, "type": "supergroup", "title": "Gossip Club"},
+                    "from": {"id": BOT_USER.id, "is_bot": True, "first_name": "Bookclub"},
+                    "text": "setup",
+                },
+            },
+        }
+    )

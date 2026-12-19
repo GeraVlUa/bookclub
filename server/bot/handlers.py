@@ -2,10 +2,12 @@ from aiogram import F, Router
 from aiogram.filters import CommandStart
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message, WebAppInfo
 
+from server.bot.setup import router as setup_router
 from server.config import get_settings
 from server.i18n import resolve_locale, t
 
 router = Router(name="private")
+router.include_router(setup_router)
 
 
 @router.message(CommandStart(), F.chat.type == "private")

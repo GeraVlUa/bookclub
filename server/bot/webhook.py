@@ -26,9 +26,19 @@ async def telegram_webhook(request: Request) -> dict:
     bot = bot_module.get_bot()
     try:
         update = Update.model_validate(await request.json(), context={"bot": bot})
+    except Exception:
+        # An update we cannot even parse will never parse: redelivery would only repeat the
+        # failure forever. Log it loudly and acknowledge it.
+        logger.exception("Could not parse a Telegram update; acknowledging it anyway")
+        return {"ok": True}
+    try:
         await bot_module.dispatcher.feed_update(bot, update)
     except Exception:
-        # Telegram redelivers on a 5xx, so one poison update would be retried forever.
-        # Log it loudly and acknowledge it.
-        logger.exception("Failed to process a Telegram update; acknowledging it anyway")
+        # A handler failed. Handlers now write to the database (the club is created when the bot
+        # joins a group), so acknowledging would lose the update for good over a transient
+        # error. A 5xx makes Telegram redeliver it, so every handler must be safe to run twice.
+        # The cost: a handler that fails deterministically is retried until Telegram gives up
+        # (it does, after a bounded number of attempts) and the log line below repeats.
+        logger.exception("A handler failed on a Telegram update; answering 500 so it is redelivered")
+        raise HTTPException(status_code=500, detail="update processing failed") from None
     return {"ok": True}

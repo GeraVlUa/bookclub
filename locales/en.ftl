@@ -10,3 +10,9 @@ start-greeting = Welcome to the book club! Open the app to see what we are readi
 start-open-app = Open the app
 
 app-title = Book club
+
+setup-message = Thanks for adding me! Choose the club's language and time zone. Now: { $language }, { $timezone }. An admin can change both later in the app.
+setup-language-en = English
+setup-language-uk = Українська
+setup-suggested = ★ { $label }
+setup-admin-only = Only a group admin can change this.

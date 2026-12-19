@@ -14,3 +14,9 @@ start-greeting = Вітаємо в книжковому клубі! Відкри
 start-open-app = Відкрити застосунок
 
 app-title = Книжковий клуб
+
+setup-message = Дякуємо, що додали мене! Оберіть мову і часовий пояс клубу. Зараз: { $language }, { $timezone }. Адміністратор зможе змінити обидва пізніше в застосунку.
+setup-language-en = English
+setup-language-uk = Українська
+setup-suggested = ★ { $label }
+setup-admin-only = Це може змінити лише адміністратор групи.
