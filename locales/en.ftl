@@ -75,3 +75,6 @@ new-reading-admins-only = Only admins can create readings
 new-reading-error-server = The club could not accept this: { $detail }
 new-reading-error-generic = Could not publish the reading. Check your connection and try again.
 new-reading-done = Reading published
+new-reading-back = Back
+new-reading-pages-invalid = The page count must be a whole number, 1 or more.
+new-reading-cover-too-large = That picture is too large. The limit is { $limit } MB.

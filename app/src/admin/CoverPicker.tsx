@@ -1,5 +1,9 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useT } from "../i18n";
+import { useObjectUrl } from "../ui/useObjectUrl";
+
+// The server refuses more than this (server/images.py MAX_COVER_BYTES); say so before uploading.
+const MAX_COVER_BYTES = 8 * 1024 * 1024;
 
 /**
  * The two routes to a cover: a file (a plain file input already offers the gallery and the
@@ -19,6 +23,7 @@ export function CoverPicker({
 }) {
   const t = useT();
   const preview = useObjectUrl(file);
+  const [tooLarge, setTooLarge] = useState(false);
 
   return (
     <div className="drop">
@@ -36,6 +41,9 @@ export function CoverPicker({
           className="visually-hidden"
           onChange={(event) => {
             const chosen = event.target.files?.[0] ?? null;
+            const refused = chosen !== null && chosen.size > MAX_COVER_BYTES;
+            setTooLarge(refused);
+            if (refused) return;
             onFile(chosen);
             if (chosen) onUrl("");
           }}
@@ -43,6 +51,11 @@ export function CoverPicker({
         <i aria-hidden="true">🖼</i>
         {t("new-reading-cover-file")}
       </label>
+      {tooLarge && (
+        <small className="problem" role="alert">
+          {t("new-reading-cover-too-large", { limit: MAX_COVER_BYTES / (1024 * 1024) })}
+        </small>
+      )}
       <small>{file ? t("new-reading-cover-file-picked", { name: file.name }) : t("new-reading-cover-file-hint")}</small>
 
       <p className="orline">{t("new-reading-cover-or")}</p>
@@ -59,16 +72,4 @@ export function CoverPicker({
       />
     </div>
   );
-}
-
-/** A preview URL for a picked file, revoked when the file changes or the picker goes away. */
-function useObjectUrl(file: File | null): string | null {
-  const [state, setState] = useState<{ file: File; url: string } | null>(null);
-  useEffect(() => {
-    if (!file) return;
-    const url = URL.createObjectURL(file);
-    setState({ file, url });
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
-  return file && state?.file === file ? state.url : null;
 }

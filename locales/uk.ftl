@@ -79,3 +79,6 @@ new-reading-admins-only = Створювати читання можуть ли�
 new-reading-error-server = Клуб не зміг це прийняти: { $detail }
 new-reading-error-generic = Не вдалося опублікувати читання. Перевірте з'єднання і спробуйте ще раз.
 new-reading-done = Читання опубліковано
+new-reading-back = Назад
+new-reading-pages-invalid = Кількість сторінок має бути цілим числом, від 1.
+new-reading-cover-too-large = Це зображення завелике. Ліміт: { $limit } МБ.

@@ -270,3 +270,33 @@ it("renders every label in English, with no fixed pixel width on the button", ()
   renderWithSession(<NewReading />, { locale: "en" });
   expect(screen.getByRole("button", { name: /publish/i })).not.toHaveAttribute("style");
 });
+
+it("says why the page count is not accepted", () => {
+  renderWithSession(<NewReading />);
+  fillRequired();
+  type(/сторінок/i, "0");
+  expect(submit()).toBeDisabled();
+  expect(screen.getByText(/цілим числом/i)).toBeInTheDocument();
+  type(/сторінок/i, "300");
+  expect(submit()).toBeEnabled();
+  expect(screen.queryByText(/цілим числом/i)).not.toBeInTheDocument();
+});
+
+it("refuses a cover over the server's limit before uploading it", async () => {
+  renderWithSession(<NewReading />);
+  fillRequired();
+  const big = new File(["x"], "big.png", { type: "image/png" });
+  Object.defineProperty(big, "size", { value: 8 * 1024 * 1024 + 1 });
+  fireEvent.change(screen.getByLabelText(/обрати зображення/i), { target: { files: [big] } });
+  expect(screen.getByRole("alert")).toHaveTextContent(/завелике/i);
+  fireEvent.click(submit());
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+  expect(sentBook().form.has("cover")).toBe(false);
+});
+
+it("offers a way back when given one", () => {
+  const onBack = vi.fn();
+  renderWithSession(<NewReading onBack={onBack} />);
+  fireEvent.click(screen.getByRole("button", { name: /назад/i }));
+  expect(onBack).toHaveBeenCalled();
+});

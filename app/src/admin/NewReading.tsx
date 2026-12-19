@@ -30,7 +30,13 @@ class Refused extends Error {}
  * then sent as an instant (the server refuses a time without a zone). The session does not tell
  * the app the club's zone, and the phone is where the admin is looking at the clock.
  */
-export function NewReading({ onCreated }: { onCreated?: (reading: Reading) => void }) {
+export function NewReading({
+  onCreated,
+  onBack,
+}: {
+  onCreated?: (reading: Reading) => void;
+  onBack?: () => void;
+}) {
   const t = useT();
   const { isAdmin } = useSession();
 
@@ -122,6 +128,14 @@ export function NewReading({ onCreated }: { onCreated?: (reading: Reading) => vo
   if (done) {
     return (
       <main className="new-reading">
+        <header className="nav">
+          {onBack && (
+            <button type="button" className="back" onClick={onBack} aria-label={t("new-reading-back")}>
+              ‹
+            </button>
+          )}
+          <h1>{t("new-reading-title")}</h1>
+        </header>
         <div className="body">
           <div className="card done">
             <Cover bookId={done.id} hasCover={done.has_cover} title={done.title} />
@@ -138,6 +152,11 @@ export function NewReading({ onCreated }: { onCreated?: (reading: Reading) => vo
   return (
     <main className="new-reading">
       <header className="nav">
+        {onBack && (
+          <button type="button" className="back" onClick={onBack} aria-label={t("new-reading-back")}>
+            ‹
+          </button>
+        )}
         <h1>{t("new-reading-title")}</h1>
       </header>
       <form className="body" onSubmit={submit}>
@@ -146,16 +165,16 @@ export function NewReading({ onCreated }: { onCreated?: (reading: Reading) => vo
 
         <span className="label">{t("new-reading-book")}</span>
         <label className="stack">
-          <span className="sr-label">{t("new-reading-book-title")}</span>
+          <span className="visually-hidden">{t("new-reading-book-title")}</span>
           <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t("new-reading-book-title")} />
         </label>
         <div className="two">
           <label className="stack">
-            <span className="sr-label">{t("new-reading-author")}</span>
+            <span className="visually-hidden">{t("new-reading-author")}</span>
             <input className="field" value={author} onChange={(e) => setAuthor(e.target.value)} placeholder={t("new-reading-author")} />
           </label>
           <label className="stack">
-            <span className="sr-label">{t("new-reading-pages")}</span>
+            <span className="visually-hidden">{t("new-reading-pages")}</span>
             <input
               className="field"
               type="number"
@@ -167,15 +186,16 @@ export function NewReading({ onCreated }: { onCreated?: (reading: Reading) => vo
             />
           </label>
         </div>
+        {!pagesValid && <p className="hint problem">{t("new-reading-pages-invalid")}</p>}
 
         <span className="label">{t("new-reading-when")}</span>
         <div className="two">
           <label className="stack">
-            <span className="sr-label">{t("new-reading-starts")}</span>
+            <span className="visually-hidden">{t("new-reading-starts")}</span>
             <input className="field" type="date" value={startsOn} onChange={(e) => setStartsOn(e.target.value)} />
           </label>
           <label className="stack">
-            <span className="sr-label">{t("new-reading-ends")}</span>
+            <span className="visually-hidden">{t("new-reading-ends")}</span>
             <input className="field" type="date" value={endsOn} onChange={(e) => setEndsOn(e.target.value)} />
           </label>
         </div>
@@ -184,11 +204,11 @@ export function NewReading({ onCreated }: { onCreated?: (reading: Reading) => vo
         <span className="label">{t("new-reading-discussion")}</span>
         <div className="two">
           <label className="stack">
-            <span className="sr-label">{t("new-reading-discussion-date")}</span>
+            <span className="visually-hidden">{t("new-reading-discussion-date")}</span>
             <input className="field" type="date" value={discussionDate} onChange={(e) => setDiscussionDate(e.target.value)} />
           </label>
           <label className="stack">
-            <span className="sr-label">{t("new-reading-discussion-time")}</span>
+            <span className="visually-hidden">{t("new-reading-discussion-time")}</span>
             <input className="field" type="time" value={discussionTime} onChange={(e) => setDiscussionTime(e.target.value)} />
           </label>
         </div>
@@ -207,7 +227,7 @@ export function NewReading({ onCreated }: { onCreated?: (reading: Reading) => vo
         </div>
         {separateGroup && (
           <label className="stack group-label">
-            <span className="sr-label">{t("new-reading-group-label")}</span>
+            <span className="visually-hidden">{t("new-reading-group-label")}</span>
             <input className="field" value={groupLabel} onChange={(e) => setGroupLabel(e.target.value)} placeholder={t("new-reading-group-label")} />
           </label>
         )}

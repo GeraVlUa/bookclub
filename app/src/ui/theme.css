@@ -147,8 +147,7 @@ h4 {
    nothing has a fixed width (rows wrap, buttons grow with their text), because the mockup was
    drawn in Ukrainian and other languages run longer. The section labels use the handwritten
    face here, as in that mockup, rather than the small capitals of the More tab. */
-.visually-hidden,
-.sr-label {
+.visually-hidden {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -187,7 +186,7 @@ h4 {
 }
 .drop {
   position: relative;
-  border: 2px dashed #f0c3d4;
+  border: 1px solid var(--hair);
   border-radius: 20px;
   background: #fff;
   padding: 20px 16px;
@@ -324,4 +323,28 @@ h4 {
 .done h2 {
   margin: 0 0 4px;
   font-size: 17px;
+}
+.nav .back {
+  font: inherit;
+  font-size: 22px;
+  line-height: 1;
+  padding: 4px 8px;
+  border: 0;
+  background: none;
+  color: var(--dim);
+}
+button.lrow {
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: 0;
+}
+.drop .problem {
+  color: #b3203f;
+  font-size: 13px;
+}
+.lrow-text b {
+  display: block;
 }

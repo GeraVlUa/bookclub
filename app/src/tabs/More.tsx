@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { AdminBlock } from "../admin/AdminBlock";
+import { NewReading } from "../admin/NewReading";
 import { useT } from "../i18n";
 import { useSession } from "../session";
 
@@ -12,8 +14,13 @@ function initial(name: string): string {
 /** The "••• More" tab. Only the profile card and the admin block exist so far. */
 export function More() {
   const t = useT();
-  const { member } = useSession();
+  const { member, isAdmin } = useSession();
+  const [creating, setCreating] = useState(false);
   if (!member) return null;
+
+  // The form is a screen of its own (its own <main>), so it replaces this tab rather than nesting.
+  // Admin only here as well as inside the form; the server checks every call regardless.
+  if (creating && isAdmin) return <NewReading onBack={() => setCreating(false)} />;
 
   return (
     <main className="more">
@@ -31,7 +38,7 @@ export function More() {
           )}
           <b className="profile-name">{member.first_name}</b>
         </div>
-        <AdminBlock />
+        <AdminBlock onNewReading={() => setCreating(true)} />
       </div>
     </main>
   );
