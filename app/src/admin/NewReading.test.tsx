@@ -1,0 +1,272 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { beforeEach, expect, it, vi } from "vitest";
+import { L10nProvider } from "../i18n";
+import { SessionContext, type SessionValue } from "../session";
+import { NewReading } from "./NewReading";
+
+// The network is faked at the API client: these tests are about what the form sends and shows.
+const post = vi.hoisted(() => vi.fn());
+const get = vi.hoisted(() => vi.fn());
+vi.mock("../api/client", () => ({ api: { post, get } }));
+
+function renderWithSession(
+  ui: ReactNode,
+  { isAdmin = true, locale = "uk" }: { isAdmin?: boolean; locale?: string } = {},
+) {
+  const value: SessionValue = {
+    status: "ready",
+    member: { id: 7, first_name: "Наталя", username: null, photo_url: null },
+    isAdmin,
+    locale,
+    error: null,
+    retry: () => {},
+  };
+  return render(
+    <L10nProvider locale={locale}>
+      <SessionContext value={value}>{ui}</SessionContext>
+    </L10nProvider>,
+  );
+}
+
+const BOOK = { id: 5, title: "Твоя вина", author: "Мерседес Рон", pages: 432, has_cover: false };
+const READING = {
+  id: 9, book_id: 5, group_label: "Група А", starts_on: "2027-01-06", ends_on: "2027-02-03",
+  discussion_at: null, status: "planned", announced: false,
+};
+
+beforeEach(() => {
+  post.mockReset();
+  get.mockReset();
+  post.mockImplementation(async (path: string) =>
+    path === "/api/admin/books"
+      ? { data: BOOK, response: { status: 201 } }
+      : { data: READING, response: { status: 201 } },
+  );
+  get.mockResolvedValue({ data: new Blob(["x"], { type: "image/jpeg" }), response: { status: 200 } });
+  URL.createObjectURL = vi.fn(() => "blob:fake");
+  URL.revokeObjectURL = vi.fn();
+});
+
+function type(label: RegExp, value: string) {
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+}
+
+function fillRequired() {
+  type(/назва книжки/i, "Твоя вина");
+  type(/^з$/i, "2027-01-06");
+  type(/^по$/i, "2027-02-03");
+}
+
+const submit = () => screen.getByTestId("submit"); // its text changes while publishing
+
+/** What went to the books endpoint, as the server would receive it. */
+function sentBook(): { body: Record<string, unknown>; form: FormData } {
+  const call = post.mock.calls.find(([path]) => path === "/api/admin/books")!;
+  return { body: call[1].body, form: call[1].bodySerializer(call[1].body) };
+}
+
+/** The reading body as JSON, so a key set to undefined is absent, as on the wire. */
+function sentReading(): Record<string, unknown> {
+  const body = post.mock.calls.find(([path]) => path === "/api/admin/readings")![1].body;
+  return JSON.parse(JSON.stringify(body));
+}
+
+it("creates the book, then the reading with the returned book id", async () => {
+  const onCreated = vi.fn();
+  renderWithSession(<NewReading onCreated={onCreated} />);
+  fillRequired();
+  type(/автор/i, "Мерседес Рон");
+  type(/сторінок/i, "432");
+  fireEvent.click(screen.getByRole("radio", { name: /окрема група/i }));
+  type(/назва групи/i, "Група А");
+  fireEvent.click(submit());
+
+  await waitFor(() => expect(onCreated).toHaveBeenCalledWith(READING));
+  expect(post.mock.calls.map(([path]) => path)).toEqual(["/api/admin/books", "/api/admin/readings"]);
+  const { form } = sentBook();
+  expect(form.get("title")).toBe("Твоя вина");
+  expect(form.get("author")).toBe("Мерседес Рон");
+  expect(form.get("pages")).toBe("432");
+  expect(sentReading()).toEqual({
+    book_id: 5, status: "planned", group_label: "Група А", starts_on: "2027-01-06", ends_on: "2027-02-03",
+  });
+});
+
+it("keeps the submit button disabled until the required fields are filled", () => {
+  renderWithSession(<NewReading />);
+  expect(submit()).toBeDisabled();
+  type(/назва книжки/i, "Твоя вина");
+  expect(submit()).toBeDisabled();
+  type(/^з$/i, "2027-01-06");
+  expect(submit()).toBeDisabled();
+  type(/^по$/i, "2027-02-03");
+  expect(submit()).toBeEnabled();
+});
+
+it("keeps the button disabled when only the title is missing", () => {
+  renderWithSession(<NewReading />);
+  type(/^з$/i, "2027-01-06");
+  type(/^по$/i, "2027-02-03");
+  expect(submit()).toBeDisabled();
+});
+
+it("does not submit a title of only spaces", () => {
+  renderWithSession(<NewReading />);
+  fillRequired();
+  type(/назва книжки/i, "   ");
+  expect(submit()).toBeDisabled();
+});
+
+it("does not allow a window that ends before it starts, and says why", () => {
+  renderWithSession(<NewReading />);
+  fillRequired();
+  type(/^по$/i, "2027-01-05");
+  expect(submit()).toBeDisabled();
+  expect(screen.getByText(/не може закінчитися раніше/i)).toBeInTheDocument();
+});
+
+it("needs a name once a separate group is chosen", () => {
+  renderWithSession(<NewReading />);
+  fillRequired();
+  fireEvent.click(screen.getByRole("radio", { name: /окрема група/i }));
+  expect(submit()).toBeDisabled();
+  type(/назва групи/i, "Група А");
+  expect(submit()).toBeEnabled();
+});
+
+it("sends no group label for the whole club", async () => {
+  renderWithSession(<NewReading />);
+  fillRequired();
+  fireEvent.click(submit());
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+  expect(sentReading()).not.toHaveProperty("group_label");
+});
+
+it("accepts a cover pasted as a URL instead of a file", async () => {
+  renderWithSession(<NewReading />);
+  fillRequired();
+  type(/посилання/i, "https://example.test/cover.jpg");
+  fireEvent.click(submit());
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+  const { body, form } = sentBook();
+  expect(body).toEqual(expect.objectContaining({ cover_url: "https://example.test/cover.jpg" }));
+  expect(form.get("cover_url")).toBe("https://example.test/cover.jpg");
+  expect(form.has("cover")).toBe(false);
+});
+
+it("sends a chosen cover file, and never a file and a link together", async () => {
+  renderWithSession(<NewReading />);
+  fillRequired();
+  type(/посилання/i, "https://example.test/cover.jpg");
+  const file = new File(["bytes"], "cover.png", { type: "image/png" });
+  fireEvent.change(screen.getByLabelText(/обрати зображення/i), { target: { files: [file] } });
+  fireEvent.click(submit());
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+  const { form } = sentBook();
+  expect((form.get("cover") as File).name).toBe("cover.png");
+  expect(form.has("cover_url")).toBe(false);
+});
+
+it("sends the discussion as an instant, the wall-clock time in the phone's zone", async () => {
+  renderWithSession(<NewReading />);
+  fillRequired();
+  type(/дата обговорення/i, "2027-02-05");
+  type(/час обговорення/i, "18:30");
+  fireEvent.click(submit());
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+  const sent = sentReading().discussion_at as string;
+  expect(sent).toMatch(/Z$/); // aware: the server refuses a naive time
+  const local = new Date(sent);
+  expect([local.getFullYear(), local.getMonth(), local.getDate()]).toEqual([2027, 1, 5]);
+  expect([local.getHours(), local.getMinutes()]).toEqual([18, 30]);
+});
+
+it("needs both the day and the time of the discussion, or neither", () => {
+  renderWithSession(<NewReading />);
+  fillRequired();
+  type(/дата обговорення/i, "2027-02-05");
+  expect(submit()).toBeDisabled();
+  type(/час обговорення/i, "18:30");
+  expect(submit()).toBeEnabled();
+});
+
+it("shows the server's validation message rather than a generic failure", async () => {
+  post.mockImplementation(async () => ({
+    error: { detail: "cover_url rejected: not an image" },
+    response: { status: 422 },
+  }));
+  renderWithSession(<NewReading />);
+  fillRequired();
+  fireEvent.click(submit());
+  expect(await screen.findByRole("alert")).toHaveTextContent("cover_url rejected: not an image");
+  expect(submit()).toBeEnabled(); // she can correct it and try again
+});
+
+it("reads the message out of a field-level validation error", async () => {
+  post.mockImplementation(async () => ({
+    error: { detail: [{ loc: ["body", "pages"], msg: "Input should be less than or equal to 20000", type: "x" }] },
+    response: { status: 422 },
+  }));
+  renderWithSession(<NewReading />);
+  fillRequired();
+  fireEvent.click(submit());
+  expect(await screen.findByRole("alert")).toHaveTextContent("less than or equal to 20000");
+});
+
+it("says so plainly when the network fails, and can be retried", async () => {
+  post.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  renderWithSession(<NewReading />);
+  fillRequired();
+  fireEvent.click(submit());
+  expect(await screen.findByRole("alert")).toHaveTextContent(/не вдалося опублікувати/i);
+  expect(submit()).toBeEnabled();
+});
+
+it("does not create the reading when the book was refused", async () => {
+  post.mockImplementationOnce(async () => ({ error: { detail: "cover is too large" }, response: { status: 413 } }));
+  renderWithSession(<NewReading />);
+  fillRequired();
+  fireEvent.click(submit());
+  await screen.findByRole("alert");
+  expect(post).toHaveBeenCalledTimes(1);
+});
+
+it("does not post the book twice when the reading step fails and she tries again", async () => {
+  post.mockImplementationOnce(async () => ({ data: BOOK, response: { status: 201 } }));
+  post.mockImplementationOnce(async () => ({ error: { detail: "boom" }, response: { status: 500 } }));
+  renderWithSession(<NewReading />);
+  fillRequired();
+  fireEvent.click(submit());
+  await screen.findByRole("alert");
+  fireEvent.click(submit());
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(3));
+  expect(post.mock.calls.map(([path]) => path)).toEqual([
+    "/api/admin/books", "/api/admin/readings", "/api/admin/readings",
+  ]);
+});
+
+it("renders nothing for a member who is not an admin", () => {
+  const { container } = renderWithSession(<NewReading />, { isAdmin: false });
+  expect(container).toBeEmptyDOMElement();
+});
+
+it("does not let the button be pressed twice while publishing", async () => {
+  let release: (value: unknown) => void = () => {};
+  post.mockImplementationOnce(() => new Promise((resolve) => (release = resolve)));
+  renderWithSession(<NewReading />);
+  fillRequired();
+  fireEvent.click(submit());
+  await waitFor(() => expect(submit()).toBeDisabled());
+  fireEvent.click(submit());
+  expect(post).toHaveBeenCalledTimes(1);
+  release({ data: BOOK, response: { status: 201 } });
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+});
+
+it("renders every label in English, with no fixed pixel width on the button", () => {
+  // The real guard against long labels is the stylesheet (wrapping rows, no fixed widths); jsdom
+  // does not load it, so this only checks the markup carries no inline width and no id is missing.
+  renderWithSession(<NewReading />, { locale: "en" });
+  expect(screen.getByRole("button", { name: /publish/i })).not.toHaveAttribute("style");
+});

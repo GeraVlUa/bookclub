@@ -1,0 +1,227 @@
+import { useRef, useState, type FormEvent } from "react";
+import { api } from "../api/client";
+import type { components } from "../api/types";
+import { useT } from "../i18n";
+import { useSession } from "../session";
+import { Cover } from "../ui/Cover";
+import { CoverPicker } from "./CoverPicker";
+
+type Reading = components["schemas"]["ReadingOut"];
+type Book = components["schemas"]["BookOut"];
+
+/** The server's own words for what was wrong: a string for a refusal, a list for bad fields. */
+function serverMessage(error: unknown): string | null {
+  const detail = (error as { detail?: unknown } | null)?.detail;
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    const messages = detail.map((item) => (item as { msg?: unknown })?.msg).filter((m) => typeof m === "string");
+    return messages.length > 0 ? messages.join("; ") : null;
+  }
+  return null;
+}
+
+class Refused extends Error {}
+
+/**
+ * The admin's new-reading form: creates the book (with its cover), then the reading.
+ * It does not announce anything in the group; that is a separate step, later.
+ *
+ * The discussion time is typed as a wall-clock date and time and read in the phone's own zone,
+ * then sent as an instant (the server refuses a time without a zone). The session does not tell
+ * the app the club's zone, and the phone is where the admin is looking at the clock.
+ */
+export function NewReading({ onCreated }: { onCreated?: (reading: Reading) => void }) {
+  const t = useT();
+  const { isAdmin } = useSession();
+
+  const [file, setFile] = useState<File | null>(null);
+  const [coverUrl, setCoverUrl] = useState("");
+  const [title, setTitle] = useState("");
+  const [author, setAuthor] = useState("");
+  const [pages, setPages] = useState("");
+  const [startsOn, setStartsOn] = useState("");
+  const [endsOn, setEndsOn] = useState("");
+  const [discussionDate, setDiscussionDate] = useState("");
+  const [discussionTime, setDiscussionTime] = useState("");
+  const [separateGroup, setSeparateGroup] = useState(false);
+  const [groupLabel, setGroupLabel] = useState("");
+
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<Book | null>(null);
+  // A book that was created but whose reading failed: a retry reuses it rather than adding a
+  // second copy, as long as nothing about the book has changed since.
+  const created = useRef<{ key: string; book: Book } | null>(null);
+
+  if (!isAdmin) return null;
+
+  const trimmedTitle = title.trim();
+  const windowReversed = startsOn !== "" && endsOn !== "" && endsOn < startsOn;
+  const pagesValid = pages === "" || (Number.isInteger(Number(pages)) && Number(pages) >= 1);
+  const discussionValid = (discussionDate === "") === (discussionTime === "");
+  const groupValid = !separateGroup || groupLabel.trim() !== "";
+  const canSubmit =
+    !busy && trimmedTitle !== "" && startsOn !== "" && endsOn !== "" && !windowReversed &&
+    pagesValid && discussionValid && groupValid;
+
+  async function createBook(): Promise<Book> {
+    const key = JSON.stringify([trimmedTitle, author, pages, coverUrl, file && [file.name, file.size, file.lastModified]]);
+    if (created.current?.key === key) return created.current.book;
+
+    const { data, error } = await api.post("/api/admin/books", {
+      body: {
+        title: trimmedTitle,
+        author: author.trim() || undefined,
+        pages: pages === "" ? undefined : Number(pages),
+        cover_url: coverUrl.trim() || undefined,
+        // The generated type calls an uploaded file a string; the serializer below sends the File.
+        cover: file ? (file as unknown as string) : undefined,
+      },
+      bodySerializer(body) {
+        const form = new FormData();
+        for (const [name, value] of Object.entries(body ?? {}) as [string, unknown][]) {
+          if (value === undefined || value === null) continue;
+          form.append(name, value instanceof Blob ? value : String(value));
+        }
+        return form;
+      },
+    });
+    if (!data) throw new Refused(serverMessage(error) ?? undefined);
+    created.current = { key, book: data };
+    return data;
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!canSubmit) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const book = await createBook();
+      const { data, error } = await api.post("/api/admin/readings", {
+        body: {
+          book_id: book.id,
+          status: "planned", // the server's default, but the generated type makes it required
+          group_label: separateGroup ? groupLabel.trim() : undefined,
+          starts_on: startsOn,
+          ends_on: endsOn,
+          discussion_at: discussionDate ? new Date(`${discussionDate}T${discussionTime}`).toISOString() : undefined,
+        },
+      });
+      if (!data) throw new Refused(serverMessage(error) ?? undefined);
+      setDone(book);
+      onCreated?.(data);
+    } catch (failure) {
+      const detail = failure instanceof Refused && failure.message ? failure.message : null;
+      setError(detail ? t("new-reading-error-server", { detail }) : t("new-reading-error-generic"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (done) {
+    return (
+      <main className="new-reading">
+        <div className="body">
+          <div className="card done">
+            <Cover bookId={done.id} hasCover={done.has_cover} title={done.title} />
+            <div>
+              <h2>{t("new-reading-done")}</h2>
+              <b className="content">{done.title}</b>
+            </div>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <main className="new-reading">
+      <header className="nav">
+        <h1>{t("new-reading-title")}</h1>
+      </header>
+      <form className="body" onSubmit={submit}>
+        <span className="label">{t("new-reading-cover")}</span>
+        <CoverPicker file={file} url={coverUrl} onFile={setFile} onUrl={setCoverUrl} />
+
+        <span className="label">{t("new-reading-book")}</span>
+        <label className="stack">
+          <span className="sr-label">{t("new-reading-book-title")}</span>
+          <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t("new-reading-book-title")} />
+        </label>
+        <div className="two">
+          <label className="stack">
+            <span className="sr-label">{t("new-reading-author")}</span>
+            <input className="field" value={author} onChange={(e) => setAuthor(e.target.value)} placeholder={t("new-reading-author")} />
+          </label>
+          <label className="stack">
+            <span className="sr-label">{t("new-reading-pages")}</span>
+            <input
+              className="field"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              value={pages}
+              onChange={(e) => setPages(e.target.value)}
+              placeholder={t("new-reading-pages")}
+            />
+          </label>
+        </div>
+
+        <span className="label">{t("new-reading-when")}</span>
+        <div className="two">
+          <label className="stack">
+            <span className="sr-label">{t("new-reading-starts")}</span>
+            <input className="field" type="date" value={startsOn} onChange={(e) => setStartsOn(e.target.value)} />
+          </label>
+          <label className="stack">
+            <span className="sr-label">{t("new-reading-ends")}</span>
+            <input className="field" type="date" value={endsOn} onChange={(e) => setEndsOn(e.target.value)} />
+          </label>
+        </div>
+        {windowReversed && <p className="hint problem">{t("new-reading-window-order")}</p>}
+
+        <span className="label">{t("new-reading-discussion")}</span>
+        <div className="two">
+          <label className="stack">
+            <span className="sr-label">{t("new-reading-discussion-date")}</span>
+            <input className="field" type="date" value={discussionDate} onChange={(e) => setDiscussionDate(e.target.value)} />
+          </label>
+          <label className="stack">
+            <span className="sr-label">{t("new-reading-discussion-time")}</span>
+            <input className="field" type="time" value={discussionTime} onChange={(e) => setDiscussionTime(e.target.value)} />
+          </label>
+        </div>
+        <p className="hint">{t("new-reading-discussion-zone", { zone: Intl.DateTimeFormat().resolvedOptions().timeZone })}</p>
+
+        <span className="label">{t("new-reading-audience")}</span>
+        <div className="seg" role="radiogroup" aria-label={t("new-reading-audience")}>
+          <label className={separateGroup ? "" : "on"}>
+            <input type="radio" name="audience" className="visually-hidden" checked={!separateGroup} onChange={() => setSeparateGroup(false)} />
+            {t("new-reading-everyone")}
+          </label>
+          <label className={separateGroup ? "on" : ""}>
+            <input type="radio" name="audience" className="visually-hidden" checked={separateGroup} onChange={() => setSeparateGroup(true)} />
+            {t("new-reading-group")}
+          </label>
+        </div>
+        {separateGroup && (
+          <label className="stack group-label">
+            <span className="sr-label">{t("new-reading-group-label")}</span>
+            <input className="field" value={groupLabel} onChange={(e) => setGroupLabel(e.target.value)} placeholder={t("new-reading-group-label")} />
+          </label>
+        )}
+
+        {error && (
+          <p className="hint problem" role="alert">
+            {error}
+          </p>
+        )}
+        <button type="submit" className="cta" data-testid="submit" disabled={!canSubmit}>
+          {busy ? t("new-reading-submitting") : t("new-reading-submit")}
+        </button>
+        <p className="hint">{t("new-reading-admins-only")}</p>
+      </form>
+    </main>
+  );
+}
