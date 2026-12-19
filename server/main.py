@@ -4,6 +4,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 
+from server.api.admin.books import router as books_router
+from server.api.covers import router as covers_router
 from server.api.session import router as session_router
 from server.bot import bot as bot_module
 from server.bot.webhook import router as webhook_router
@@ -75,6 +77,8 @@ def create_app() -> FastAPI:
     app = FastAPI(title="bookclub", lifespan=lifespan)
     app.include_router(webhook_router)
     app.include_router(session_router)
+    app.include_router(books_router)
+    app.include_router(covers_router)
 
     @app.get("/health")
     async def health() -> dict[str, str]:
