@@ -94,6 +94,12 @@ def test_importing_session_needs_no_settings(monkeypatch):
 
     monkeypatch.delenv("DATABASE_URL", raising=False)
     get_settings.cache_clear()
-    sys.modules.pop("server.db.session", None)
+    import server.db
+
+    # monkeypatch restores the original module object (and the package attribute) afterwards,
+    # so no later test sees a different `server.db.session` than its consumers hold.
+    monkeypatch.delitem(sys.modules, "server.db.session", raising=False)
+    if hasattr(server.db, "session"):
+        monkeypatch.setattr(server.db, "session", server.db.session)
     importlib.import_module("server.db.session")
     get_settings.cache_clear()

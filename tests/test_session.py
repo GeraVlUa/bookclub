@@ -13,7 +13,7 @@ import httpx2
 import jwt
 import pytest
 from fastapi import Depends
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -205,3 +205,30 @@ async def test_concurrent_first_open_creates_exactly_one_member(api, club, db):
     rows = (await db.scalars(select(Member).where(Member.tg_user_id == 77))).all()
     assert len(rows) == 1
     assert len({r.json()["member"]["id"] for r in responses}) == 1
+
+
+async def test_an_oversized_body_is_rejected_before_any_validation(api, club, monkeypatch):
+    from server.api import session as session_module
+
+    def boom(*args, **kwargs):
+        raise AssertionError("parse_init_data must not run for an oversized body")
+
+    monkeypatch.setattr(session_module, "parse_init_data", boom)
+    r = await open_app(api, "a=" + "b" * 5000)
+    assert r.status_code == 422
+
+
+async def test_a_valid_token_for_a_member_who_no_longer_exists_is_rejected(api, club, db):
+    from fastapi import Depends
+
+    from server.api.session import current_member
+
+    token = (await open_app(api, signed({"id": 42, "first_name": "Оля"}))).json()["token"]
+    await db.execute(delete(Member).where(Member.tg_user_id == 42))
+    await db.commit()
+
+    app = api._transport.app
+    app.add_api_route("/api/_whoami", lambda mc=Depends(current_member): {})
+    app.router.routes.insert(0, app.router.routes.pop())
+    r = await api.get("/api/_whoami", headers={"Authorization": f"Bearer {token}"})
+    assert r.status_code == 401
