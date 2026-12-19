@@ -1,13 +1,22 @@
 import createClient from "openapi-fetch";
-import { getInitData } from "../telegram";
 import type { paths } from "./types";
 
-// The server sees only the signed initData; there is no login of our own.
-const client = createClient<paths>({ baseUrl: "" });
+// A plain typed transport. The session JWT is issued by POST /api/session (from initData, sent
+// once per app entry); whoever obtains it hands it over with setSessionToken.
+let sessionToken: string | null = null;
+
+/** Set the session JWT, or pass null to clear it. */
+export function setSessionToken(token: string | null): void {
+  sessionToken = token;
+}
+
+const client = createClient<paths>({ baseUrl: window.location.origin });
 
 client.use({
   onRequest({ request }) {
-    request.headers.set("Authorization", `tma ${getInitData()}`);
+    if (sessionToken) {
+      request.headers.set("Authorization", `Bearer ${sessionToken}`);
+    }
     return request;
   },
 });
