@@ -2,20 +2,22 @@ services:
   db:
     image: postgres:16
     environment:
-      POSTGRES_USER: bookclub
-      POSTGRES_DB: bookclub
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Copy .env.example to .env first}
+      POSTGRES_USER: ${DB_USERNAME:?Copy .env.example to .env first}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Copy .env.example to .env first}
+      POSTGRES_DB: ${DB_DATABASE:?Copy .env.example to .env first}
+      PGPORT: ${DB_PORT:-5432}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U bookclub -d bookclub"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB} -p $${PGPORT}"]
       interval: 2s
       timeout: 3s
       retries: 15
 
-  app:
+  python:
     build:
       context: .
+      dockerfile: infrastructure/python.Dockerfile
       target: dev
     env_file: .env
     depends_on:
@@ -27,6 +29,16 @@ services:
       - ./server:/app/server
       - ./locales:/app/locales
       - ./tests:/app/tests
+    networks:
+      # "default" is this project's own network, where db lives. Listing any network at
+      # all opts a service out of it, so it has to be named explicitly here.
+      - default
+      - application-network
+
+networks:
+  # Shared with other projects on this machine. `make up` creates it if it is missing.
+  application-network:
+    external: true
 
 volumes:
   pgdata:

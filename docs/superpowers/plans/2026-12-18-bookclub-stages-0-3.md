@@ -46,7 +46,7 @@ Everything from here runs in Docker. The owner's decision: containers first, a t
 testing on a phone, and the hosting question deferred until the app is worth hosting.
 
 **Files:**
-- Create: `pyproject.toml`, `server/__init__.py`, `server/config.py`, `server/main.py`, `.env.example`, `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `locales/.gitkeep`, `tests/__init__.py`, `tests/conftest.py`
+- Create: `pyproject.toml`, `server/__init__.py`, `server/config.py`, `server/main.py`, `.env.example`, `infrastructure/python.Dockerfile`, `.dockerignore`, `docker-compose.yml`, `locales/.gitkeep`, `tests/__init__.py`, `tests/conftest.py`
 - Test: `tests/test_config.py`, `tests/test_health.py`
 
 **Interfaces:**
@@ -57,9 +57,9 @@ testing on a phone, and the hosting question deferred until the app is worth hos
 
 Nothing in this project runs on the host — `uv` is deliberately not installed there, so the
 container is the only test runner. Write `pyproject.toml` (step 3's dependency list), the
-`Dockerfile` `dev` stage and `docker-compose.yml` (step 5) before the first test run, then do
+`infrastructure/python.Dockerfile` `dev` stage and `docker-compose.yml` (step 5) before the first test run, then do
 the whole red-green cycle inside the container with
-`docker compose exec -T app uv run pytest`. TDD order is unchanged: the tests below are still
+`docker compose exec -T python uv run pytest`. TDD order is unchanged: the tests below are still
 written before the code they test.
 
 - [ ] **Step 2: Write the failing tests**
@@ -91,7 +91,7 @@ def test_health_returns_ok(client):
 
 - [ ] **Step 3: Run the tests in the container to verify they fail**
 
-Run: `docker compose up -d --build && docker compose exec -T app uv run pytest tests/test_config.py tests/test_health.py -v`
+Run: `docker compose up -d --build && docker compose exec -T python uv run pytest tests/test_config.py tests/test_health.py -v`
 Expected: FAIL — `ModuleNotFoundError: No module named 'server.config'`
 
 - [ ] **Step 4: Write `pyproject.toml`**
@@ -104,19 +104,19 @@ Expected: FAIL — `ModuleNotFoundError: No module named 'server.config'`
 
 - [ ] **Step 6: Finish the Dockerfile's `dev` target and `docker-compose.yml`**
 
-`Dockerfile` starts with a `dev` stage: a Python 3.12 slim base, `uv sync`, and `uvicorn server.main:app --reload --host 0.0.0.0`. The production stage comes later, in Task 6, once there is a front end to build — do not write it yet.
+`infrastructure/python.Dockerfile` starts with a `dev` stage: a Python 3.12 slim base, `uv sync`, and `uvicorn server.main:app --reload --host 0.0.0.0`. The production stage comes later, in Task 6, once there is a front end to build — do not write it yet.
 
-`docker-compose.yml` defines two services: `db` on `postgres:16` with a named volume and a healthcheck, and `app` built from the `dev` target, depending on `db` being healthy, with `./server`, `./locales` and `./tests` bind-mounted so `--reload` sees edits, port 8000 published, and `env_file: .env`. Git does not track empty directories, so `locales/` needs a committed `.gitkeep` or a fresh clone fails at the image's `COPY locales` — Task 3 replaces it with the real `.ftl` files. Pin the uv base image to an explicit version, never `latest`, and build with `uv sync --frozen` so the lockfile and `pyproject.toml` cannot drift apart silently. `.dockerignore` excludes `.git`, `.venv`, `node_modules`, `__pycache__`.
+`docker-compose.yml` defines two services: `db` on `postgres:16` with a named volume and a healthcheck, and `python` built from the `dev` target, depending on `db` being healthy, with `./server`, `./locales` and `./tests` bind-mounted so `--reload` sees edits, port 8000 published, and `env_file: .env`. Git does not track empty directories, so `locales/` needs a committed `.gitkeep` or a fresh clone fails at the image's `COPY locales` — Task 3 replaces it with the real `.ftl` files. Pin the uv base image to an explicit version, never `latest`, and build with `uv sync --frozen` so the lockfile and `pyproject.toml` cannot drift apart silently. `.dockerignore` excludes `.git`, `.venv`, `node_modules`, `__pycache__`.
 
 - [ ] **Step 7: Run the stack and verify it answers**
 
-Run: `docker compose up -d --build && sleep 5 && curl -sf localhost:8000/health && docker compose exec -T app uv run pytest -v`
+Run: `docker compose up -d --build && sleep 5 && curl -sf localhost:8000/health && docker compose exec -T python uv run pytest -v`
 Expected: `{"status":"ok"}`, then PASS (3 tests) from inside the container
 
 - [ ] **Step 8: Commit**
 
 ```bash
-git add pyproject.toml server/ tests/ locales/.gitkeep .env.example Dockerfile .dockerignore docker-compose.yml uv.lock
+git add pyproject.toml server/ tests/ locales/.gitkeep .env.example infrastructure/python.Dockerfile .dockerignore docker-compose.yml uv.lock
 git commit -m "feat: containerised skeleton with settings and health check"
 ```
 
@@ -180,7 +180,7 @@ One mapped class per table of spec 7.2, using SQLAlchemy 2.0 `Mapped[...]` / `ma
 
 - [ ] **Step 5: Run the migration against a live database and run the tests**
 
-Run: `docker compose exec -T app uv run alembic upgrade head && docker compose exec -T app uv run pytest tests/test_schema.py -v`
+Run: `docker compose exec -T python uv run alembic upgrade head && docker compose exec -T python uv run pytest tests/test_schema.py -v`
 Expected: migration applies cleanly; PASS (5 tests)
 
 - [ ] **Step 6: Commit**
@@ -411,7 +411,7 @@ git commit -m "feat: mini app shell, club theme and generated API types"
 ### Task 6: Production image and route order
 
 **Files:**
-- Modify: `Dockerfile` (add the production stage), `server/main.py`, `docker-compose.yml`
+- Modify: `infrastructure/python.Dockerfile` (add the production stage), `server/main.py`, `docker-compose.yml`
 - Test: `tests/test_route_order.py`
 
 **Interfaces:**
@@ -456,13 +456,13 @@ A Node stage runs `npm ci && npm run build`; the final Python stage installs wit
 
 - [ ] **Step 5: Run the tests and build both targets to verify they pass**
 
-Run: `docker compose exec -T app uv run pytest tests/test_route_order.py -v && docker build --target dev -t bookclub:dev . && docker build -t bookclub:prod .`
+Run: `docker compose exec -T python uv run pytest tests/test_route_order.py -v && docker build -f infrastructure/python.Dockerfile --target dev -t bookclub:dev . && docker build -f infrastructure/python.Dockerfile -t bookclub:prod .`
 Expected: PASS (4 tests); both images build
 
 - [ ] **Step 6: Commit**
 
 ```bash
-git add Dockerfile server/main.py docker-compose.yml tests/test_route_order.py
+git add infrastructure/python.Dockerfile server/main.py docker-compose.yml tests/test_route_order.py
 git commit -m "feat: production image serving the mini app from the API container"
 ```
 
@@ -515,9 +515,11 @@ def test_rejects_a_payload_signed_with_another_bot_token():
     with pytest.raises(InvalidInitData):
         parse_init_data(raw, BOT_TOKEN)
 
+# auth_date must be current here: with a stale one the expiry check rejects the payload
+# before the missing hash is ever compared, and the test passes for the wrong reason.
 def test_rejects_a_payload_with_no_hash():
-    with pytest.raises(InvalidInitData):
-        parse_init_data("user=%7B%22id%22%3A42%7D&auth_date=1", BOT_TOKEN)
+    with pytest.raises(InvalidInitData, match="bad signature"):
+        parse_init_data(f"user=%7B%22id%22%3A42%7D&auth_date={int(time.time())}", BOT_TOKEN)
 
 # Review Focus 2: a valid signature stays valid forever; only auth_date says it is stale.
 def test_rejects_a_replayed_payload_older_than_the_window():
@@ -621,6 +623,7 @@ git commit -m "feat: development-only fake user, impossible in production"
 **Interfaces:**
 - Consumes: `parse_init_data`, `fake_user`, `get_session`, models.
 - Produces: `server.db.queries.members.upsert_member(session, club_id: int, user: TelegramUser) -> Member`; `server.schemas.member.SessionResponse` with `member: MemberOut`, `is_admin: bool`, `locale: str`, `token: str`; `POST /api/session` taking `{"init_data": str}`. `server.api.session.current_member` is the FastAPI dependency every later endpoint uses to get `(Member, Club)` from the JWT.
+- **Session transport, fixed here so client and server cannot diverge:** `initData` travels in the body of `POST /api/session` and nowhere else; the `token` that endpoint returns travels as `Authorization: Bearer <token>` on every later request, which is what `app/src/api/client.ts` sends once `setSessionToken` has been called. Do not accept `initData` as a credential on any other endpoint, and do not invent a `tma` scheme — spec sections 7.3 and 7.5 settle this.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -815,8 +818,9 @@ git commit -m "feat: club registration with language and timezone pickers"
 - Test: `app/src/session.test.tsx`, `app/src/admin/AdminBlock.test.tsx`
 
 **Interfaces:**
-- Consumes: `POST /api/session`, `getInitData`.
+- Consumes: `POST /api/session`, `getInitData`, `setSessionToken` from `app/src/api/client.ts`.
 - Produces: `useSession()` returning `{ member, isAdmin, locale, status }`; `<AdminBlock />`, which renders nothing unless `isAdmin`.
+- On entry, `useSession()` posts `getInitData()` to `POST /api/session`, then hands the returned `token` to `setSessionToken` so every later request carries `Authorization: Bearer <token>`. Telegram issues a fresh `initData` on each entry, so this runs once per app open, not once per request.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -921,7 +925,7 @@ Expected: FAIL — 404 on `/api/admin/books`
 
 - [ ] **Step 3: Implement resizing, upload and serving**
 
-`resize_cover` uses Pillow: verify it decodes as an image (that is the non-image rejection — do not trust the client's content type, nor a remote server's), scale the longest edge to 800px, re-encode as JPEG. When `cover_url` is given instead of a file, fetch it with a size cap and a timeout and put the bytes through the same function, so a link and an upload cannot diverge. Store the bytes in `books.cover_bytes` with the MIME in `cover_mime`. `GET /api/covers/{book_id}` returns a `Response` with the stored bytes and `Cache-Control: public, max-age=31536000, immutable` — covers are immutable per book id, and `PATCH` replacing one is rare enough to live with.
+`resize_cover` uses Pillow: verify it decodes as an image (that is the non-image rejection — do not trust the client's content type, nor a remote server's), scale the longest edge to 800px, re-encode as JPEG. When `cover_url` is given instead of a file, fetch it with a size cap and a timeout and put the bytes through the same function, so a link and an upload cannot diverge. Store the bytes in `books.cover_bytes` with the MIME in `cover_mime`. `GET /api/covers/{book_id}` returns a `Response` with the stored bytes and `Cache-Control: private, max-age=3600` plus an ETag (AMENDED during execution: see the note below; the original `public, max-age=31536000, immutable` — covers are immutable per book id, and `PATCH` replacing one is rare enough to live with.
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
@@ -1402,3 +1406,16 @@ git commit -m "feat: Читаю tab with pace tick and two-tap progress entry"
 ```
 
 **Stage 3 is done when** two people can see each other's progress. From this point the app is usable, and stages 4–7 get their own plan.
+
+> **Plan amendment (Task 13, accepted by the controller during execution).** Covers are
+> **session-gated and club-scoped**, not public, and the cache headers are
+> `private, max-age=3600` with an ETag, not `public, max-age=31536000, immutable`.
+> Reasons: cross-club isolation by guessed id cannot be enforced on a public endpoint, and an
+> opaque random id would be security by obscurity, which this project rejects elsewhere;
+> `public` on a per-club response is a shared-cache leak; and `immutable` is wrong when `PATCH`
+> can replace the bytes under the same URL. The brief's anonymous-`GET` test is withdrawn with it.
+>
+> **Consequence for Tasks 15 and 20:** a plain `<img src>` will NOT load a cover. Each render must
+> `fetch('/api/covers/{id}')` with the bearer token, turn the blob into an object URL, revoke it on
+> unmount, show a placeholder while loading, and handle `has_cover === false`. Task 15 writes ONE
+> shared component for this and Task 20 reuses it — do not plumb this twice.

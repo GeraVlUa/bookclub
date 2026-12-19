@@ -8,8 +8,9 @@ pieces live.
 bookclub/
 ├── pyproject.toml              server dependencies (uv)
 ├── alembic.ini
-├── Dockerfile                  builds the app, copies it into the Python image
-├── docker-compose.yml          Postgres for local dev
+├── docker-compose.yml          Postgres and the app for local dev
+├── infrastructure/
+│   └── python.Dockerfile       builds the app, copies it into the Python image
 ├── .env                        secrets, never committed
 │
 ├── locales/                    read by BOTH sides — the only genuinely shared thing

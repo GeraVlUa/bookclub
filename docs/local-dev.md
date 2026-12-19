@@ -69,15 +69,20 @@ The compose file is two services:
 
 - **`db`** — `postgres:16`, on a named volume, with a healthcheck the app waits for. Its port is
   deliberately **not** published to your machine: nothing outside the compose network needs it,
-  and `make psql` reaches it from inside. The password comes from `.env` and compose refuses to
-  start without it rather than inventing a default.
-- **`app`** — built from the `dev` stage, with the three bind mounts, on port 8000.
+  and `make psql` reaches it from inside. Its user, password, database and port come from the
+  `DB_*` block in `.env`, and compose refuses to start without them rather than inventing
+  defaults. `DATABASE_URL` has to spell out the same values — nothing checks that for you.
+- **`python`** — built from the `dev` stage of `infrastructure/python.Dockerfile`, with the
+  three bind mounts, on port 8000. It sits on two networks: this project's own, where `db`
+  lives, and `application-network`, which is shared with other projects on the machine.
+  That network is declared `external`, so it has to exist before compose starts — `make up`
+  creates it if it is missing, and `make network` does it on its own.
 
 The virtualenv lives at `/opt/venv`, outside `/app`, precisely so the bind mounts cannot shadow
 it.
 
 Two things are **not** bind-mounted and therefore need `make restart` after you edit them:
-`alembic.ini` and the `Dockerfile` itself.
+`alembic.ini` and `infrastructure/python.Dockerfile` itself.
 
 ## What an ordinary day looks like
 
