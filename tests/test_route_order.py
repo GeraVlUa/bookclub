@@ -1,0 +1,36 @@
+def test_api_routes_win_over_the_spa_catch_all(client):
+    assert client.get("/health").json() == {"status": "ok"}
+    assert client.get("/api/session").status_code != 200  # not found or not allowed, not index.html
+
+
+def test_api_routes_win_over_the_spa_catch_all_with_a_front_end_mounted(client_with_fake_dist):
+    assert client_with_fake_dist.get("/health").json() == {"status": "ok"}
+    r = client_with_fake_dist.get("/api/session")
+    assert r.status_code != 200
+    assert '<div id="root"' not in r.text
+
+
+def test_unknown_path_serves_index_html_so_client_routes_survive_reload(client_with_fake_dist):
+    r = client_with_fake_dist.get("/shelf/2026")
+    assert r.status_code == 200
+    assert '<div id="root"' in r.text
+
+
+def test_index_html_is_never_cached(client_with_fake_dist):
+    assert client_with_fake_dist.get("/shelf/2026").headers["cache-control"] == "no-store"
+
+
+def test_hashed_assets_are_cached_hard(client_with_fake_dist):
+    # the fixture writes assets/index-abc123.js into a tmp dir and points the static
+    # mount at it: the real Vite build is not available under pytest
+    r = client_with_fake_dist.get("/assets/index-abc123.js")
+    assert r.status_code == 200
+    assert "max-age=31536000" in r.headers["cache-control"]
+    assert "immutable" in r.headers["cache-control"]
+
+
+def test_a_missing_front_end_build_is_skipped_not_fatal(client):
+    # Development has no app/dist (Vite builds it, the dev image does not): the API must
+    # still boot, and the front end paths are simply not there.
+    assert client.get("/health").status_code == 200
+    assert client.get("/shelf/2026").status_code == 404

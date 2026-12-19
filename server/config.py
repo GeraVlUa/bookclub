@@ -1,4 +1,5 @@
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import field_validator
@@ -18,6 +19,8 @@ class Settings(BaseSettings):
     dev_fake_user: str | None = None
     # Set RUN_BOT=false to serve the API without touching Telegram at all.
     run_bot: bool = True
+    # The Vite build output. Absent in development, where Vite serves the app itself.
+    static_dir: Path = Path("app/dist")
 
     @field_validator("webhook_secret")
     @classmethod

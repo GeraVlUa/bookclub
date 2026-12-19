@@ -61,6 +61,23 @@ def client(env, bot_session):
         yield c
 
 
+@pytest.fixture
+def client_with_fake_dist(env, bot_session, tmp_path):
+    """The app with a stand-in for the Vite build mounted: the real one is absent under pytest."""
+    from server.config import get_settings
+
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "index.html").write_text('<!doctype html><div id="root"></div>')
+    (tmp_path / "assets" / "index-abc123.js").write_text("console.log('hi')")
+    env.setenv("STATIC_DIR", str(tmp_path))
+    get_settings.cache_clear()
+
+    from server.main import create_app
+
+    with TestClient(create_app()) as c:
+        yield c
+
+
 ROOT = Path(__file__).resolve().parent.parent
 TEST_DB = "bookclub_test"
 
