@@ -127,6 +127,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Home */
+        get: operations["home_api_home_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -192,6 +209,23 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** HomeOut */
+        HomeOut: {
+            /** Readings */
+            readings: components["schemas"]["HomeReading"][];
+        };
+        /** HomeReading */
+        HomeReading: {
+            reading: components["schemas"]["ReadingOut"];
+            book: components["schemas"]["BookOut"];
+            my_progress: components["schemas"]["ProgressOut"] | null;
+            /** Others */
+            others: components["schemas"]["MemberProgress"][];
+            /** Pace Pct */
+            pace_pct: number;
+            /** Joined */
+            joined: boolean;
+        };
         /** MemberOut */
         MemberOut: {
             /** Id */
@@ -202,6 +236,28 @@ export interface components {
             username: string | null;
             /** Photo Url */
             photo_url: string | null;
+        };
+        /** MemberProgress */
+        MemberProgress: {
+            /** Id */
+            id: number;
+            /** First Name */
+            first_name: string;
+            /** Username */
+            username: string | null;
+            /** Photo Url */
+            photo_url: string | null;
+            progress: components["schemas"]["ProgressOut"] | null;
+        };
+        /**
+         * ProgressOut
+         * @description The interface always says pages; `page` is null only for a book with no page count.
+         */
+        ProgressOut: {
+            /** Pct */
+            pct: string;
+            /** Page */
+            page: number | null;
         };
         /**
          * ReadingIn
@@ -564,6 +620,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    home_api_home_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeOut"];
                 };
             };
             /** @description Validation Error */
