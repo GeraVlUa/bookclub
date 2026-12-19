@@ -11,7 +11,7 @@ from aiohttp import web
 from PIL import Image
 from sqlalchemy import func, select
 
-from server import images
+from server import images, url_vetting
 from server.api.admin.books import get_image_fetcher
 from server.api.session import issue_token
 from server.config import get_settings
@@ -285,13 +285,19 @@ def test_a_truncated_image_is_rejected():
 
 
 def test_a_small_file_that_declares_a_huge_canvas_is_rejected_before_it_is_decoded():
-    control = picture(5000, 5000, "PNG", mode="1")  # 25 MP: under our limit, accepted
+    control = picture(3400, 3400, "PNG", mode="1")  # 11.6 MP: under the limit, accepted
     resize_cover(control)
-    bomb = picture(6000, 6000, "PNG", mode="1")  # 36 MP: over our limit
-    assert len(bomb) < 200_000  # premise: tiny on the wire, enormous once unpacked
-    assert Image.open(BytesIO(bomb)).size == (6000, 6000)
+    bomb = picture(4000, 4000, "PNG", mode="1")  # 16 MP: over the limit for PNG
+    assert len(bomb) < 100_000  # premise: tiny on the wire, enormous once unpacked
+    assert Image.open(BytesIO(bomb)).size == (4000, 4000)
     with pytest.raises(InvalidImage, match="dimensions"):
         resize_cover(bomb)
+
+
+def test_a_large_jpeg_is_allowed_a_larger_canvas_because_it_decodes_scaled_down():
+    resize_cover(picture(6000, 4000))  # 24 MP
+    with pytest.raises(InvalidImage, match="dimensions"):
+        resize_cover(picture(7000, 5000))  # 35 MP
 
 
 def test_a_canvas_beyond_pillows_own_limit_is_rejected_too():
@@ -446,7 +452,7 @@ class AnyPort:
 async def remote(monkeypatch):
     """A local HTTP server that records every request it receives. The port policy is opened up
     for it, so that a refusal in a test can only be about the address, never about the port."""
-    monkeypatch.setattr(images, "ALLOWED_PORTS", AnyPort())
+    monkeypatch.setattr(url_vetting, "ALLOWED_PORTS", AnyPort())
     hits: list[str] = []
     jpeg = picture(1200, 900)
 
@@ -502,27 +508,47 @@ async def remote(monkeypatch):
 def loopback_is_public(monkeypatch):
     """Lets only 127.0.0.1 through the public-address check, so the local server is reachable.
     127.0.0.2 stays blocked: it is the stand-in for an internal host."""
-    monkeypatch.setattr(images, "_is_public", lambda address: address == "127.0.0.1")
+    monkeypatch.setattr(url_vetting, "is_public", lambda address: address == "127.0.0.1")
 
 
-@pytest.mark.parametrize("host", ["127.0.0.1", "localhost", "[::1]", "[::ffff:127.0.0.1]",
-                                  "169.254.169.254", "10.0.0.5", "0.0.0.0", "2130706433"])
-async def test_a_link_to_this_machine_or_its_network_is_never_dialled(remote, host):
-    with pytest.raises(RemoteImageError):
+# Every spelling of "this machine" the server's own network stack might still understand. The
+# local server listens on all IPv4 addresses, so each one that got through WOULD be answered:
+# a refusal below is the vetting, never a connection error.
+@pytest.mark.parametrize("host,reason", [
+    ("127.0.0.1", "non-public address"),
+    ("127.0.0.2", "non-public address"),
+    ("localhost", "non-public address"),  # a name: the resolver refuses what it resolves to
+    ("127。0。0。1", "non-public address"),  # U+3002: yarl turns it into 127.0.0.1
+    ("127．0．0．1", "non-public address"),  # U+FF0E fullwidth full stop
+    ("２１３０７０６４３３", "plain DNS name"),  # fullwidth digits for 2130706433
+    ("2130706433", "plain DNS name"),
+    ("0177.0.0.1", "plain DNS name"),
+    ("127.1", "plain DNS name"),
+    ("127.0.0.1.", "plain DNS name"),
+    ("0x7f000001", "plain DNS name"),
+    ("0x7f.0.0.1", "plain DNS name"),
+])
+async def test_a_link_to_this_machine_is_refused_in_every_spelling_and_never_dialled(
+    remote, host, reason
+):
+    with pytest.raises(RemoteImageError, match=reason):
         await fetch_remote_image(f"http://{host}:{remote.port}/image")
     assert remote.hits == []
 
 
-@pytest.mark.parametrize("url,reason", [
-    ("file:///etc/passwd", "http"), ("ftp://example.test/c.jpg", "http"),
-    ("gopher://example.test/", "http"), ("http:///nohost", "http"), ("not a url", "http"),
-    ("http://example.test:5432/c.jpg", "port"), ("http://example.test:22/c.jpg", "port"),
-])
-def test_only_http_and_https_on_web_ports_pass_the_url_check(url, reason):
-    images._check_url("https://example.test/c.jpg")  # premise: an ordinary link passes
-    images._check_url("http://example.test:80/c.jpg")
-    with pytest.raises(RemoteImageError, match=reason):
-        images._check_url(url)
+async def test_a_redirect_that_spells_loopback_in_unicode_is_refused(remote, loopback_is_public):
+    sneaky = f"http://127。0。0。2:{remote.port}/secret"
+    with pytest.raises(RemoteImageError, match="non-public address"):
+        await fetch_remote_image(f"http://127.0.0.1:{remote.port}/redirect?to={sneaky}")
+    assert remote.hits == ["/redirect"]
+
+
+async def test_the_unicode_spelling_does_reach_the_server_when_nothing_vets_it(remote, monkeypatch):
+    # Premise for the tests above: this exact URL is dialled by the client if vetting lets it by.
+    monkeypatch.setattr(images, "vet_url", lambda url: None)
+    monkeypatch.setattr(url_vetting, "is_public", lambda address: True)
+    data = await fetch_remote_image(f"http://127。0。0。1:{remote.port}/image")
+    assert data == remote.jpeg and remote.hits == ["/image"]
 
 
 async def test_the_premise_the_local_server_answers_when_it_is_allowed(remote, loopback_is_public):
@@ -712,3 +738,52 @@ async def test_nonsense_fields_are_refused(api, admin, maker, bad):
     r = await api.post("/api/admin/books", data={**form(), **bad}, headers=admin)
     assert r.status_code == 422
     assert await books_in(maker) == 0
+
+
+async def test_resizes_are_serialised_so_a_burst_cannot_exhaust_memory(monkeypatch):
+    import threading, time
+    running = peak = 0
+    lock = threading.Lock()
+
+    def slow_resize(data, max_edge=800):
+        nonlocal running, peak
+        with lock:
+            running += 1
+            peak = max(peak, running)
+        time.sleep(0.05)
+        with lock:
+            running -= 1
+        return b"x", "image/jpeg"
+
+    monkeypatch.setattr(images, "resize_cover", slow_resize)
+    await asyncio.gather(*(images.resize_cover_async(b"") for _ in range(8)))
+    assert peak == images.MAX_CONCURRENT_RESIZES == 2
+
+
+async def test_a_title_of_only_spaces_is_refused_and_a_padded_one_is_trimmed(api, admin, db, maker):
+    r = await api.post("/api/admin/books", data={**form(), "title": "   "}, headers=admin)
+    assert r.status_code == 422
+    assert await books_in(maker) == 0
+    ok = await api.post("/api/admin/books", data={**form(), "title": "  Дюна "}, headers=admin)
+    assert (await db.get(Book, ok.json()["id"])).title == "Дюна"
+
+
+async def test_patching_a_title_to_spaces_is_refused(api, admin, club, maker):
+    book = await make_book(maker, club.id)
+    r = await api.patch(f"/api/admin/books/{book.id}", data={"title": "  "}, headers=admin)
+    assert r.status_code == 422
+    assert (await fresh(maker, book.id)).title == "T"
+
+
+async def test_an_empty_file_part_with_no_filename_means_no_cover(api, admin, db):
+    # What a browser form sends when no file was chosen. Starlette already reads it as an absent
+    # field, so no code of ours is involved: this pins that behaviour against a framework change.
+    r = await api.post("/api/admin/books", data=form(), headers=admin,
+                       files={"cover": ("", b"", "application/octet-stream")})
+    assert r.status_code == 201 and r.json()["has_cover"] is False
+
+
+async def test_an_empty_file_that_does_have_a_name_is_still_a_bad_cover(api, admin):
+    r = await api.post("/api/admin/books", data=form(), headers=admin,
+                       files={"cover": ("c.jpg", b"", "image/jpeg")})
+    assert r.status_code == 422

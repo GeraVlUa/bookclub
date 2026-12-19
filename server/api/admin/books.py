@@ -8,6 +8,7 @@ filename are not read.
 from collections.abc import Awaitable, Callable
 from typing import Annotated
 
+from pydantic import StringConstraints
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -28,7 +29,9 @@ router = APIRouter(prefix="/api/admin", route_class=BoundedRoute)
 
 ImageFetcher = Callable[[str], Awaitable[bytes]]
 
-Title = Annotated[str, Form(min_length=1, max_length=300)]
+# Stripped before the length check: "   " is not a title.
+Trimmed = StringConstraints(strip_whitespace=True, min_length=1, max_length=300)
+Title = Annotated[str, Trimmed, Form()]
 Author = Annotated[str | None, Form(max_length=300)]
 Pages = Annotated[int | None, Form(ge=1, le=20000)]
 CoverUrl = Annotated[str | None, Form(max_length=2048)]
@@ -75,7 +78,7 @@ async def create_book(
 ) -> BookOut:
     member, club = caller
     stored = await read_cover(cover, cover_url, fetch)
-    book = Book(club_id=club.id, title=title.strip(), author=author, pages=pages, added_by=member.id)
+    book = Book(club_id=club.id, title=title, author=author, pages=pages, added_by=member.id)
     if stored is not None:
         book.cover_bytes, book.cover_mime = stored
     session.add(book)
@@ -89,7 +92,7 @@ async def create_book(
 @router.patch("/books/{book_id}", response_model=BookOut)
 async def update_book(
     book_id: int,
-    title: Annotated[str | None, Form(min_length=1, max_length=300)] = None,
+    title: Annotated[str | None, Trimmed, Form()] = None,
     author: Author = None,
     pages: Pages = None,
     cover: Annotated[UploadFile | None, File()] = None,
@@ -105,7 +108,7 @@ async def update_book(
         raise HTTPException(status_code=404, detail="no such book")
     stored = await read_cover(cover, cover_url, fetch)  # before any change: all or nothing
     if title is not None:
-        book.title = title.strip()
+        book.title = title
     if author is not None:
         book.author = author
     if pages is not None:
