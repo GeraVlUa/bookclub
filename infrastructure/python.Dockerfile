@@ -65,6 +65,7 @@ COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /uvx /bin/
 ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
     UV_LINK_MODE=copy \
     PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
     PATH="/opt/venv/bin:$PATH"
 
 WORKDIR /app
@@ -76,6 +77,13 @@ COPY alembic.ini ./
 COPY server ./server
 COPY locales ./locales
 COPY --from=web /build/app/dist ./app/dist
+
+# Run as an unprivileged user. Application code and the virtualenv stay owned by root and
+# read-only to it: a compromised process cannot rewrite the code it is running. Nothing needs
+# a writable path: Alembic and uvicorn only read, and bytecode is not written (see the ENV above).
+RUN groupadd --system --gid 10001 app \
+    && useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
+USER app
 
 EXPOSE 8000
 # Migrate, then serve. `exec` hands PID 1 to uvicorn so it receives the stop signal.
