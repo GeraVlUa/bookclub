@@ -415,15 +415,67 @@ function rulesOf(css: string): { selector: string; body: string }[] {
   }));
 }
 
+/**
+ * Whether a declaration block fixes a width or height in pixels. A safe-area inset is not a
+ * size: `env(...)` and Telegram's inset variables count as zero, so `calc(15px + inset)` on
+ * padding is fine and `width: calc(300px + inset)` is still a fixed 300px. A length mixed with
+ * something fluid (%, vw, em, auto, ...) can still give way, so `calc(100% - 20px)` passes.
+ * The one thing let through is a `min-height` floor with an inset: a floor grows with its text.
+ */
+function fixesASize(body: string): boolean {
+  return body.split(";").some((declaration) => {
+    const [property, ...rest] = declaration.split(":");
+    const name = property.trim();
+    if (!/^(min-|max-)?(width|height)$/.test(name)) return false;
+    const raw = rest.join(":");
+    const value = raw
+      .replace(/env\([^()]*\)/g, "0px")
+      .replace(/var\(--[\w-]*(?:safe|inset)[\w-]*(?:,[^()]*)?\)/g, "0px");
+    if (!/(^|[^\w.])\d*\.?\d+px/.test(value)) return false;
+    if (/%|\d(vw|vh|vi|vb|svh|dvh|lvh|em|rem|ch|fr)\b|\b(auto|min-content|max-content|fit-content)\b|var\(/.test(value)) return false;
+    return !(name === "min-height" && value !== raw);
+  });
+}
+
 it("gives nothing that carries words a fixed pixel width", () => {
   const ours = rulesOf(theme).filter(({ selector }) =>
     selector.split(",").some((s) => /(^|\s)\.(reading|sheet|chip|tabbar)/.test(s.trim())),
   );
   expect(ours.length).toBeGreaterThan(10); // the premise: the rules were found and read
   const offenders = ours.filter(({ selector, body }) => {
-    const fixed = /(^|[;\s])((min-|max-)?(width|height))\s*:\s*[\d.]+px/.test(body);
     const allowed = selector.split(",").every((s) => isAllowed(s.trim()));
-    return fixed && !allowed;
+    return fixesASize(body) && !allowed;
   });
   expect(offenders).toEqual([]);
+});
+
+it("still tells a fixed size from a fluid one, with or without a safe-area inset", () => {
+  // Caught: a plain pixel size, and one an inset only pads.
+  expect(fixesASize("width: 120px;")).toBe(true);
+  expect(fixesASize("max-height: 90px")).toBe(true);
+  expect(fixesASize("min-width: 44px;")).toBe(true);
+  expect(fixesASize("width: calc(300px + env(safe-area-inset-left, 0px));")).toBe(true);
+  expect(fixesASize("height: calc(48px + var(--safe-bottom));")).toBe(true);
+  expect(fixesASize("width: calc(100px + 20px);")).toBe(true);
+  // Allowed: fluid sizes, padding with an inset, and a min-height floor with an inset.
+  expect(fixesASize("width: 100%;")).toBe(false);
+  expect(fixesASize("width: calc(100% - 20px);")).toBe(false);
+  expect(fixesASize("max-height: 90vh;")).toBe(false);
+  expect(fixesASize("padding: 10px 7px calc(15px + var(--safe-bottom));")).toBe(false);
+  expect(fixesASize("min-height: calc(48px + var(--safe-bottom));")).toBe(false);
+});
+
+// The viewport is opted into edge-to-edge (viewport-fit=cover), so the bar and the sheet must
+// keep clear of the home indicator themselves. Telegram's variable first (Bot API 8.0), the
+// browser's env() if Telegram does not set it, and zero if neither exists.
+it("keeps the tab bar and the sheet clear of the home indicator", () => {
+  const css = theme.replace(/\/\*[\s\S]*?\*\//g, "");
+  const defined = /--safe-bottom\s*:([^;]*);/.exec(css)?.[1] ?? "";
+  expect(defined).toMatch(/var\(\s*--tg-safe-area-inset-bottom\s*,\s*env\(\s*safe-area-inset-bottom\s*,\s*0px\s*\)\s*\)/);
+  expect(defined).toMatch(/--tg-content-safe-area-inset-bottom/);
+  for (const selector of [".tabbar", ".sheet"]) {
+    const rule = rulesOf(theme).find((r) => r.selector === selector);
+    expect(rule, selector).toBeDefined();
+    expect(rule!.body, selector).toMatch(/padding[^;]*var\(--safe-bottom\)/);
+  }
 });
