@@ -1,4 +1,6 @@
-"""POST /api/readings/{id}/join: every member's first act in the product.
+"""Member-facing writes on one reading: joining it, and recording progress in it.
+
+POST /api/readings/{id}/join: every member's first act in the product.
 
 Joining is for every member, so the caller is `current_member` and nothing else: no admin check
 and no Telegram call beyond the caller's own access check. The join itself lives in
@@ -8,6 +10,13 @@ thing and must not copy its rules.
 A finished or cancelled reading is refused (409); joining one already joined is a 200 with the
 same row. Nothing stops her joining several readings at once: the club runs two books in
 parallel and a member may read both.
+
+POST /api/readings/{id}/progress: the thing members do most. She types a page (or a percentage);
+the server stores the position as a percentage, appends a row to her log and answers with the
+position and the page it reads back as. Same line as joining: a finished or cancelled reading is
+409 (a closed round is not edited), and so is one she has not joined (joining is its own act, never
+a side effect). A page for a book with no page count, and minutes, are 422. The request path asks
+Telegram only about the caller.
 """
 
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -15,9 +24,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from server.api.deps import current_member
 from server.db.models import Club, Member
+from server.db.queries.progress import NotJoined, ReadingClosed, record_progress
 from server.db.queries.readings import ReadingNotFound, ReadingNotJoinable, join_reading
 from server.db.session import get_session
+from server.progress import UnknownBookLength, to_page
 from server.schemas.participation import ParticipationOut
+from server.schemas.progress import ProgressIn, ProgressOut
 
 router = APIRouter(prefix="/api")
 
@@ -47,3 +59,28 @@ async def join(
     if not joined.created:
         response.status_code = 200
     return ParticipationOut.model_validate(joined.participation)
+
+
+@router.post("/readings/{reading_id}/progress", status_code=201, response_model=ProgressOut)
+async def record(
+    reading_id: int,
+    body: ProgressIn,
+    caller: tuple[Member, Club] = Depends(current_member),
+    session: AsyncSession = Depends(get_session),
+) -> ProgressOut:
+    me, _club = caller
+    try:
+        recorded = await record_progress(session, me, reading_id, body.value, body.unit)
+    except ReadingNotFound:
+        raise HTTPException(status_code=404, detail="no such reading") from None
+    except ReadingClosed as refusal:
+        raise HTTPException(
+            status_code=409, detail=f"a {refusal.status} reading takes no progress"
+        ) from None
+    except NotJoined:
+        raise HTTPException(status_code=409, detail="join the reading first") from None
+    except UnknownBookLength as refusal:
+        raise HTTPException(status_code=422, detail=str(refusal)) from None
+    await session.commit()
+    pct = recorded.progress.pct
+    return ProgressOut(pct=pct, page=to_page(pct, recorded.book))

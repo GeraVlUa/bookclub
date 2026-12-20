@@ -1,12 +1,96 @@
 """Progress is an append-only log; a participation's current position is its latest row."""
 
+from dataclasses import dataclass
 from decimal import Decimal
+from typing import Literal
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from server.db.models import Member, Participation, Progress
+from server.db.models import Book, Member, Participation, Progress, Reading
+from server.db.queries.readings import JOINABLE_STATUSES, ReadingNotFound
+from server.progress import to_pct
+
+# A round that is ahead or under way takes progress (she may have started early); a finished one
+# is history and a cancelled one is not read. The same line as joining: a closed round is not edited.
+RECORDABLE_STATUSES = JOINABLE_STATUSES
+
+
+class ReadingClosed(Exception):
+    """The reading exists and she is in it, but it is finished or cancelled."""
+
+    def __init__(self, status: str):
+        super().__init__(status)
+        self.status = status
+
+
+class NotJoined(Exception):
+    """She has not joined this reading. Joining is its own act, never a side effect of progress."""
+
+
+@dataclass(frozen=True)
+class Recorded:
+    progress: Progress
+    book: Book
+
+
+async def record_progress(
+    session: AsyncSession,
+    member: Member,
+    reading_id: int,
+    value: Decimal,
+    unit: Literal["page", "percent", "minutes"],
+) -> Recorded:
+    """Append one row to `member`'s progress log in the reading; never update an earlier one.
+
+    The club is the member's own, never a parameter. Raises `ReadingNotFound` (another club's
+    reading, or one whose book is another club's, is exactly that), `ReadingClosed`, `NotJoined`,
+    and `server.progress.UnknownBookLength` (from the conversion, after the checks above, so a
+    refusal never depends on the book). The caller commits.
+
+    The new row is the current position: `created_at` is the transaction's `now()` and the
+    ordering of `current_positions_by_reading` breaks a tie, such as two entries in one
+    transaction, on `id`. Going backwards is simply the next row.
+
+    Left deliberately unguarded, as in `join_reading`: a reading cancelled or finished in the
+    instant between the status check and the insert still takes the row.
+    """
+    found = (
+        await session.execute(
+            select(Reading, Book)
+            .join(Book, Book.id == Reading.book_id)
+            .where(
+                Reading.club_id == member.club_id,
+                Reading.id == reading_id,
+                Book.club_id == member.club_id,
+            )
+        )
+    ).first()
+    if found is None:
+        raise ReadingNotFound(reading_id)
+    reading, book = found
+    if reading.status not in RECORDABLE_STATUSES:
+        raise ReadingClosed(reading.status)
+    participation_id = await session.scalar(
+        select(Participation.id).where(
+            Participation.club_id == member.club_id,
+            Participation.reading_id == reading.id,
+            Participation.member_id == member.id,
+        )
+    )
+    if participation_id is None:
+        raise NotJoined(reading.id)
+    row = Progress(
+        club_id=member.club_id,
+        participation_id=participation_id,
+        pct=to_pct(value, unit, book),
+        raw_value=value,
+        raw_unit=unit,
+    )
+    session.add(row)
+    await session.flush()
+    return Recorded(row, book)
 
 
 async def current_positions_by_reading(

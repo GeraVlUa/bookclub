@@ -161,6 +161,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/readings/{reading_id}/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record */
+        post: operations["record_api_readings__reading_id__progress_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -282,6 +299,20 @@ export interface components {
              * Format: date-time
              */
             joined_at: string;
+        };
+        /**
+         * ProgressIn
+         * @description What she typed: a page by default, or a percentage. Never negative; a value past the end of
+         *     the book is accepted and means the end.
+         */
+        ProgressIn: {
+            /** Value */
+            value: number | string;
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "page" | "percent" | "minutes";
         };
         /**
          * ProgressOut
@@ -727,6 +758,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ParticipationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_api_readings__reading_id__progress_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                reading_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProgressIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgressOut"];
                 };
             };
             /** @description Validation Error */

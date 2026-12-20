@@ -1,9 +1,18 @@
 from decimal import Decimal
+from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from server.schemas.book import BookOut
 from server.schemas.reading import ReadingOut
+
+
+class ProgressIn(BaseModel):
+    """What she typed: a page by default, or a percentage. Never negative; a value past the end of
+    the book is accepted and means the end."""
+
+    value: Decimal = Field(ge=0, max_digits=12)
+    unit: Literal["page", "percent", "minutes"]
 
 
 class ProgressOut(BaseModel):

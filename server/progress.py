@@ -2,6 +2,7 @@
 audiobook, an e-book and a paperback is the same percentage but not the same page."""
 
 from decimal import ROUND_HALF_UP, Decimal
+from typing import Literal
 
 from server.db.models import Book
 
@@ -16,3 +17,40 @@ def to_page(pct: Decimal, book: Book) -> int | None:
         return None
     page = int((pct * book.pages / 100).quantize(Decimal(1), rounding=ROUND_HALF_UP))
     return max(page, 1) if pct > 0 else 0
+
+
+_HUNDREDTH = Decimal("0.01")
+
+
+class UnknownBookLength(Exception):
+    """The unit needs a length the book does not have: pages without a page count, or minutes
+    (a book carries no audio duration). The caller turns it into a 422."""
+
+
+def to_pct(value: Decimal, unit: Literal["page", "percent", "minutes"], book: Book) -> Decimal:
+    """The position `value` stands for, as a percentage 0..100 with two decimals, rounded half up.
+
+    The inverse of `to_page`, and the pair does not drift: for any book up to 9999 pages,
+    `to_page(to_pct(p, "page", book), book) == p` for every page `p` in the book (a hundredth of
+    a percent is then under half a page). Everything is `Decimal`: the client reproduces the
+    number from the parts, and binary floating point would round `1/32` to the even neighbour
+    instead of up.
+
+    A page past the end of the book (an e-book's pages are not the paperback's) is the end of the
+    book; the caller keeps what she typed in `raw_value`. Any value above 0 is at least 0.01, so a
+    first page of an enormous book is never read back as "not started".
+
+    Raises `UnknownBookLength` for a page when the book has no page count, and for minutes always:
+    no book records how long its audio is, and treating minutes as pages would publish a made-up
+    position to the whole group.
+    """
+    if unit == "percent":
+        raw = value
+    elif unit == "page":
+        if not book.pages:
+            raise UnknownBookLength("the book has no page count")
+        raw = value * 100 / book.pages
+    else:
+        raise UnknownBookLength("the book has no duration to measure minutes against")
+    pct = min(max(raw, Decimal(0)), Decimal(100)).quantize(_HUNDREDTH, rounding=ROUND_HALF_UP)
+    return max(pct, _HUNDREDTH) if value > 0 else pct
