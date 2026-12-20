@@ -50,8 +50,34 @@ def test_rejects_a_replayed_payload_older_than_the_window():
 
 
 def test_accepts_a_payload_inside_the_window():
-    raw = sign_init_data(USER, BOT_TOKEN, auth_date=int(time.time()) - 3_600)
+    raw = sign_init_data(USER, BOT_TOKEN, auth_date=int(time.time()) - 1_800)
     assert parse_init_data(raw, BOT_TOKEN).id == 42
+
+
+# The default window is one hour. Time is frozen so the boundary is exact, not racy.
+@pytest.fixture
+def clock(monkeypatch):
+    now = 1_800_000_000
+    monkeypatch.setattr("server.auth.init_data.time.time", lambda: now)
+    return now
+
+
+def test_the_default_window_is_one_hour_inclusive(clock):
+    raw = sign_init_data(USER, BOT_TOKEN, auth_date=clock - 3_600)
+    assert parse_init_data(raw, BOT_TOKEN).id == 42
+
+
+def test_a_payload_one_second_past_the_hour_is_expired(clock):
+    raw = sign_init_data(USER, BOT_TOKEN, auth_date=clock - 3_601)
+    with pytest.raises(InvalidInitData, match="expired"):
+        parse_init_data(raw, BOT_TOKEN)
+
+
+def test_a_two_hour_old_payload_is_expired_by_default(clock):
+    # Would have been accepted under the former 24-hour window.
+    raw = sign_init_data(USER, BOT_TOKEN, auth_date=clock - 7_200)
+    with pytest.raises(InvalidInitData, match="expired"):
+        parse_init_data(raw, BOT_TOKEN)
 
 
 @pytest.mark.parametrize("auth_date", [None, "soon", ""])

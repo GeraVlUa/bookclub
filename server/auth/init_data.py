@@ -33,7 +33,13 @@ class TelegramUser(BaseModel):
     language_code: str | None = None
 
 
-def parse_init_data(raw: str, bot_token: str, max_age_seconds: int = 86400) -> TelegramUser:
+# initData is read once, at app launch, and exchanged for a session token at once: an hour is far
+# more than that needs, and the shorter the window the less a leaked payload is worth. There is
+# deliberately no replay store; for a club this size the window is the proportionate defence.
+MAX_AGE_SECONDS = 3600
+
+
+def parse_init_data(raw: str, bot_token: str, max_age_seconds: int = MAX_AGE_SECONDS) -> TelegramUser:
     try:
         pairs = parse_qsl(raw, keep_blank_values=True, strict_parsing=True)
     except ValueError as exc:
