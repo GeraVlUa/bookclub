@@ -82,3 +82,51 @@ new-reading-done = Читання опубліковано
 new-reading-back = Назад
 new-reading-pages-invalid = Кількість сторінок має бути цілим числом, від 1.
 new-reading-cover-too-large = Це зображення завелике. Ліміт: { $limit } МБ.
+
+tab-reading = Читаю
+tab-more = Ще
+
+reading-title = Читаю
+reading-loading = Завантаження…
+reading-load-failed = Не вдалося завантажити, що читає клуб. Перевір з'єднання й спробуй ще раз.
+reading-empty-title = Зараз нічого не читаємо
+reading-empty-body = Коли адміністраторка розпочне читання, воно з'явиться тут.
+reading-banner = зараз читаємо разом
+reading-banner-parallel = паралельне читання
+reading-group = група { $group }
+reading-window = { $start } – { $end }
+reading-discussion = обговорення { $when }
+reading-percent = { $pct }%
+reading-page-of = сторінка { $page } з { $pages }
+reading-not-started = Ти ще не позначила жодної сторінки
+reading-you = Ти
+reading-you-short = ти
+reading-club-pace = клуб на { $pct }%
+reading-club-not-started = ще ніхто не почав
+reading-log-page = Я на сторінці…
+reading-log-percent = Скільки я прочитала…
+reading-readers-title = Читають разом з тобою
+reading-readers-count = { $count ->
+    [one] { $count } читачка
+    [few] { $count } читачки
+    [many] { $count } читачок
+   *[other] { $count } читачки
+}
+reading-readers-more = ще { $count } →
+reading-reader-no-progress = щойно почала
+reading-not-joined = Ти ще не долучилась
+reading-join = Долучитись
+reading-joining = Долучаємо…
+reading-error-closed = Це читання вже закрите, або ти в ньому не береш участі. Список оновлено.
+reading-error-missing = Цього читання вже немає. Список оновлено.
+reading-error-generic = Не вдалося зберегти. Перевір з'єднання й спробуй ще раз.
+
+reading-sheet-title-page = На якій ти сторінці?
+reading-sheet-title-percent = Скільки ти прочитала?
+reading-sheet-page-label = Сторінка
+reading-sheet-percent-label = Відсоток
+reading-sheet-save = Зберегти
+reading-sheet-saving = Зберігаємо…
+reading-sheet-close = Закрити
+reading-sheet-invalid-page = Введи ціле число сторінки від 1 до { $pages }.
+reading-sheet-invalid-percent = Введи ціле число від 1 до 100.

@@ -3,13 +3,7 @@ import { AdminBlock } from "../admin/AdminBlock";
 import { NewReading } from "../admin/NewReading";
 import { useT } from "../i18n";
 import { useSession } from "../session";
-
-const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-
-/** The first user-perceived character, so an emoji or a combined mark is never cut in half. */
-function initial(name: string): string {
-  return segmenter.segment(name)[Symbol.iterator]().next().value?.segment ?? "";
-}
+import { initial } from "../ui/initial";
 
 /** The "••• More" tab. Only the profile card and the admin block exist so far. */
 export function More() {

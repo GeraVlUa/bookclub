@@ -5,6 +5,7 @@ const PAPER = "#FDF2F4";
 
 interface TelegramWebApp {
   initData: string;
+  HapticFeedback?: { impactOccurred(style: "light" | "medium" | "heavy" | "rigid" | "soft"): void };
   expand(): void;
   setHeaderColor(color: string): void;
   setBackgroundColor(color: string): void;
@@ -46,4 +47,16 @@ export function initTelegram(): void {
 /** The raw, signed initData string; the server validates it, the client never parses it. */
 export function getInitData(): string {
   return webApp().initData;
+}
+
+/**
+ * A light tap, to confirm that something was saved. Never throws and never needs Telegram: an
+ * older client has no haptic engine, and a plain browser has no WebApp object worth the name.
+ */
+export function haptic(): void {
+  try {
+    window.Telegram?.WebApp?.HapticFeedback?.impactOccurred("light");
+  } catch {
+    // Feedback is a courtesy; failing to give it must never fail the save.
+  }
 }

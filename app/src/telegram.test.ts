@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { getInitData, initTelegram } from "./telegram";
+import { getInitData, haptic, initTelegram } from "./telegram";
 
 function telegramStub(overrides: Record<string, unknown> = {}) {
   const stub = {
@@ -36,4 +36,18 @@ it("throws outside Telegram rather than rendering a broken app", () => {
 it("returns the raw initData string for the server to validate", () => {
   telegramStub();
   expect(getInitData()).toBe("query_id=abc&hash=def");
+});
+
+it("taps the haptic engine when Telegram has one", () => {
+  const impactOccurred = vi.fn();
+  telegramStub({ HapticFeedback: { impactOccurred } });
+  haptic();
+  expect(impactOccurred).toHaveBeenCalledWith("light");
+});
+
+it("does nothing, and does not throw, when there is no haptic engine", () => {
+  telegramStub(); // an older client or a plain browser: the SDK loads but has no HapticFeedback
+  expect(() => haptic()).not.toThrow();
+  delete (window as any).Telegram;
+  expect(() => haptic()).not.toThrow();
 });

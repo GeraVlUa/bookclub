@@ -78,3 +78,49 @@ new-reading-done = Reading published
 new-reading-back = Back
 new-reading-pages-invalid = The page count must be a whole number, 1 or more.
 new-reading-cover-too-large = That picture is too large. The limit is { $limit } MB.
+
+tab-reading = Reading
+tab-more = More
+
+reading-title = Reading
+reading-loading = Loading…
+reading-load-failed = Could not load what the club is reading. Check your connection and try again.
+reading-empty-title = Nothing is being read right now
+reading-empty-body = When an admin starts a reading, it will show up here.
+reading-banner = reading together now
+reading-banner-parallel = reading in parallel
+reading-group = group { $group }
+reading-window = { $start } – { $end }
+reading-discussion = discussion { $when }
+reading-percent = { $pct }%
+reading-page-of = page { $page } of { $pages }
+reading-not-started = You have not logged a page yet
+reading-you = You
+reading-you-short = you
+reading-club-pace = club at { $pct }%
+reading-club-not-started = nobody has started yet
+reading-log-page = I'm on page…
+reading-log-percent = How far am I…
+reading-readers-title = Reading with you
+reading-readers-count = { $count ->
+    [one] { $count } reader
+   *[other] { $count } readers
+}
+reading-readers-more = { $count } more →
+reading-reader-no-progress = just started
+reading-not-joined = You have not joined
+reading-join = Join
+reading-joining = Joining…
+reading-error-closed = This reading is closed, or you are not in it. The list has been refreshed.
+reading-error-missing = This reading is no longer there. The list has been refreshed.
+reading-error-generic = Could not save. Check your connection and try again.
+
+reading-sheet-title-page = Which page are you on?
+reading-sheet-title-percent = How far have you got?
+reading-sheet-page-label = Page
+reading-sheet-percent-label = Percent
+reading-sheet-save = Save
+reading-sheet-saving = Saving…
+reading-sheet-close = Close
+reading-sheet-invalid-page = Enter a whole page from 1 to { $pages }.
+reading-sheet-invalid-percent = Enter a whole number from 1 to 100.

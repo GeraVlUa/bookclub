@@ -29,5 +29,8 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test-setup.ts"],
+    // Tests read the stylesheet's text to pin layout rules (jsdom applies none); by default
+    // Vitest swaps every .css import, even ?raw, for an empty string.
+    css: { include: [/theme\.css/] },
   },
 });
