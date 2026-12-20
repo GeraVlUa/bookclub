@@ -35,6 +35,29 @@ services:
       - default
       - application-network
 
+  web:
+    build:
+      context: .
+      dockerfile: infrastructure/python.Dockerfile
+      target: web-dev
+    environment:
+      # Inside the network the API is reachable by its service name, not on localhost.
+      API_URL: http://python:8000
+    depends_on:
+      - python
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./app:/build/app
+      # Anonymous volume: keeps the image's linux node_modules, so the host's own copy
+      # (built for the host platform) does not shadow it through the bind mount above.
+      - /build/app/node_modules
+      # The app imports the server's translation files from one level up.
+      - ./locales:/build/locales
+    networks:
+      - default
+      - application-network
+
 networks:
   # Shared with other projects on this machine. `make up` creates it if it is missing.
   application-network:

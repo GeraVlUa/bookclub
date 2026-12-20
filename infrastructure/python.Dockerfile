@@ -38,6 +38,23 @@ COPY app/src ./src
 COPY locales /build/locales
 RUN npm run build
 
+# ---- web-dev: the mini app's development server; source is bind-mounted ----
+# Only the dependencies are baked in. The source arrives as a bind mount, so Vite reloads on
+# edits the same way uvicorn does in the `dev` stage. node_modules stays inside the container
+# (see the anonymous volume in docker-compose.yml) because the host's copy is built for the
+# host's platform and would break here.
+FROM node:24-slim AS web-dev
+
+WORKDIR /build/app
+
+COPY app/package.json app/package-lock.json ./
+RUN npm ci
+
+EXPOSE 5173
+# --host makes Vite listen on every interface; without it the port is unreachable from outside
+# the container. The API's address comes from API_URL, set in docker-compose.yml.
+CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0", "--port", "5173"]
+
 # ---- prod: the API, the Telegram webhook and the mini app behind one origin ----
 # The last stage, so a plain `docker build` produces it. Contains no secrets: configuration
 # arrives as environment variables at run time.

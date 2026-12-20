@@ -2,6 +2,17 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
+// Where the API lives. In the container the API is another service, reachable by its compose
+// name; on the host it is localhost. docker-compose.yml sets API_URL, so a host-side
+// `npm run dev` keeps working with no configuration at all.
+//
+// This file runs in Node, but tsconfig pins `types` to the browser set on purpose, so `process`
+// is not declared for it. Declaring it here is module-scoped and keeps that list untouched —
+// cheaper than pulling in @types/node for one variable.
+declare const process: { env: Record<string, string | undefined> } | undefined;
+
+const api = process?.env.API_URL ?? "http://localhost:8000";
+
 export default defineConfig({
   plugins: [react()],
   server: {
@@ -11,8 +22,8 @@ export default defineConfig({
     allowedHosts: true,
     // Development only: the API container serves the built app in production, no proxy there.
     proxy: {
-      "/api": "http://localhost:8000",
-      "/tg": "http://localhost:8000",
+      "/api": api,
+      "/tg": api,
     },
   },
   test: {

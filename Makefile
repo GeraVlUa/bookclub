@@ -3,13 +3,16 @@
 
 COMPOSE := docker compose
 SERVICE := python
+WEB     := web
 NETWORK := application-network
 APP     := $(COMPOSE) exec -T $(SERVICE)
+NODE    := $(COMPOSE) exec -T $(WEB)
 ARGS    ?=
 
 .DEFAULT_GOAL := help
 
-.PHONY: help init network up down restart rebuild ps logs shell test migrate migration downgrade psql tunnel reset-db clean
+.PHONY: help init network up down restart rebuild ps logs shell test migrate migration downgrade psql tunnel reset-db clean \
+        web-dev web-build web-test web-shell web-logs web-install web-rebuild
 
 help:  ## Show this list
 	@grep -hE '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk -F':.*?## ' '{printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -57,9 +60,34 @@ downgrade:  ## Roll back the last migration
 psql:  ## Open a psql shell on the development database
 	$(COMPOSE) exec db sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
 
-tunnel:  ## Expose port 8000 over HTTPS so Telegram can load the mini app
-	@command -v cloudflared >/dev/null || (echo "cloudflared is not installed. Either 'brew install cloudflared' or run 'ngrok http 8000' instead." && exit 1)
-	cloudflared tunnel --url http://localhost:8000
+tunnel:  ## Expose the mini app over HTTPS so Telegram can load it
+	@command -v cloudflared >/dev/null || (echo "cloudflared is not installed. Either 'brew install cloudflared' or run 'ngrok http 5173' instead." && exit 1)
+	cloudflared tunnel --url http://localhost:5173
+
+# ---- the mini app, all of it inside the container; node is not needed on the host ----
+
+web-dev: network  ## Start the mini app's dev server on http://localhost:5173
+	$(COMPOSE) up -d --build $(WEB)
+	@echo "Mini app on http://localhost:5173 — it proxies /api to the API container."
+
+web-build:  ## Type-check and build the mini app into app/dist
+	$(NODE) npm run build
+
+web-test:  ## Run the mini app's tests — make web-test ARGS="Cover" to narrow them
+	$(NODE) npm test -- $(ARGS)
+
+web-shell:  ## Open a shell inside the mini app container
+	$(COMPOSE) exec $(WEB) bash
+
+web-logs:  ## Follow the mini app log
+	$(COMPOSE) logs -f $(WEB)
+
+web-install:  ## Reinstall node dependencies after editing package.json
+	$(COMPOSE) build --no-cache $(WEB)
+	$(COMPOSE) up -d --force-recreate $(WEB)
+
+web-rebuild:  ## Recreate the mini app container
+	$(COMPOSE) up -d --build --force-recreate $(WEB)
 
 reset-db: network  ## DESTRUCTIVE: delete the database volume and start over
 	@echo "This deletes the local database and everything in it, including any books and progress you entered."

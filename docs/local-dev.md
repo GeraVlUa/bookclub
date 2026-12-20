@@ -92,8 +92,8 @@ There is a `Makefile`; run `make` with no target to see every command. The ones 
 make up
 ```
 
-That builds and starts both containers. The server comes up on port 8000 and reloads when you
-save. Then, in its own terminal, the tunnel:
+That builds and starts all three containers: the database, the API on port 8000, and the mini
+app's dev server on port 5173. Both reload when you save. Then, in its own terminal, the tunnel:
 
 ```bash
 make tunnel
@@ -124,7 +124,31 @@ throws the database away and starts over, and asks you to type `yes` first becau
 your books and progress with it.
 
 The bot runs on long polling locally, inside that same container, so it needs no public URL.
-Only the mini app does, which is what the tunnel is for.
+Only the mini app does, which is what the tunnel is for — and the tunnel points at **5173**, the
+dev server, not at 8000. Vite forwards `/api` and `/tg` from there to the API container, so one
+tunnel covers both. In production there is no dev server and no proxy: the API serves the built
+app itself.
+
+### The mini app's own commands
+
+Node is not needed on the host — the mini app has its own container, like the server:
+
+```bash
+make web-build
+```
+
+```bash
+make web-test
+```
+
+`make web-test ARGS="Cover"` narrows the run. `make web-logs` follows the dev server, `make
+web-shell` opens a shell inside it, and `make web-install` rebuilds the image after you edit
+`package.json` — dependencies live in the image, not in the bind mount, so a plain restart will
+not pick them up.
+
+`app/node_modules` on the host is only for your editor. The container keeps its own copy,
+because packages with native parts are built for the platform they were installed on and the
+host's would not run inside Linux.
 
 
 ## The front end without Telegram
