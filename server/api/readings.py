@@ -25,12 +25,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from server.api.deps import current_member
 from server.db.models import Club, Member
-from server.db.queries.progress import NotJoined, ReadingClosed, record_progress
+from server.db.queries.progress import (
+    NotJoined,
+    ReadingClosed,
+    finish_participation,
+    record_progress,
+)
 from server.db.queries.readings import ReadingNotFound, ReadingNotJoinable, join_reading
 from server.db.session import get_session
 from server.progress import UnknownBookLength, to_page
 from server.schemas.error import ErrorOut
-from server.schemas.participation import ParticipationOut
+from server.schemas.participation import FinishIn, ParticipationOut
 from server.schemas.progress import ProgressIn, ProgressOut
 
 router = APIRouter(prefix="/api")
@@ -101,3 +106,34 @@ async def record(
     await session.commit()
     pct = recorded.progress.pct
     return ProgressOut(pct=pct, page=to_page(pct, recorded.book))
+
+
+@router.post(
+    "/readings/{reading_id}/finish",
+    response_model=ParticipationOut,
+    responses={
+        404: {"model": ErrorOut, "description": "No such reading in her club."},
+        409: {"model": ErrorOut, "description": "The reading is closed, or she has not joined it."},
+    },
+)
+async def finish(
+    reading_id: int,
+    body: FinishIn,
+    caller: tuple[Member, Club] = Depends(current_member),
+    session: AsyncSession = Depends(get_session),
+) -> ParticipationOut:
+    me, _club = caller
+    try:
+        finished = await finish_participation(session, me, reading_id, body.rating)
+    except ReadingNotFound:
+        raise HTTPException(status_code=404, detail="no such reading") from None
+    except ReadingClosed as refusal:
+        raise HTTPException(
+            status_code=409, detail=f"a {refusal.status} reading cannot be finished"
+        ) from None
+    except NotJoined:
+        raise HTTPException(
+            status_code=409, detail="you have not joined this reading: join it first"
+        ) from None
+    await session.commit()
+    return ParticipationOut.model_validate(finished)
