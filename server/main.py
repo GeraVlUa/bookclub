@@ -46,6 +46,30 @@ SERVER_PREFIXES = ("api/", "tg/")
 # FastAPI's interactive documentation and the schema behind it: a complete map of the API, so
 # they exist only in development.
 DOC_PATHS = ("/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json")
+
+# What the mini app loads, and nothing else. Each source is there for a stated reason:
+#   script-src   telegram.org serves telegram-web-app.js; the Vite bundle is same-origin.
+#   style-src    Google Fonts' stylesheet; 'unsafe-inline' because React sets style="" attributes
+#                (inline styles cannot run code, unlike inline scripts, which stay forbidden).
+#   font-src     the font files Google's stylesheet points at.
+#   img-src      covers are fetched with the session token and shown from blob: URLs; avatars
+#                come from Telegram's CDN, whose host names are not documented, hence https:.
+#   connect-src  the API is the same origin.
+# There is deliberately no frame-ancestors and no X-Frame-Options: Telegram's web clients frame
+# the app, its documentation does not list their origins, and a guess would stop the app opening.
+CONTENT_SECURITY_POLICY = "; ".join(
+    [
+        "default-src 'self'",
+        "script-src 'self' https://telegram.org",
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+        "font-src 'self' https://fonts.gstatic.com",
+        "img-src 'self' data: blob: https:",
+        "connect-src 'self'",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+    ]
+)
 ALL_METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
 
 
@@ -92,6 +116,19 @@ def create_app() -> FastAPI:
         if request.url.path.rstrip("/") in DOC_PATHS and get_settings().env != "development":
             return JSONResponse({"detail": "Not Found"}, status_code=404)
         return await call_next(request)
+
+
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        # The app's URLs can carry ids and start parameters; they are not for other sites.
+        response.headers["Referrer-Policy"] = "no-referrer"
+        # No CSP in development: Swagger UI runs inline code from a CDN, and the mini app is
+        # served by Vite there, not by this process.
+        if get_settings().env != "development":
+            response.headers["Content-Security-Policy"] = CONTENT_SECURITY_POLICY
+        return response
 
     app.include_router(webhook_router)
     app.include_router(session_router)
