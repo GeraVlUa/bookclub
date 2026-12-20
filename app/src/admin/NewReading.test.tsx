@@ -227,19 +227,32 @@ it("needs both the day and the time of the discussion, or neither", () => {
   expect(submit()).toBeEnabled();
 });
 
-it("shows the server's validation message rather than a generic failure", async () => {
-  post.mockImplementation(async () => ({
-    error: { detail: "cover_url rejected: not an image" },
-    response: { status: 422 },
-  }));
+// The server's `detail` is developer English. The screen speaks from the status alone, in the
+// club's language, and the server's own words go to the console for whoever is debugging.
+it.each([
+  [401, "cover_url rejected: not an image", /немає на це прав/i],
+  [403, "admin rights required", /немає на це прав/i],
+  [404, "no such book", /не знайшов/i],
+  [413, "cover is too large", /завелике/i],
+  [422, "send either a cover file or a cover_url", /перевір/i],
+  [409, "a cancelled reading cannot be changed", /не зміг це прийняти/i],
+  [500, "boom", /не зміг це прийняти/i],
+])("status %i is explained in the club's language, never in the server's English", async (status, detail, words) => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  post.mockImplementation(async () => ({ error: { detail }, response: { status } }));
   renderWithSession(<NewReading />);
   fillRequired();
   fireEvent.click(submit());
-  expect(await screen.findByRole("alert")).toHaveTextContent("cover_url rejected: not an image");
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent(words);
+  expect(alert).not.toHaveTextContent(detail);
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining(detail));
   expect(submit()).toBeEnabled(); // she can correct it and try again
+  warn.mockRestore();
 });
 
-it("reads the message out of a field-level validation error", async () => {
+it("does not show pydantic's field-level English either, and still logs it", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   post.mockImplementation(async () => ({
     error: { detail: [{ loc: ["body", "pages"], msg: "Input should be less than or equal to 9999", type: "x" }] },
     response: { status: 422 },
@@ -247,7 +260,24 @@ it("reads the message out of a field-level validation error", async () => {
   renderWithSession(<NewReading />);
   fillRequired();
   fireEvent.click(submit());
-  expect(await screen.findByRole("alert")).toHaveTextContent("less than or equal to 9999");
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent(/перевір/i);
+  expect(alert).not.toHaveTextContent("less than or equal");
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining("less than or equal to 9999"));
+  warn.mockRestore();
+});
+
+it("speaks English to an English club, from the same status map", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  post.mockImplementation(async () => ({ error: { detail: "cover is too large" }, response: { status: 413 } }));
+  renderWithSession(<NewReading />, { locale: "en" });
+  type(/book title/i, "Твоя вина");
+  type(/^from$/i, "2027-01-06");
+  type(/^to$/i, "2027-02-03");
+  fireEvent.click(submit());
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent(/too large/i);
+  expect(alert).not.toHaveTextContent("cover is too large");
 });
 
 it("says so plainly when the network fails, and can be retried", async () => {

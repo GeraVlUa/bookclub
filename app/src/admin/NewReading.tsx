@@ -9,18 +9,39 @@ import { CoverPicker } from "./CoverPicker";
 type Reading = components["schemas"]["ReadingOut"];
 type Book = components["schemas"]["BookOut"];
 
-/** The server's own words for what was wrong: a string for a refusal, a list for bad fields. */
-function serverMessage(error: unknown): string | null {
+/**
+ * The server's `detail` is developer English ("cover is too large", pydantic's "Input should be
+ * ..."), so it is never shown. It is logged for whoever is debugging, and the screen speaks from
+ * the HTTP status alone, in the club's language. Literal ids, so the strings can be searched for.
+ */
+function serverDetail(error: unknown): string {
   const detail = (error as { detail?: unknown } | null)?.detail;
   if (typeof detail === "string") return detail;
   if (Array.isArray(detail)) {
-    const messages = detail.map((item) => (item as { msg?: unknown })?.msg).filter((m) => typeof m === "string");
-    return messages.length > 0 ? messages.join("; ") : null;
+    return detail.map((item) => (item as { msg?: unknown })?.msg).filter((m) => typeof m === "string").join("; ");
   }
-  return null;
+  return "";
 }
 
-class Refused extends Error {}
+function refusalMessageId(status: number | undefined): string {
+  if (status === 401 || status === 403) return "new-reading-error-forbidden";
+  if (status === 404) return "new-reading-error-missing";
+  if (status === 413) return "new-reading-error-too-large";
+  if (status === 422) return "new-reading-error-invalid";
+  return "new-reading-error-refused"; // 409, 5xx, anything the status alone cannot explain
+}
+
+/** The server answered, but said no. Carries the status; the screen is chosen from that. */
+class Refused extends Error {
+  constructor(readonly status: number | undefined) {
+    super(`refused with status ${status}`);
+  }
+}
+
+function refusal(error: unknown, response: { status?: number } | undefined): Refused {
+  console.warn(`The server refused the request (${response?.status}): ${serverDetail(error)}`);
+  return new Refused(response?.status);
+}
 
 /**
  * The admin's new-reading form: creates the book (with its cover), then the reading.
@@ -75,7 +96,7 @@ export function NewReading({
     const key = JSON.stringify([trimmedTitle, author, pages, coverUrl, file && [file.name, file.size, file.lastModified]]);
     if (created.current?.key === key) return created.current.book;
 
-    const { data, error } = await api.post("/api/admin/books", {
+    const { data, error, response } = await api.post("/api/admin/books", {
       body: {
         title: trimmedTitle,
         author: author.trim() || undefined,
@@ -93,7 +114,7 @@ export function NewReading({
         return form;
       },
     });
-    if (!data) throw new Refused(serverMessage(error) ?? undefined);
+    if (!data) throw refusal(error, response);
     created.current = { key, book: data };
     return data;
   }
@@ -105,7 +126,7 @@ export function NewReading({
     setError(null);
     try {
       const book = await createBook();
-      const { data, error } = await api.post("/api/admin/readings", {
+      const { data, error, response } = await api.post("/api/admin/readings", {
         body: {
           book_id: book.id,
           status: "planned", // the server's default, but the generated type makes it required
@@ -118,12 +139,11 @@ export function NewReading({
             : undefined,
         },
       });
-      if (!data) throw new Refused(serverMessage(error) ?? undefined);
+      if (!data) throw refusal(error, response);
       setDone(book);
       onCreated?.(data);
     } catch (failure) {
-      const detail = failure instanceof Refused && failure.message ? failure.message : null;
-      setError(detail ? t("new-reading-error-server", { detail }) : t("new-reading-error-generic"));
+      setError(t(failure instanceof Refused ? refusalMessageId(failure.status) : "new-reading-error-generic"));
     } finally {
       setBusy(false);
     }
