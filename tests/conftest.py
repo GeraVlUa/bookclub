@@ -1,14 +1,18 @@
 import os
 import subprocess
 import sys
+from datetime import date
 from pathlib import Path
 
 import pytest
 import sqlalchemy as sa
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
+
+from server.db.models import Book, Member, Participation, Progress, Reading
 
 WEBHOOK_SECRET = "test-webhook-secret-0123"
 
@@ -208,3 +212,56 @@ async def club(maker):
         session.add(row)
         await session.commit()
         return row
+
+
+# --- helpers shared by the API tests (plain functions, not fixtures) -----------------------------
+
+ME, OLYA = 43, 101
+
+
+def bearer(token: str) -> dict:
+    return {"Authorization": f"Bearer {token}"}
+
+
+async def sign_in(api, user_id: int, name: str = "Ann") -> dict:
+    raw = sign_init_data({"id": user_id, "first_name": name}, REQUIRED_ENV["BOT_TOKEN"])
+    r = await api.post("/api/session", json={"init_data": raw})
+    assert r.status_code == 200
+    return bearer(r.json()["token"])
+
+
+async def make_book(maker, club_id: int, pages: int | None = 432, title="Твоя вина") -> Book:
+    async with maker() as session:
+        row = Book(club_id=club_id, title=title, author="М. Р.", pages=pages)
+        session.add(row)
+        await session.commit()
+        return row
+
+
+async def make_reading(maker, club_id: int, book_id: int, status="active") -> Reading:
+    async with maker() as session:
+        row = Reading(
+            club_id=club_id, book_id=book_id, status=status,
+            starts_on=date(2027, 1, 6), ends_on=date(2027, 2, 3),
+        )
+        session.add(row)
+        await session.commit()
+        return row
+
+
+async def my_member_id(maker, tg_user_id: int = ME) -> int:
+    async with maker() as session:
+        return await session.scalar(select(Member.id).where(Member.tg_user_id == tg_user_id))
+
+
+async def join(maker, club_id: int, reading_id: int, member_id: int) -> Participation:
+    async with maker() as session:
+        row = Participation(club_id=club_id, reading_id=reading_id, member_id=member_id)
+        session.add(row)
+        await session.commit()
+        return row
+
+
+async def rows(maker) -> list[Progress]:
+    async with maker() as session:
+        return list((await session.scalars(select(Progress).order_by(Progress.id))).all())

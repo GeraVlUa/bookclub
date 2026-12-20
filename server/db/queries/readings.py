@@ -17,6 +17,8 @@ from server.db.models import Book, Member, Participation, Reading
 
 # A reading can be joined while it is ahead or under way. A finished one is history (a member
 # does not slip into a closed round) and a cancelled one is not something to read.
+# Finishing and rating a book has its own tuple, `FINISHABLE_STATUSES` in `server.db.queries.progress`,
+# as does recording progress (`RECORDABLE_STATUSES`).
 JOINABLE_STATUSES = ("planned", "active")
 
 

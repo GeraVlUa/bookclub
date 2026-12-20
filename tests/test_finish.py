@@ -10,14 +10,14 @@ from decimal import Decimal
 
 import httpx2
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 from server.api.session import issue_token
 from server.config import get_settings
 from server.db.models import Club, Member, Participation, Progress, Reading
-from tests.test_progress import (
-    OLYA,
+from tests.conftest import (
     ME,
+    OLYA,
     bearer,
     join,
     make_book,
@@ -239,12 +239,11 @@ async def test_joining_another_reading_does_not_open_this_one(api, me, maker, cl
     assert (await api.post(url(reading.id), json={}, headers=me)).status_code == 409
 
 
-@pytest.mark.parametrize("status", ["finished", "cancelled"])
-async def test_a_closed_round_cannot_be_finished_into(api, me, maker, joined, status):
-    await set_status(maker, joined.id, status)
+async def test_a_cancelled_round_cannot_be_finished_into(api, me, maker, joined):
+    await set_status(maker, joined.id, "cancelled")
     refused = await api.post(url(joined.id), json={"rating": 5}, headers=me)
     assert refused.status_code == 409
-    assert status in refused.json()["detail"]
+    assert "cancelled" in refused.json()["detail"]
     row = await mine(maker, joined.id)
     assert (row.finished_at, row.rating) == (None, None)
     assert await rows(maker) == []
@@ -253,11 +252,84 @@ async def test_a_closed_round_cannot_be_finished_into(api, me, maker, joined, st
     assert (await api.post(url(joined.id), json={"rating": 5}, headers=me)).status_code == 200
 
 
-async def test_a_book_finished_before_the_round_closed_cannot_be_re_rated_after(api, me, maker, joined):
-    assert (await api.post(url(joined.id), json={"rating": 3}, headers=me)).status_code == 200  # premise
+async def test_a_closed_round_can_still_be_finished_and_rated(api, me, maker, joined):
+    """The club reads, discusses, then the admin closes the round; people rate after the talk."""
     await set_status(maker, joined.id, "finished")
-    assert (await api.post(url(joined.id), json={"rating": 5}, headers=me)).status_code == 409
-    assert (await mine(maker, joined.id)).rating == 3
+    r = await api.post(url(joined.id), json={"rating": 4}, headers=me)
+    assert r.status_code == 200, r.text
+    row = await mine(maker, joined.id)
+    assert (row.rating, row.finished_at is not None) == (4, True)
+    assert len(await rows(maker)) == 1
+
+
+async def test_a_rating_can_be_changed_after_the_round_closes(api, me, maker, joined):
+    assert (await api.post(url(joined.id), json={"rating": 3}, headers=me)).status_code == 200
+    await set_status(maker, joined.id, "finished")
+    assert (await api.post(url(joined.id), json={"rating": 5}, headers=me)).status_code == 200
+    assert (await mine(maker, joined.id)).rating == 5
+
+
+async def test_a_closed_round_still_takes_no_progress(api, me, maker, joined):
+    """Finishing's wider rule does not leak into recording."""
+    assert (await api.post(progress_url(joined.id), json={"value": 10, "unit": "page"}, headers=me)).status_code == 201
+    await set_status(maker, joined.id, "finished")
+    assert (await api.post(progress_url(joined.id), json={"value": 20, "unit": "page"}, headers=me)).status_code == 409
+    assert (await api.post(url(joined.id), json={}, headers=me)).status_code == 200
+
+
+async def test_finishing_again_puts_a_position_that_slipped_back_to_a_hundred(api, me, maker, joined):
+    assert (await api.post(url(joined.id), json={"rating": 5}, headers=me)).status_code == 200
+    stamp = (await mine(maker, joined.id)).finished_at
+    assert (await api.post(progress_url(joined.id), json={"value": 200, "unit": "page"}, headers=me)).status_code == 201
+    (shown,) = (await api.get("/api/home", headers=me)).json()["readings"]
+    assert shown["my_progress"]["pct"] == "46.30"  # premise: the slip is what home publishes
+
+    assert (await api.post(url(joined.id), json={"rating": 5}, headers=me)).status_code == 200
+    (shown,) = (await api.get("/api/home", headers=me)).json()["readings"]
+    assert shown["my_progress"] == {"pct": "100.00", "page": 432}
+    assert shown["pace_pct"] == "100.00"
+    assert (await mine(maker, joined.id)).finished_at == stamp  # the day she finished stays
+    assert len(await rows(maker)) == 3
+
+
+async def test_finishing_again_at_a_hundred_writes_no_row(api, me, maker, joined):
+    for _ in range(3):
+        assert (await api.post(url(joined.id), json={}, headers=me)).status_code == 200
+    assert len(await rows(maker)) == 1
+
+
+async def test_a_position_row_of_another_club_is_not_her_position(api, me, maker, club, other_club, joined):
+    """A row on her participation but stamped with another club: not hers to count as 'at 100'."""
+    part = await mine(maker, joined.id)
+    async with maker() as session:
+        session.add(
+            Progress(
+                club_id=other_club.id, participation_id=part.id,
+                pct=Decimal("100.00"), raw_value=Decimal(100), raw_unit="percent",
+            )
+        )
+        await session.commit()
+    assert (await api.post(url(joined.id), json={}, headers=me)).status_code == 200
+    ours = [r for r in await rows(maker) if r.club_id == club.id]
+    assert len(ours) == 1 and ours[0].pct == Decimal("100.00")
+    # Premise: with a row of her own club at 100, a second finish writes nothing more.
+    assert (await api.post(url(joined.id), json={}, headers=me)).status_code == 200
+    assert len([r for r in await rows(maker) if r.club_id == club.id]) == 1
+
+
+async def test_a_stale_copy_of_the_participation_does_not_move_the_finish(maker, club, me, joined):
+    from server.db.queries.progress import finish_participation
+
+    async with maker() as stale, maker() as other:
+        member = await stale.get(Member, await my_member_id(maker))
+        old = await stale.scalar(select(Participation))  # in the identity map, finished_at None
+        assert old.finished_at is None
+        await finish_participation(other, await other.get(Member, member.id), joined.id, 3)
+        await other.commit()
+        stamp = (await mine(maker, joined.id)).finished_at
+        again = await finish_participation(stale, member, joined.id, 4)
+        await stale.commit()
+        assert again.finished_at == stamp
 
 
 async def test_a_reading_that_does_not_exist_is_not_found(api, me, joined):
@@ -331,7 +403,7 @@ async def test_the_final_row_is_stamped_with_the_members_club(api, me, maker, cl
     assert row.club_id == club.id
 
 
-@pytest.mark.parametrize("setup", ["unknown", "not_joined", "closed"])
+@pytest.mark.parametrize("setup", ["unknown", "not_joined", "cancelled"])
 async def test_our_refusals_carry_a_string_detail(api, me, maker, club, reading, setup):
     if setup == "unknown":
         await join(maker, club.id, reading.id, await my_member_id(maker))
@@ -341,7 +413,7 @@ async def test_our_refusals_carry_a_string_detail(api, me, maker, club, reading,
         target, expected = reading.id, 409
     else:
         await join(maker, club.id, reading.id, await my_member_id(maker))
-        await set_status(maker, reading.id, "finished")
+        await set_status(maker, reading.id, "cancelled")
         target, expected = reading.id, 409
     refused = await api.post(url(target), json={}, headers=me)
     assert refused.status_code == expected

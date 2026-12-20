@@ -928,7 +928,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
-            /** @description The reading is closed, or she has not joined it. */
+            /** @description The reading is cancelled, or she has not joined it. */
             409: {
                 headers: {
                     [name: string]: unknown;

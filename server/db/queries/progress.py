@@ -14,9 +14,17 @@ from server.progress import to_pct
 
 # A round that is ahead or under way takes progress (she may have started early); a finished one
 # is history and a cancelled one is not read. Today the same line as joining (`JOINABLE_STATUSES`
-# in `server.db.queries.readings`: a closed round is not edited), but its own tuple: a change to
+# in `server.db.queries.readings`: a closed round is not edited, though `FINISHABLE_STATUSES` below
+# is the deliberate exception), but its own tuple: a change to
 # who may join must not silently change who may record, or the other way round.
 RECORDABLE_STATUSES = ("planned", "active")
+
+# A book can be finished, and rated, in any round that happened: ahead, under way, or closed. The
+# club reads, then discusses, then the admin closes the round, and people rate after the
+# discussion; only a cancelled round never happened. Its own tuple, not `RECORDABLE_STATUSES`
+# (a closed round takes no new pages) and not `JOINABLE_STATUSES` (nobody slips into a closed
+# round): a change to one of the three rules must not silently change another.
+FINISHABLE_STATUSES = ("planned", "active", "finished")
 
 
 class ReadingClosed(Exception):
@@ -38,9 +46,14 @@ class Recorded:
 
 
 async def _open_participation(
-    session: AsyncSession, member: Member, reading_id: int, *, lock: bool = False
+    session: AsyncSession,
+    member: Member,
+    reading_id: int,
+    statuses: tuple[str, ...],
+    *,
+    lock: bool = False,
 ) -> tuple[Reading, Book, Participation]:
-    """The member's own participation in a reading that is hers to write to.
+    """The member's own participation in a reading whose status is one of `statuses`.
 
     Scoped to the member's club on the reading, its book and the participation, each on its own.
     Raises `ReadingNotFound` (another club's reading, or one whose book is another club's, is
@@ -61,14 +74,18 @@ async def _open_participation(
     if found is None:
         raise ReadingNotFound(reading_id)
     reading, book = found
-    if reading.status not in RECORDABLE_STATUSES:
+    if reading.status not in statuses:
         raise ReadingClosed(reading.status)
     query = select(Participation).where(
         Participation.club_id == member.club_id,
         Participation.reading_id == reading.id,
         Participation.member_id == member.id,
     )
-    participation = await session.scalar(query.with_for_update() if lock else query)
+    if lock:
+        # `populate_existing`: a participation already in the session's identity map would be
+        # returned as it was loaded, and the lock would then guard values that may be stale.
+        query = query.with_for_update().execution_options(populate_existing=True)
+    participation = await session.scalar(query)
     if participation is None:
         raise NotJoined(reading.id)
     return reading, book, participation
@@ -95,7 +112,9 @@ async def record_progress(
     Left deliberately unguarded, as in `join_reading`: a reading cancelled or finished in the
     instant between the status check and the insert still takes the row.
     """
-    reading, book, participation = await _open_participation(session, member, reading_id)
+    reading, book, participation = await _open_participation(
+        session, member, reading_id, RECORDABLE_STATUSES
+    )
     row = Progress(
         club_id=member.club_id,
         participation_id=participation.id,
@@ -115,21 +134,32 @@ async def finish_participation(
     a final 100 % row so that her position and her finish agree.
 
     Finishing is hers alone (it is her participation row, not the reading's status; the admin
-    closes the round) and takes the same refusals as recording, for the same reason: `ReadingNotFound`,
-    `ReadingClosed` (a closed round is not edited, so a rating cannot be changed there either) and
-    `NotJoined`. A book can be finished from `planned`: she may have read ahead.
+    closes the round). Raises `ReadingNotFound`, `ReadingClosed` (only a cancelled round, see
+    `FINISHABLE_STATUSES`: a closed round may still be finished and rated) and `NotJoined`. A book
+    can be finished from `planned`: she may have read ahead.
 
-    Finishing again is a success that changes only the rating, and only when one is given: the
-    moment she finished does not move, no second 100 % row is written, and `None` never erases a
-    rating she gave. The participation is read `FOR UPDATE`, so a double tap serialises instead
-    of writing two rows. The caller commits.
+    Finishing again is a success. The moment she finished does not move, and `None` never erases
+    a rating she gave. The 100 % row is appended whenever her current position is below 100,
+    independently of `finished_at`: if she logged an earlier page after finishing, the second tap
+    puts her group's view back in line with her shelf. Otherwise no row is written. The
+    participation is read `FOR UPDATE`, so a double tap serialises instead of writing two rows.
+    The caller commits.
 
     The end is stored as `percent` 100, never as a page: it is true for a book with no page count
     and for an e-book whose last page is not the paperback's.
     """
-    _reading, _book, participation = await _open_participation(session, member, reading_id, lock=True)
+    _reading, _book, participation = await _open_participation(
+        session, member, reading_id, FINISHABLE_STATUSES, lock=True
+    )
     if participation.finished_at is None:
         participation.finished_at = func.now()
+    current = await session.scalar(
+        select(Progress.pct)
+        .where(Progress.club_id == member.club_id, Progress.participation_id == participation.id)
+        .order_by(Progress.created_at.desc(), Progress.id.desc())
+        .limit(1)
+    )
+    if current is None or current < 100:
         session.add(
             Progress(
                 club_id=member.club_id,

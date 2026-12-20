@@ -18,6 +18,12 @@ position and the page it reads back as. Same line as joining: a finished or canc
 a side effect). A page for a book with no page count is 400 (a body of its own shape, unlike the 422 of request
 validation); minutes are not offered at all. The request path asks Telegram only about the
 caller.
+
+POST /api/readings/{id}/finish: she closes her own book, with a rating of 1 to 5 or without one.
+It is her participation that finishes, not the reading (the round's status is the admin's). A
+cancelled round is refused (409), a closed one is not: the club rates after the discussion. Not
+having joined is 409. Finishing again is a 200 that changes the rating and puts a position that
+slipped back to 100 again.
 """
 
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -113,7 +119,7 @@ async def record(
     response_model=ParticipationOut,
     responses={
         404: {"model": ErrorOut, "description": "No such reading in her club."},
-        409: {"model": ErrorOut, "description": "The reading is closed, or she has not joined it."},
+        409: {"model": ErrorOut, "description": "The reading is cancelled, or she has not joined it."},
     },
 )
 async def finish(

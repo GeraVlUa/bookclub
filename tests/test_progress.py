@@ -25,13 +25,19 @@ from server.db.queries.progress import (
 )
 from server.db.queries.readings import ReadingNotFound
 from server.progress import UnknownBookLength, to_page, to_pct
-from tests.conftest import REQUIRED_ENV, sign_init_data
+from tests.conftest import (
+    ME,
+    OLYA,
+    REQUIRED_ENV,
+    bearer,
+    join,
+    make_book,
+    make_reading,
+    my_member_id,
+    rows,
+    sign_in,
+)
 
-ME, OLYA = 43, 101
-
-
-def bearer(token: str) -> dict:
-    return {"Authorization": f"Bearer {token}"}
 
 
 def book_of(pages: int | None) -> Book:
@@ -138,13 +144,6 @@ async def api(app):
         yield c
 
 
-async def sign_in(api, user_id: int, name: str = "Ann") -> dict:
-    raw = sign_init_data({"id": user_id, "first_name": name}, REQUIRED_ENV["BOT_TOKEN"])
-    r = await api.post("/api/session", json={"init_data": raw})
-    assert r.status_code == 200
-    return bearer(r.json()["token"])
-
-
 @pytest.fixture
 async def me(api, club):
     return await sign_in(api, ME)
@@ -159,46 +158,9 @@ async def other_club(maker):
         return row
 
 
-async def make_book(maker, club_id: int, pages: int | None = 432, title="Твоя вина") -> Book:
-    async with maker() as session:
-        row = Book(club_id=club_id, title=title, author="М. Р.", pages=pages)
-        session.add(row)
-        await session.commit()
-        return row
-
-
-async def make_reading(maker, club_id: int, book_id: int, status="active") -> Reading:
-    async with maker() as session:
-        row = Reading(
-            club_id=club_id, book_id=book_id, status=status,
-            starts_on=date(2027, 1, 6), ends_on=date(2027, 2, 3),
-        )
-        session.add(row)
-        await session.commit()
-        return row
-
-
 @pytest.fixture
 async def reading(maker, club):
     return await make_reading(maker, club.id, (await make_book(maker, club.id)).id)
-
-
-async def my_member_id(maker, tg_user_id: int = ME) -> int:
-    async with maker() as session:
-        return await session.scalar(select(Member.id).where(Member.tg_user_id == tg_user_id))
-
-
-async def join(maker, club_id: int, reading_id: int, member_id: int) -> Participation:
-    async with maker() as session:
-        row = Participation(club_id=club_id, reading_id=reading_id, member_id=member_id)
-        session.add(row)
-        await session.commit()
-        return row
-
-
-async def rows(maker) -> list[Progress]:
-    async with maker() as session:
-        return list((await session.scalars(select(Progress).order_by(Progress.id))).all())
 
 
 def url(reading_id: int) -> str:
