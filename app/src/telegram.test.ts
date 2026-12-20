@@ -33,6 +33,29 @@ it("throws outside Telegram rather than rendering a broken app", () => {
   expect(() => initTelegram()).toThrow(/Telegram/);
 });
 
+it("does not throw when a chrome call does: an old client only has default colours", () => {
+  // Below Bot API 6.9 setHeaderColor throws WebAppHeaderColorKeyInvalid for a hex colour.
+  const stub = telegramStub({
+    setHeaderColor: vi.fn(() => {
+      throw new Error("WebAppHeaderColorKeyInvalid");
+    }),
+  });
+  expect(() => initTelegram()).not.toThrow();
+  // One failing call must not stop the ones after it.
+  expect(stub.setBackgroundColor).toHaveBeenCalledWith("#FDF2F4");
+  expect(stub.setBottomBarColor).toHaveBeenCalledWith("#FDF2F4");
+});
+
+it("survives every chrome call throwing, and an SDK that lacks them", () => {
+  const boom = () => {
+    throw new Error("unsupported");
+  };
+  telegramStub({ expand: boom, setHeaderColor: boom, setBackgroundColor: boom, setBottomBarColor: boom });
+  expect(() => initTelegram()).not.toThrow();
+  (window as any).Telegram = { WebApp: { initData: "x" } };
+  expect(() => initTelegram()).not.toThrow();
+});
+
 it("returns the raw initData string for the server to validate", () => {
   telegramStub();
   expect(getInitData()).toBe("query_id=abc&hash=def");

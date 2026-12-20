@@ -173,12 +173,21 @@ it("shows the generic failure, not a blank page, when the Telegram script is mis
   expect(await screen.findByRole("heading", { name: /Something went wrong/ })).toBeInTheDocument();
 });
 
-it("shows the generic failure when initTelegram itself throws", async () => {
-  telegram("signed-init-data");
+it("still opens the app when a chrome call throws, as on a client older than Bot API 6.9", async () => {
+  post.mockResolvedValue(answer(200, { member: MEMBER, is_admin: false, locale: "en", timezone: "UTC", token: "t" }));
+  window.Telegram!.WebApp!.setHeaderColor = () => {
+    throw new Error("WebAppHeaderColorKeyInvalid");
+  };
+  renderGate();
+  expect(await screen.findByText("ready:Natalia:plain")).toBeInTheDocument();
+  expect(post).toHaveBeenCalledTimes(1);
+});
+
+it("still opens the app when expand throws", async () => {
+  post.mockResolvedValue(answer(200, { member: MEMBER, is_admin: false, locale: "en", timezone: "UTC", token: "t" }));
   window.Telegram!.WebApp!.expand = () => {
     throw new Error("boom");
   };
   renderGate();
-  expect(await screen.findByRole("heading", { name: /Something went wrong/ })).toBeInTheDocument();
-  expect(post).not.toHaveBeenCalled();
+  expect(await screen.findByText("ready:Natalia:plain")).toBeInTheDocument();
 });

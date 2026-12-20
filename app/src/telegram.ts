@@ -35,13 +35,29 @@ export const tg = new Proxy({} as TelegramWebApp, {
   },
 });
 
-/** Expand to full height and paint the chrome in club colours. `themeParams` is ignored on purpose. */
+/** Runs one cosmetic call. An older client throws for what it does not know; the app still works. */
+function cosmetic(call: () => void): void {
+  try {
+    call();
+  } catch {
+    // e.g. setHeaderColor with a hex colour throws WebAppHeaderColorKeyInvalid below Bot API 6.9.
+    // The app is fine, it just keeps Telegram's default colours.
+  }
+}
+
+/**
+ * Expand to full height and paint the chrome in club colours. `themeParams` is ignored on purpose.
+ *
+ * A missing SDK throws, and must: the script failed to load and nothing will work. But each
+ * chrome call is cosmetic and is guarded on its own, so one an old client rejects neither stops
+ * the others nor stops the app from opening.
+ */
 export function initTelegram(): void {
   const app = webApp();
-  app.expand();
-  app.setHeaderColor(PAPER);
-  app.setBackgroundColor(PAPER);
-  app.setBottomBarColor(PAPER);
+  cosmetic(() => app.expand());
+  cosmetic(() => app.setHeaderColor(PAPER));
+  cosmetic(() => app.setBackgroundColor(PAPER));
+  cosmetic(() => app.setBottomBarColor(PAPER));
 }
 
 /** The raw, signed initData string; the server validates it, the client never parses it. */

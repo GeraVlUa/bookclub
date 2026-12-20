@@ -70,8 +70,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     });
     void (async () => {
       try {
-        // Inside the try: if the Telegram script failed to load these throw, and the person
-        // must see the generic failure screen rather than a blank page.
+        // Inside the try: if the Telegram script failed to load this throws, and the person
+        // must see the generic failure screen rather than a blank page. A chrome call that an
+        // older client rejects is swallowed inside initTelegram and never gets here.
         initTelegram();
         const initData = getInitData();
         if (!initData) {
