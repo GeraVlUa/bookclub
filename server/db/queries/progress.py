@@ -38,14 +38,6 @@ async def current_positions_by_reading(
     return positions
 
 
-async def current_positions(
-    session: AsyncSession, reading_id: int, *, club_id: int
-) -> dict[int, Decimal]:
-    """Member id to latest `pct` within one reading. `club_id` is required so that a reading id
-    from somewhere else can never be answered."""
-    return (await current_positions_by_reading(session, club_id, [reading_id]))[reading_id]
-
-
 async def participants(
     session: AsyncSession, club_id: int, reading_ids: list[int]
 ) -> list[tuple[int, Member]]:

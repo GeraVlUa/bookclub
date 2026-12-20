@@ -1,24 +1,28 @@
 """GET /api/home: what the member sees first.
 
 Every reading of the club that is planned or active, each with her own position, the positions of
-the others in her group, and the group's pace. Three queries however many readings there are
-(readings with their books, participants, latest positions), plus one cached `getChatMember` per
-distinct participant.
+the others in her group, and the group's pace. Pure database work: three queries however many
+readings or participants there are, and no Telegram call beyond the caller's own access check.
 
-Groups are isolated: for a reading she has not joined, nothing about its participants is sent.
-Cancelled readings are left out (cancelling is not deleting, but a cancelled reading is not
-something to read), and so are finished ones, which are history. A participant who has left the
-group keeps her rows and drops out of `others` and out of the pace: her presence is gone.
+Groups are isolated: for a reading she has not joined, nothing about its participants is sent, and
+`pace_pct` is null rather than 0 (zero would claim nobody there has started). Cancelled readings
+are left out (cancelling is not deleting, but a cancelled reading is not something to read), and so
+are finished ones, which are history.
+
+Known limitation, deliberate: every participant is listed and counted in the pace, including one
+who has since left the Telegram group, until the round ends. Filtering them would need one
+getChatMember per participant per load, and a lookup that fails (a timeout, a flood limit) cannot
+be told from a departure: the pace would silently move whenever Telegram hiccuped. A stale average
+for at most one round is the cheaper error. Her own departure is caught where it belongs, on her
+own request (`current_member`).
 """
 
-import asyncio
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from server.api.deps import current_member
-from server.auth.membership import has_access
 from server.db.models import Book, Club, Member
 from server.db.queries.progress import current_positions_by_reading, participants
 from server.db.queries.readings import home_readings
@@ -29,6 +33,14 @@ from server.schemas.progress import HomeOut, HomeReading, MemberProgress, Progre
 from server.schemas.reading import ReadingOut
 
 router = APIRouter(prefix="/api")
+
+
+def _pace(positions: dict[int, Decimal], members: list[Member]) -> Decimal:
+    """Exact mean of the current positions of those who have one; 0.00 when nobody has."""
+    counted = [positions[m.id] for m in members if m.id in positions]
+    if not counted:
+        return Decimal("0.00")
+    return (sum(counted) / len(counted)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 def _progress(pct: Decimal | None, book: Book) -> ProgressOut | None:
@@ -52,21 +64,13 @@ async def home(
     for rid, member in people:
         if rid in joined_ids and member.id != me.id:
             others_by_reading[rid].append(member)
-    distinct = {m.id: m for members in others_by_reading.values() for m in members}
-    ids = list(distinct)
-    allowed = dict(
-        zip(ids, await asyncio.gather(*(has_access(club, distinct[i].tg_user_id) for i in ids)))
-    )
 
     readings: list[HomeReading] = []
     for reading, book, has_cover in rows:
         joined = reading.id in joined_ids
         here = positions[reading.id]
-        present = [m for m in others_by_reading[reading.id] if allowed[m.id]]
-        counted = [here[m.id] for m in present if m.id in here]
-        if me.id in here:
-            counted.append(here[me.id])
-        pace = round(float(sum(counted) / len(counted)), 2) if counted else 0.0
+        present = others_by_reading[reading.id]
+        pace = _pace(here, [me, *present]) if joined else None
         readings.append(
             HomeReading(
                 reading=ReadingOut(

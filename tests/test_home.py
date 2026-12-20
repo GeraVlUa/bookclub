@@ -185,6 +185,7 @@ async def test_an_unjoined_reading_is_listed_so_she_can_join_it(api, me, maker, 
     (only,) = await home(api, me)
     assert only["reading"]["id"] == r.id and only["joined"] is False
     assert only["my_progress"] is None and only["others"] == []
+    assert only["pace_pct"] is None
 
 
 async def test_the_book_and_the_reading_carry_what_the_card_needs(api, me, maker, club):
@@ -258,14 +259,37 @@ async def test_groups_are_isolated(api, me, world):
     assert b["joined"] is False
     assert "Боб" not in str(a)
     assert b["others"] == [] and b["my_progress"] is None
-    assert "Боб" not in str(b) and "100" not in str(b["pace_pct"])
+    assert "Боб" not in str(b)
+    # Not zero: zero would claim nobody in that group has started. She is not in it, so no number.
+    assert b["pace_pct"] is None
 
 
 async def test_pace_is_the_mean_within_the_reading(api, me, world):
     """20, 40, 60 -> 40; group B's 100 on the same book is not in it."""
     shown = by_id(await home(api, me), world["a"].id)
-    assert shown["pace_pct"] == 40.0
-    assert by_id(await home(api, me), world["b"].id)["pace_pct"] == 0.0
+    assert shown["pace_pct"] == "40.00"
+    assert by_id(await home(api, me), world["b"].id)["pace_pct"] is None
+
+
+async def test_the_pace_is_averaged_exactly_not_in_binary_floating_point(api, me, maker, club):
+    """0.10 + 0.20 + 0.30 over three readers: a float mean is 0.20000000000000004-ish and
+    rounds differently from the exact 0.20; and 33.33 / 33.34 / 33.35 must give 33.34 exactly."""
+    r = await reading(maker, club.id, (await book(maker, club.id)).id)
+    await join(maker, club.id, r.id, me.member_id, "33.33")
+    for n, pct in enumerate(("33.34", "33.35")):
+        other = await person(maker, club.id, 300 + n, f"Х{n}")
+        await join(maker, club.id, r.id, other.id, pct)
+    (shown,) = await home(api, me)
+    assert shown["pace_pct"] == "33.34"
+
+
+async def test_the_pace_rounds_half_up_to_two_places(api, me, maker, club):
+    r = await reading(maker, club.id, (await book(maker, club.id)).id)
+    await join(maker, club.id, r.id, me.member_id, "0.01")
+    other = await person(maker, club.id, 301, "Х")
+    await join(maker, club.id, r.id, other.id, "0.02")  # mean 0.015: float round() gives 0.01
+    (shown,) = await home(api, me)
+    assert shown["pace_pct"] == "0.02"
 
 
 async def test_the_page_is_rendered_from_the_percentage(api, me, maker, club):
@@ -275,12 +299,26 @@ async def test_the_page_is_rendered_from_the_percentage(api, me, maker, club):
     assert shown["my_progress"] == {"pct": "50.00", "page": 216}
 
 
-async def test_pages_follow_the_books_own_page_count(api, me, maker, club):
-    """The same 50% is a different page in a different edition."""
-    r = await reading(maker, club.id, (await book(maker, club.id, pages=300)).id)
+async def test_a_page_rounds_half_up_for_the_books_own_page_count(api, me, maker, club):
+    """50% of a 7-page book is page 3.5: half up gives 4 (banker's rounding would give 4 too,
+    so the other case is 1.5 -> 2 vs 2.5 -> 3)."""
+    r = await reading(maker, club.id, (await book(maker, club.id, pages=7)).id)
     await join(maker, club.id, r.id, me.member_id, 50)
-    (shown,) = await home(api, me)
-    assert shown["my_progress"]["page"] == 150
+    r2 = await reading(maker, club.id, (await book(maker, club.id, "Інша", pages=5)).id)
+    await join(maker, club.id, r2.id, me.member_id, 50)  # 2.5 -> 3, not 2
+    pages = {x["book"]["pages"]: x["my_progress"]["page"] for x in await home(api, me)}
+    assert pages == {7: 4, 5: 3}
+
+
+async def test_any_position_past_the_start_is_at_least_page_one(api, me, maker, club):
+    """0.4% of 432 pages is page 1.7 -> 2, but 0.01% is 0.04 -> a page 0 that a book does not
+    have. Past the start is page 1 at the least; exactly 0 is page 0 ("not started")."""
+    r = await reading(maker, club.id, (await book(maker, club.id, pages=432)).id)
+    await join(maker, club.id, r.id, me.member_id, "0.01")
+    r2 = await reading(maker, club.id, (await book(maker, club.id, "Нова", pages=432)).id)
+    await join(maker, club.id, r2.id, me.member_id, 0)
+    pages = {x["book"]["title"]: x["my_progress"]["page"] for x in await home(api, me)}
+    assert pages == {"Твоя вина": 1, "Нова": 0}
 
 
 async def test_the_page_is_null_for_a_book_with_no_page_count(api, me, maker, club):
@@ -295,7 +333,8 @@ async def test_a_reading_with_no_progress_rows_renders(api, me, maker, club):
     await join(maker, club.id, r.id, me.member_id)  # joined, nothing logged
     (shown,) = await home(api, me)
     assert shown["joined"] is True
-    assert shown["my_progress"] is None and shown["pace_pct"] == 0.0
+    # Joined and nobody has logged anything: here zero is true.
+    assert shown["my_progress"] is None and shown["pace_pct"] == "0.00"
 
 
 # --- rows of another club that point at ours ------------------------------------------------------
@@ -338,7 +377,7 @@ async def test_a_member_of_another_club_is_not_listed_in_our_reading(
     await join(maker, club.id, world["a"].id, stranger.id, 77)  # our participation, her member
     shown = by_id(await home(api, me), world["a"].id)
     assert "Чужинка" not in str(shown)
-    assert shown["pace_pct"] == 40.0
+    assert shown["pace_pct"] == "40.00"
 
 
 async def test_a_progress_row_of_another_club_does_not_move_a_position(
@@ -360,7 +399,7 @@ async def test_a_progress_row_of_another_club_does_not_move_a_position(
 
 
 async def test_the_position_queries_answer_for_one_club_only(maker, club, other_club, world):
-    from server.db.queries.progress import current_positions, current_positions_by_reading, participants
+    from server.db.queries.progress import current_positions_by_reading, participants
 
     zed = await person(maker, club.id, 105, "Зед")
     yan = await person(maker, club.id, 106, "Ян")
@@ -383,10 +422,9 @@ async def test_the_position_queries_answer_for_one_club_only(maker, club, other_
         a = world["a"].id
         ours = {zed.id, yan.id}
         assert not ours & set((await current_positions_by_reading(session, club.id, [a]))[a])
-        assert not ours & set(await current_positions(session, a, club_id=club.id))
         assert not ours & {m.id for _rid, m in await participants(session, club.id, [a])}
         # Premise: asked as the club they are filed under, the same rows are there.
-        assert set(await current_positions(session, a, club_id=other_club.id)) == {zed.id}
+        assert set((await current_positions_by_reading(session, other_club.id, [a]))[a]) == {zed.id}
         filed = await session.scalars(
             select(Participation.member_id).where(Participation.club_id == other_club.id)
         )
@@ -396,18 +434,25 @@ async def test_the_position_queries_answer_for_one_club_only(maker, club, other_
 # --- who is still in the group -------------------------------------------------------------------
 
 
-async def test_a_member_who_left_the_group_is_not_listed(api, me, world, club, bot_session):
-    # Premise: with everyone in the group, Ніна is listed and counts in the pace.
-    before = by_id(await home(api, me), world["a"].id)
-    assert "Ніна" in {o["first_name"] for o in before["others"]} and before["pace_pct"] == 40.0
+async def test_a_member_who_left_keeps_her_last_position_until_the_round_ends(
+    api, me, world, club, bot_session
+):
+    """Deliberate: home asks Telegram nothing about other people, so it cannot confuse "she
+    left" with "Telegram did not answer". The cost is a stale average for one round."""
     bot_session.chat_member("left", chat_id=club.tg_chat_id, user_id=NINA)
+    shown = by_id(await home(api, me), world["a"].id)  # NINA's own access is not what is asked
+    assert {o["first_name"] for o in shown["others"]} == {"Оля", "Ніна"}
+    assert shown["pace_pct"] == "40.00"
+
+
+async def test_home_asks_telegram_only_about_the_caller(api, me, world, bot_session):
     from server.auth import membership
 
     membership.clear_cache()
-    after = by_id(await home(api, me), world["a"].id)
-    assert {o["first_name"] for o in after["others"]} == {"Оля"}
-    # Her rows stay in the database, but her position no longer pulls the pace: (20 + 40) / 2.
-    assert after["pace_pct"] == 30.0
+    before = bot_session.get_chat_member_calls
+    await home(api, me)
+    # Exactly one: the caller's own access. Nothing about Оля, Ніна, Боб or anyone else.
+    assert bot_session.get_chat_member_calls - before == 1
 
 
 async def test_a_member_who_left_cannot_call_home_at_all(api, me, club, bot_session):
@@ -426,23 +471,29 @@ async def test_home_needs_a_session(api):
 # --- cost ----------------------------------------------------------------------------------------
 
 
-async def test_the_number_of_queries_does_not_grow_with_the_readings(api, me, maker, club, world):
+async def test_queries_and_telegram_calls_do_not_grow_with_the_participants(
+    api, me, maker, club, world, bot_session
+):
     statements = []
 
     def count(conn, cursor, statement, *rest):
         statements.append(statement)
 
+    await home(api, me)  # warm: the caller's own access answer is cached for five minutes
     engine = maker.kw["bind"].sync_engine
     event.listen(engine, "before_cursor_execute", count)
     try:
+        calls = bot_session.get_chat_member_calls
         await home(api, me)
         small = len(statements)
-        for n in range(5):
-            r = await reading(maker, club.id, (await book(maker, club.id, f"Книга {n}")).id)
-            await join(maker, club.id, r.id, me.member_id, 10)
+        for n in range(20):
+            reader = await person(maker, club.id, 500 + n, f"Читач {n}")
+            await join(maker, club.id, world["a"].id, reader.id, n)
         statements.clear()
-        assert len(await home(api, me)) == 7
+        shown = by_id(await home(api, me), world["a"].id)
         big = len(statements)
     finally:
         event.remove(engine, "before_cursor_execute", count)
+    assert len(shown["others"]) == 22  # premise: the participants really did grow
     assert big == small
+    assert bot_session.get_chat_member_calls == calls  # and Telegram was not asked about any

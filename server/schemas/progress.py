@@ -27,11 +27,13 @@ class HomeReading(BaseModel):
     book: BookOut
     # Null when she has not logged a position (or has not joined).
     my_progress: ProgressOut | None
-    # Participants of this reading other than her, who are still in the group. Always empty for a
+    # Participants of this reading other than her. Always empty for a
     # reading she has not joined: another group's progress is not hers to see.
     others: list[MemberProgress]
-    # Mean current position, in percent, of the participants still in the group; 0 for none.
-    pace_pct: float
+    # Exact mean current position of the participants who have one, in percent, as a decimal
+    # string like `pct`. "0.00" when she joined and nobody has logged anything; null when she
+    # has not joined (a number would leak the other group's progress, and 0 would be a lie).
+    pace_pct: Decimal | None
     joined: bool
 
 

@@ -222,7 +222,7 @@ export interface components {
             /** Others */
             others: components["schemas"]["MemberProgress"][];
             /** Pace Pct */
-            pace_pct: number;
+            pace_pct: string | null;
             /** Joined */
             joined: boolean;
         };

@@ -30,8 +30,9 @@ def home_readings(club_id: int) -> Select[tuple[Reading, Book, bool]]:
     """What the home screen lists: the club's planned and active readings, each with its book and
     whether the book has a cover.
 
-    Built on `active_club_readings`, so cancelled readings are out; finished ones are history and
-    are left out too. The cover bytes are deferred and never loaded: only whether they exist.
+    Built on `active_club_readings` for the club scope; its cancelled exclusion is subsumed by the
+    `planned`/`active` whitelist here (kept so a change to either cannot readmit cancelled ones
+    unnoticed). Finished readings are history and are left out too. The cover bytes are deferred and never loaded: only whether they exist.
     """
     return (
         active_club_readings(club_id)
