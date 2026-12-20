@@ -36,3 +36,26 @@ export function useT(): (id: string, args?: Args) => string {
     return text;
   };
 }
+
+/** Before anyone has said otherwise, the best guess at the person's language is the phone's. */
+export function phoneLocale(): string {
+  return navigator.language.toLowerCase().startsWith("uk") ? "uk" : "en";
+}
+
+/**
+ * One message as plain text, for the place that must not fail: the screen shown when rendering
+ * has already failed. Unlike `useT` it never throws and needs no provider: a missing id, an
+ * unknown locale or a broken translation layer all give back `fallback`, the English text the
+ * caller wrote beside it.
+ */
+export function safeText(locale: string, id: string, fallback: string): string {
+  try {
+    const code = locale in SOURCES ? locale : DEFAULT_LOCALE;
+    const bundle = new FluentBundle(code, { useIsolating: false });
+    bundle.addResource(new FluentResource(SOURCES[code]));
+    const message = bundle.getMessage(id);
+    return message?.value ? bundle.formatPattern(message.value) : fallback;
+  } catch {
+    return fallback;
+  }
+}

@@ -4,6 +4,7 @@ import { L10nProvider, useT } from "./i18n";
 import { SessionProvider, useSession } from "./session";
 import { More } from "./tabs/More";
 import { Reading } from "./tabs/Reading";
+import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { SessionGate } from "./ui/Gate";
 import "./ui/theme.css";
 
@@ -50,8 +51,10 @@ function App() {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <SessionProvider>
-      <App />
-    </SessionProvider>
+    <ErrorBoundary>
+      <SessionProvider>
+        <App />
+      </SessionProvider>
+    </ErrorBoundary>
   </StrictMode>,
 );

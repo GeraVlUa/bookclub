@@ -137,3 +137,7 @@ reading-sheet-saving = Зберігаємо…
 reading-sheet-close = Закрити
 reading-sheet-invalid-page = Введи ціле число сторінки від 1 до { $pages }.
 reading-sheet-invalid-percent = Введи ціле число від 1 до 100.
+
+app-crashed-title = Щось пішло не так
+app-crashed-body = У застосунку виникла проблема. Перезавантаж його, щоб продовжити.
+app-crashed-reload = Перезавантажити

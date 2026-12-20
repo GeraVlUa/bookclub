@@ -131,3 +131,7 @@ reading-sheet-saving = Saving…
 reading-sheet-close = Close
 reading-sheet-invalid-page = Enter a whole page from 1 to { $pages }.
 reading-sheet-invalid-percent = Enter a whole number from 1 to 100.
+
+app-crashed-title = Something went wrong
+app-crashed-body = The app hit a problem. Reload it to carry on.
+app-crashed-reload = Reload

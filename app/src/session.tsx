@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, setSessionLostHandler, setSessionToken } from "./api/client";
 import type { components } from "./api/types";
+import { phoneLocale } from "./i18n";
 import { getInitData, initTelegram } from "./telegram";
 
 export type Member = components["schemas"]["MemberOut"];
@@ -21,11 +22,6 @@ export type SessionValue =
 /** Exported so tests can render a screen under a chosen session without a network. */
 export const SessionContext = createContext<SessionValue | null>(null);
 
-/** Before the server has answered, the best guess at the person's language is the phone's. */
-function guessLocale(): string {
-  return navigator.language.toLowerCase().startsWith("uk") ? "uk" : "en";
-}
-
 function errorKind(status: number | undefined): SessionError {
   if (status === 401) return "invalid";
   if (status === 403) return "left";
@@ -44,7 +40,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     status: "loading",
     member: null,
     isAdmin: false,
-    locale: guessLocale(),
+    locale: phoneLocale(),
     timezone: null,
     error: null,
     retry: () => {},
@@ -57,7 +53,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   function open() {
     if (inFlight.current) return;
     inFlight.current = true;
-    const fallback = guessLocale();
+    const fallback = phoneLocale();
     const fail = (error: SessionError) =>
       setValue({ status: "error", member: null, isAdmin: false, locale: fallback, timezone: null, error, retry: open });
 
