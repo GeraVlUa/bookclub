@@ -6,11 +6,18 @@ whether it wants them. Fetching one by id still finds it, so that cancelling twi
 and an admin is told "cancelled" rather than "no such reading".
 """
 
+from dataclasses import dataclass
+
 from sqlalchemy import Select, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
-from server.db.models import Book, Reading
+from server.db.models import Book, Member, Participation, Reading
+
+# A reading can be joined while it is ahead or under way. A finished one is history (a member
+# does not slip into a closed round) and a cancelled one is not something to read.
+JOINABLE_STATUSES = ("planned", "active")
 
 
 def active_club_readings(club_id: int) -> Select[tuple[Reading]]:
@@ -43,3 +50,67 @@ def home_readings(club_id: int) -> Select[tuple[Reading, Book, bool]]:
         .options(defer(Book.cover_bytes))
         .order_by(Reading.starts_on, Reading.id)
     )
+
+
+class ReadingNotFound(Exception):
+    """No such reading in the member's club: another club's reading is exactly this."""
+
+
+class ReadingNotJoinable(Exception):
+    """The reading exists but is finished or cancelled."""
+
+    def __init__(self, status: str):
+        super().__init__(status)
+        self.status = status
+
+
+@dataclass(frozen=True)
+class Joined:
+    participation: Participation
+    # False when she was already in: joining again is a success that changes nothing.
+    created: bool
+
+
+async def join_reading(session: AsyncSession, member: Member, reading_id: int) -> Joined:
+    """Put `member` into the reading, once however many times and from however many devices.
+
+    The club is the member's own, never a parameter, so she cannot be put into another club's
+    reading. Raises `ReadingNotFound` (also for another club's reading) and `ReadingNotJoinable`
+    (finished or cancelled, even if she had joined earlier: a closed round is not touched).
+
+    A single `INSERT ... ON CONFLICT DO NOTHING` on the unique `(reading_id, member_id)`, like
+    `upsert_member`: a concurrent second insert waits for the first to commit and then does
+    nothing, instead of raising an integrity error that would abort the transaction. It returns
+    no row for the one that lost, who then reads the winner's committed row. The caller commits.
+
+    Left deliberately unguarded: a reading cancelled or finished in the instant between the status
+    check and the insert still gets its participation. It is harmless (the home screen lists
+    neither) and closing it would need a row lock on every join.
+    """
+    reading = await get_club_reading(session, member.club_id, reading_id)
+    if reading is None:
+        raise ReadingNotFound(reading_id)
+    if reading.status not in JOINABLE_STATUSES:
+        raise ReadingNotJoinable(reading.status)
+    inserted = await session.scalar(
+        insert(Participation)
+        .values(club_id=member.club_id, reading_id=reading.id, member_id=member.id)
+        .on_conflict_do_nothing(index_elements=["reading_id", "member_id"])
+        .returning(Participation)
+    )
+    if inserted is not None:
+        return Joined(inserted, created=True)
+    existing = await session.scalar(
+        select(Participation).where(
+            Participation.club_id == member.club_id,
+            Participation.reading_id == reading.id,
+            Participation.member_id == member.id,
+        )
+    )
+    if existing is None:
+        # The conflicting row is not hers in this club: only a row stamped with another club_id
+        # can collide with the unique key and still be invisible here. Never hand it back.
+        raise RuntimeError(
+            f"participation of member {member.id} in reading {reading.id} conflicts with a row of another club"
+        )
+    return Joined(existing, created=False)

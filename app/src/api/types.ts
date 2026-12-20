@@ -144,6 +144,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/readings/{reading_id}/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Join */
+        post: operations["join_api_readings__reading_id__join_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -248,6 +265,23 @@ export interface components {
             /** Photo Url */
             photo_url: string | null;
             progress: components["schemas"]["ProgressOut"] | null;
+        };
+        /**
+         * ParticipationOut
+         * @description A member's place in one reading. Her positions are the progress log, not this row.
+         */
+        ParticipationOut: {
+            /** Id */
+            id: number;
+            /** Reading Id */
+            reading_id: number;
+            /** Member Id */
+            member_id: number;
+            /**
+             * Joined At
+             * Format: date-time
+             */
+            joined_at: string;
         };
         /**
          * ProgressOut
@@ -651,6 +685,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HomeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    join_api_readings__reading_id__join_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                reading_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description She had already joined. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParticipationOut"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParticipationOut"];
                 };
             };
             /** @description Validation Error */

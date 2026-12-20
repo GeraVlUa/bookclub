@@ -8,6 +8,7 @@ from server.api.admin.books import router as books_router
 from server.api.admin.readings import router as readings_router
 from server.api.covers import router as covers_router
 from server.api.home import router as home_router
+from server.api.readings import router as join_router
 from server.api.session import router as session_router
 from server.bot import bot as bot_module
 from server.bot.webhook import router as webhook_router
@@ -83,6 +84,7 @@ def create_app() -> FastAPI:
     app.include_router(readings_router)
     app.include_router(covers_router)
     app.include_router(home_router)
+    app.include_router(join_router)
 
     @app.get("/health")
     async def health() -> dict[str, str]:
