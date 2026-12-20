@@ -8,11 +8,12 @@ from server.schemas.reading import ReadingOut
 
 
 class ProgressIn(BaseModel):
-    """What she typed: a page by default, or a percentage. Never negative; a value past the end of
+    """What she typed: a page, or a percentage. Never negative; a value past the end of
     the book is accepted and means the end."""
 
     value: Decimal = Field(ge=0, max_digits=12)
-    unit: Literal["page", "percent", "minutes"]
+    # Minutes are in the database enum but not offered: a book carries no duration to convert them with.
+    unit: Literal["page", "percent"]
 
 
 class ProgressOut(BaseModel):

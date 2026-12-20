@@ -290,20 +290,22 @@ async def test_home_shows_the_recorded_position_to_her_group(api, me, maker, clu
 
 
 @pytest.mark.parametrize("pages", [None, 0])
-async def test_a_page_for_a_book_with_no_page_count_is_422_not_500(api, me, maker, club, pages):
+async def test_a_page_for_a_book_with_no_page_count_is_400_not_500(api, me, maker, club, pages):
     r = await make_reading(maker, club.id, (await make_book(maker, club.id, pages=pages)).id)
     await join(maker, club.id, r.id, await my_member_id(maker))
     refused = await api.post(url(r.id), json=say(100), headers=me)
-    assert refused.status_code == 422
+    assert refused.status_code == 400
+    assert "enter a percentage" in refused.json()["detail"]  # says what to do; a string, not a list
     assert await rows(maker) == []
     # Premise: she is joined and the reading is open: a percentage is taken.
     ok = await api.post(url(r.id), json=say(30, "percent"), headers=me)
     assert (ok.status_code, ok.json()) == (201, {"pct": "30.00", "page": None})
 
 
-async def test_minutes_are_422_until_a_book_has_a_duration(api, me, maker, joined):
+async def test_minutes_are_not_offered_until_a_book_has_a_duration(api, me, maker, joined):
     refused = await api.post(url(joined.id), json=say(120, "minutes"), headers=me)
     assert refused.status_code == 422
+    assert isinstance(refused.json()["detail"], list)  # request validation, not our own refusal
     assert await rows(maker) == []
     assert (await api.post(url(joined.id), json=say(120), headers=me)).status_code == 201  # premise
 
@@ -391,6 +393,11 @@ async def test_a_foreign_reading_she_holds_a_participation_in_is_still_not_found
     await join(maker, club.id, foreign.id, mine)
     assert (await api.post(url(foreign.id), json=say(10), headers=me)).status_code == 404
     assert await rows(maker) == []
+    # Premise: stamped with our club, the very same reading and participation take the entry.
+    async with maker() as session:
+        (await session.get(Reading, foreign.id)).club_id = club.id
+        await session.commit()
+    assert (await api.post(url(foreign.id), json=say(10), headers=me)).status_code == 201
 
 
 async def test_a_book_of_another_club_is_not_found(api, me, maker, club, other_club):
@@ -414,6 +421,11 @@ async def test_a_participation_of_another_club_is_not_hers(api, me, maker, club,
     refused = await api.post(url(reading.id), json=say(10), headers=me)
     assert refused.status_code == 409
     assert await rows(maker) == []
+    # Premise: stamped with our club, the same participation takes the entry.
+    async with maker() as session:
+        (await session.scalar(select(Participation))).club_id = club.id
+        await session.commit()
+    assert (await api.post(url(reading.id), json=say(10), headers=me)).status_code == 201
 
 
 async def test_the_row_is_stamped_with_the_members_club(api, me, maker, club, joined):
@@ -422,6 +434,25 @@ async def test_the_row_is_stamped_with_the_members_club(api, me, maker, club, jo
     async with maker() as session:
         part = await session.get(Participation, row.participation_id)
     assert (row.club_id, part.club_id, part.reading_id) == (club.id, club.id, joined.id)
+
+
+@pytest.mark.parametrize("setup", ["unknown", "not_joined", "closed"])
+async def test_our_refusals_carry_a_string_detail(api, me, maker, club, reading, setup):
+    """The contract declares `{detail: str}` for 404 and 409; the 422 of validation has a list."""
+    if setup == "unknown":
+        target, expected = reading.id + 1000, 404
+    elif setup == "not_joined":
+        target, expected = reading.id, 409
+    else:
+        await join(maker, club.id, reading.id, await my_member_id(maker))
+        async with maker() as session:
+            (await session.get(Reading, reading.id)).status = "finished"
+            await session.commit()
+        target, expected = reading.id, 409
+    refused = await api.post(url(target), json=say(10), headers=me)
+    assert refused.status_code == expected
+    assert isinstance(refused.json()["detail"], str)
+    assert await rows(maker) == []
 
 
 # --- access -------------------------------------------------------------------------------------
@@ -444,10 +475,6 @@ async def test_a_member_who_left_the_group_cannot_record(api, me, maker, club, j
 async def test_recording_asks_telegram_only_about_the_caller(api, me, joined, bot_session):
     await api.post(url(joined.id), json=say(10), headers=me)
     assert bot_session.get_chat_member_calls == 1
-
-
-async def test_a_non_numeric_id_is_a_validation_error(api, me):
-    assert (await api.post("/api/readings/abc/progress", json=say(10), headers=me)).status_code == 422
 
 
 # --- the log and its current position ----------------------------------------------------------

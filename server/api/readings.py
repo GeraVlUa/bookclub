@@ -15,8 +15,9 @@ POST /api/readings/{id}/progress: the thing members do most. She types a page (o
 the server stores the position as a percentage, appends a row to her log and answers with the
 position and the page it reads back as. Same line as joining: a finished or cancelled reading is
 409 (a closed round is not edited), and so is one she has not joined (joining is its own act, never
-a side effect). A page for a book with no page count, and minutes, are 422. The request path asks
-Telegram only about the caller.
+a side effect). A page for a book with no page count is 400 (a body of its own shape, unlike the 422 of request
+validation); minutes are not offered at all. The request path asks Telegram only about the
+caller.
 """
 
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -28,6 +29,7 @@ from server.db.queries.progress import NotJoined, ReadingClosed, record_progress
 from server.db.queries.readings import ReadingNotFound, ReadingNotJoinable, join_reading
 from server.db.session import get_session
 from server.progress import UnknownBookLength, to_page
+from server.schemas.error import ErrorOut
 from server.schemas.participation import ParticipationOut
 from server.schemas.progress import ProgressIn, ProgressOut
 
@@ -61,7 +63,16 @@ async def join(
     return ParticipationOut.model_validate(joined.participation)
 
 
-@router.post("/readings/{reading_id}/progress", status_code=201, response_model=ProgressOut)
+@router.post(
+    "/readings/{reading_id}/progress",
+    status_code=201,
+    response_model=ProgressOut,
+    responses={
+        400: {"model": ErrorOut, "description": "This book cannot take that unit (no page count)."},
+        404: {"model": ErrorOut, "description": "No such reading in her club."},
+        409: {"model": ErrorOut, "description": "The reading is closed, or she has not joined it."},
+    },
+)
 async def record(
     reading_id: int,
     body: ProgressIn,
@@ -78,9 +89,11 @@ async def record(
             status_code=409, detail=f"a {refusal.status} reading takes no progress"
         ) from None
     except NotJoined:
-        raise HTTPException(status_code=409, detail="join the reading first") from None
+        raise HTTPException(
+            status_code=409, detail="you have not joined this reading: join it first"
+        ) from None
     except UnknownBookLength as refusal:
-        raise HTTPException(status_code=422, detail=str(refusal)) from None
+        raise HTTPException(status_code=400, detail=str(refusal)) from None
     await session.commit()
     pct = recorded.progress.pct
     return ProgressOut(pct=pct, page=to_page(pct, recorded.book))

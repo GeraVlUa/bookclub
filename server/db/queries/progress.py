@@ -9,12 +9,14 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from server.db.models import Book, Member, Participation, Progress, Reading
-from server.db.queries.readings import JOINABLE_STATUSES, ReadingNotFound
+from server.db.queries.readings import ReadingNotFound
 from server.progress import to_pct
 
 # A round that is ahead or under way takes progress (she may have started early); a finished one
-# is history and a cancelled one is not read. The same line as joining: a closed round is not edited.
-RECORDABLE_STATUSES = JOINABLE_STATUSES
+# is history and a cancelled one is not read. Today the same line as joining (`JOINABLE_STATUSES`
+# in `server.db.queries.readings`: a closed round is not edited), but its own tuple: a change to
+# who may join must not silently change who may record, or the other way round.
+RECORDABLE_STATUSES = ("planned", "active")
 
 
 class ReadingClosed(Exception):
@@ -61,8 +63,8 @@ async def record_progress(
             select(Reading, Book)
             .join(Book, Book.id == Reading.book_id)
             .where(
-                Reading.club_id == member.club_id,
                 Reading.id == reading_id,
+                Reading.club_id == member.club_id,
                 Book.club_id == member.club_id,
             )
         )

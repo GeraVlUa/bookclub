@@ -238,6 +238,16 @@ export interface components {
             /** Has Cover */
             has_cover: boolean;
         };
+        /**
+         * ErrorOut
+         * @description The body of a refusal raised by our own code: `{"detail": "<developer-facing text>"}`.
+         *
+         *     Not the 422 of request validation, whose `detail` is a list (FastAPI declares that one).
+         */
+        ErrorOut: {
+            /** Detail */
+            detail: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -302,7 +312,7 @@ export interface components {
         };
         /**
          * ProgressIn
-         * @description What she typed: a page by default, or a percentage. Never negative; a value past the end of
+         * @description What she typed: a page, or a percentage. Never negative; a value past the end of
          *     the book is accepted and means the end.
          */
         ProgressIn: {
@@ -312,7 +322,7 @@ export interface components {
              * Unit
              * @enum {string}
              */
-            unit: "page" | "percent" | "minutes";
+            unit: "page" | "percent";
         };
         /**
          * ProgressOut
@@ -795,6 +805,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProgressOut"];
+                };
+            };
+            /** @description This book cannot take that unit (no page count). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description No such reading in her club. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description The reading is closed, or she has not joined it. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
                 };
             };
             /** @description Validation Error */

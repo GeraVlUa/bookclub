@@ -23,6 +23,7 @@ from server.images import (
     fetch_remote_image,
     resize_cover_async,
 )
+from server.progress import MAX_BOOK_PAGES
 from server.schemas.book import BookOut
 
 router = APIRouter(prefix="/api/admin", route_class=BoundedRoute)
@@ -33,7 +34,7 @@ ImageFetcher = Callable[[str], Awaitable[bytes]]
 Trimmed = StringConstraints(strip_whitespace=True, min_length=1, max_length=300)
 Title = Annotated[str, Trimmed, Form()]
 Author = Annotated[str | None, Form(max_length=300)]
-Pages = Annotated[int | None, Form(ge=1, le=20000)]
+Pages = Annotated[int | None, Form(ge=1, le=MAX_BOOK_PAGES)]
 CoverUrl = Annotated[str | None, Form(max_length=2048)]
 
 

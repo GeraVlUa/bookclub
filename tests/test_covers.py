@@ -733,11 +733,14 @@ async def test_patching_a_book_that_does_not_exist_is_a_404(api, admin):
 
 
 @pytest.mark.parametrize("bad", [{"title": ""}, {"pages": "0"}, {"pages": "abc"},
-                                 {"pages": "99999999"}, {"title": "x" * 301}])
+                                 {"pages": "99999999"}, {"pages": "10000"}, {"title": "x" * 301}])
 async def test_nonsense_fields_are_refused(api, admin, maker, bad):
     r = await api.post("/api/admin/books", data={**form(), **bad}, headers=admin)
     assert r.status_code == 422
     assert await books_in(maker) == 0
+    # Premise: the longest book the page conversion is exact for is accepted.
+    ok = await api.post("/api/admin/books", data={**form(), "pages": "9999"}, headers=admin)
+    assert ok.status_code == 201 and await books_in(maker) == 1
 
 
 async def test_resizes_are_serialised_so_a_burst_cannot_exhaust_memory(monkeypatch):
