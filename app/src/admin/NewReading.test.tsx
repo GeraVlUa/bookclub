@@ -241,13 +241,13 @@ it("shows the server's validation message rather than a generic failure", async 
 
 it("reads the message out of a field-level validation error", async () => {
   post.mockImplementation(async () => ({
-    error: { detail: [{ loc: ["body", "pages"], msg: "Input should be less than or equal to 20000", type: "x" }] },
+    error: { detail: [{ loc: ["body", "pages"], msg: "Input should be less than or equal to 9999", type: "x" }] },
     response: { status: 422 },
   }));
   renderWithSession(<NewReading />);
   fillRequired();
   fireEvent.click(submit());
-  expect(await screen.findByRole("alert")).toHaveTextContent("less than or equal to 20000");
+  expect(await screen.findByRole("alert")).toHaveTextContent("less than or equal to 9999");
 });
 
 it("says so plainly when the network fails, and can be retried", async () => {

@@ -727,6 +727,18 @@ async def test_a_rejected_replacement_changes_nothing(api, admin, club, maker, d
     assert (book.title, book.cover_bytes) == ("T", cover)
 
 
+async def test_the_page_bound_holds_on_edit_too(api, admin, club, maker):
+    """Same annotation as creating; pinned here so a change to one cannot loosen the other."""
+    book = await make_book(maker, club.id)
+    refused = await api.patch(f"/api/admin/books/{book.id}", data={"pages": "10000"}, headers=admin)
+    assert refused.status_code == 422
+    assert (await fresh(maker, book.id)).pages == 100  # untouched
+    # Premise: the longest accepted book goes through on the same route.
+    ok = await api.patch(f"/api/admin/books/{book.id}", data={"pages": "9999"}, headers=admin)
+    assert ok.status_code == 200
+    assert (await fresh(maker, book.id)).pages == 9999
+
+
 async def test_patching_a_book_that_does_not_exist_is_a_404(api, admin):
     r = await api.patch("/api/admin/books/999999", data={"title": "x"}, headers=admin)
     assert r.status_code == 404
