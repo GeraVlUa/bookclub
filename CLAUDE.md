@@ -87,6 +87,19 @@ first, then ask the owner.
 - The appearance of the bot's messages in a chat **cannot be customized**. Branding in the chat
   is carried by images. Inside the mini app the opposite is true: everything is customizable.
 
+## Pushing commits
+
+**Push after every commit, unless the branch is `main` or `dev`.** Work here happens on
+feature and release branches (`release/0.0.1` and the like), and a commit that exists only on
+this machine is work nobody else can see, review or recover — the owner has had to ask for a
+push more than once because commits piled up locally.
+
+- After each commit on any branch other than `main` or `dev`: `git push origin <branch>`.
+- Never push to `main` or `dev` without the owner asking in that turn.
+- The branch history is shared once pushed, so no rebasing, squashing, amending or
+  force-pushing unless the owner asks for it.
+- Merging stays the owner's: never merge, and never enable auto-merge.
+
 ## How to work here
 
 - **Documentation, code, comments and commit messages are in English.**
