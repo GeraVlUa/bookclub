@@ -2,7 +2,7 @@ import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from server.api.admin.books import router as books_router
 from server.api.admin.readings import router as readings_router
@@ -43,6 +43,9 @@ async def lifespan(app: FastAPI):
 
 # Paths owned by the server: an unknown one under these is a real 404, never the SPA shell.
 SERVER_PREFIXES = ("api/", "tg/")
+# FastAPI's interactive documentation and the schema behind it: a complete map of the API, so
+# they exist only in development.
+DOC_PATHS = ("/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json")
 ALL_METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
 
 
@@ -79,6 +82,17 @@ def register_front_end(app: FastAPI) -> None:
 
 def create_app() -> FastAPI:
     app = FastAPI(title="bookclub", lifespan=lifespan)
+
+    @app.middleware("http")
+    async def hide_documentation_outside_development(request: Request, call_next):
+        # Decided per request, not when the app is built: building must not read settings (the
+        # type generator imports the app with placeholders, and `app.openapi()` keeps working
+        # because only the routes are hidden, not the schema). Runs before routing, so the SPA
+        # catch-all cannot answer these paths with the shell either.
+        if request.url.path.rstrip("/") in DOC_PATHS and get_settings().env != "development":
+            return JSONResponse({"detail": "Not Found"}, status_code=404)
+        return await call_next(request)
+
     app.include_router(webhook_router)
     app.include_router(session_router)
     app.include_router(books_router)
