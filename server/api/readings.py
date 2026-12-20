@@ -40,7 +40,11 @@ router = APIRouter(prefix="/api")
     "/readings/{reading_id}/join",
     status_code=201,
     response_model=ParticipationOut,
-    responses={200: {"model": ParticipationOut, "description": "She had already joined."}},
+    responses={
+        200: {"model": ParticipationOut, "description": "She had already joined."},
+        404: {"model": ErrorOut, "description": "No such reading in her club."},
+        409: {"model": ErrorOut, "description": "The reading is finished or cancelled."},
+    },
 )
 async def join(
     reading_id: int,
