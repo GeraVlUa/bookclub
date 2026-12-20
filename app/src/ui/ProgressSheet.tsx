@@ -55,6 +55,14 @@ export function ProgressSheet({
   const [typed, setTyped] = useState("");
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<SaveFailure | null>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  // Focus the sheet, not the field. A focused field opens the keyboard at once, and on iOS the
+  // keyboard covers this fixed sheet whole, suggestion chips included, which are the point of
+  // the two-tap design. Focus on the container still lets Escape and a screen reader work; the
+  // keyboard opens only when she taps the field.
+  useEffect(() => {
+    sheetRef.current?.focus();
+  }, []);
   const busy = useRef(false); // state lags a double tap by a render; this does not
   const mounted = useRef(true);
   useEffect(() => {
@@ -95,7 +103,7 @@ export function ProgressSheet({
         if (e.key === "Escape") onClose();
       }}
     >
-      <div className="sheet" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+      <div className="sheet" ref={sheetRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <div className="sheet-head">
           <h2 id={titleId}>{t(unit === "page" ? "reading-sheet-title-page" : "reading-sheet-title-percent")}</h2>
           <button type="button" className="sheet-close" aria-label={t("reading-sheet-close")} onClick={onClose}>
@@ -120,7 +128,6 @@ export function ProgressSheet({
           min={1}
           max={max}
           step={1}
-          autoFocus
           value={typed}
           aria-invalid={showInvalid}
           onChange={(e) => setTyped(e.target.value)}

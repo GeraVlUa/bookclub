@@ -192,11 +192,16 @@ it("keeps the list and says so quietly when a refresh fails after a save", async
   expect(screen.queryByText(/Could not load/)).not.toBeInTheDocument();
 });
 
-it("moves focus into the sheet when it opens, and Escape closes it", async () => {
+it("moves focus onto the sheet itself when it opens, not into the field, and Escape closes it", async () => {
   renderReading([reading()]);
   fireEvent.click(await screen.findByRole("button", { name: /I'm on page/ }));
-  expect(screen.getByLabelText("Page")).toHaveFocus();
-  fireEvent.keyDown(screen.getByLabelText("Page"), { key: "Escape" });
+  const sheet = screen.getByRole("dialog");
+  // On iOS a focused field opens the keyboard at once, and the keyboard covers the fixed sheet,
+  // chips included: so the field must wait for her tap.
+  expect(sheet).toHaveFocus();
+  expect(screen.getByLabelText("Page")).not.toHaveFocus();
+  expect(screen.getAllByRole("button", { name: /^\d+$/ }).length).toBeGreaterThan(0); // the chips are there
+  fireEvent.keyDown(sheet, { key: "Escape" });
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
