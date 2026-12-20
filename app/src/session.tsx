@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { api, setSessionToken } from "./api/client";
+import { api, setSessionLostHandler, setSessionToken } from "./api/client";
 import type { components } from "./api/types";
 import { getInitData, initTelegram } from "./telegram";
 
@@ -49,6 +49,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     error: null,
     retry: () => {},
   });
+  const latest = useRef(value); // what the lost-session handler below sees, without a stale closure
+  latest.current = value;
   // StrictMode runs effects twice in development; a ref survives that, so initData is posted once.
   const inFlight = useRef(false);
 
@@ -105,6 +107,28 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }
 
   useEffect(open, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The session can end after it opened (the token lasts hours; membership is re-checked on every
+  // request). Move to the same error screens the opening uses, and forget the token. Only a ready
+  // session can be lost, so a report while loading or already failed changes nothing; and neither
+  // screen offers a retry, so this cannot loop back into posting initData.
+  useEffect(() => {
+    setSessionLostHandler((status) => {
+      const current = latest.current;
+      if (current.status !== "ready") return;
+      setSessionToken(null);
+      setValue({
+        status: "error",
+        member: null,
+        isAdmin: false,
+        locale: current.locale,
+        timezone: null,
+        error: errorKind(status),
+        retry: open,
+      });
+    });
+    return () => setSessionLostHandler(null);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return <SessionContext value={value}>{children}</SessionContext>;
 }

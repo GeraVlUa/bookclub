@@ -1,7 +1,7 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { api, setSessionToken } from "./api/client";
+import { api, setSessionLostHandler, setSessionToken } from "./api/client";
 import { L10nProvider, useT } from "./i18n";
 import { SessionProvider, useSession } from "./session";
 import { SessionGate } from "./ui/Gate";
@@ -9,6 +9,7 @@ import { SessionGate } from "./ui/Gate";
 vi.mock("./api/client", () => ({
   api: { post: vi.fn(), get: vi.fn() },
   setSessionToken: vi.fn(),
+  setSessionLostHandler: vi.fn(),
 }));
 
 const post = vi.mocked(api.post) as unknown as ReturnType<typeof vi.fn>;
@@ -190,4 +191,48 @@ it("still opens the app when expand throws", async () => {
   };
   renderGate();
   expect(await screen.findByText("ready:Natalia:plain")).toBeInTheDocument();
+});
+
+// The token lives six hours and membership is re-checked on every request, so a session can end
+// after it opened. The client reports it; the gate must then say why, not leave her on a screen
+// whose every save fails with "check your connection".
+function lostHandler(): (status: 401 | 403) => void {
+  const calls = vi.mocked(setSessionLostHandler).mock.calls.filter(([handler]) => handler !== null);
+  return calls[calls.length - 1][0]!;
+}
+
+async function openSession() {
+  post.mockResolvedValue(answer(200, { member: MEMBER, is_admin: false, locale: "en", timezone: "UTC", token: "jwt.value" }));
+  renderGate();
+  await screen.findByText("ready:Natalia:plain");
+}
+
+it("shows the left-the-club screen when the session is lost to a 403, and drops the token", async () => {
+  await openSession();
+  act(() => lostHandler()(403));
+  expect(await screen.findByRole("heading", { name: /This app is for club members/ })).toBeInTheDocument();
+  expect(screen.queryByRole("button")).not.toBeInTheDocument(); // opening again cannot fix it
+  expect(setSessionToken).toHaveBeenLastCalledWith(null);
+});
+
+it("shows the could-not-confirm screen when the session is lost to a 401", async () => {
+  await openSession();
+  act(() => lostHandler()(401));
+  expect(await screen.findByRole("heading", { name: /We could not confirm who you are/ })).toBeInTheDocument();
+});
+
+it("does not post initData again when the session is lost: no loop", async () => {
+  await openSession();
+  act(() => lostHandler()(401));
+  act(() => lostHandler()(403)); // a second report while already in error changes nothing
+  await screen.findByRole("heading", { name: /We could not confirm who you are/ });
+  expect(post).toHaveBeenCalledTimes(1);
+});
+
+it("ignores a loss reported before the session opened", async () => {
+  post.mockImplementation(() => new Promise(() => {})); // never answers
+  renderGate();
+  await screen.findByText("Loading…");
+  act(() => lostHandler()(403));
+  expect(screen.getByText("Loading…")).toBeInTheDocument();
 });
