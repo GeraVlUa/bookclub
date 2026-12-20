@@ -28,6 +28,7 @@ function reading(
     others?: Row[];
     group?: string | null;
     discussion?: string | null;
+    status?: string;
   } = {},
 ) {
   const id = over.id ?? 9;
@@ -39,7 +40,7 @@ function reading(
       starts_on: "2027-01-06",
       ends_on: "2027-02-03",
       discussion_at: over.discussion ?? null,
-      status: "active",
+      status: over.status ?? "active",
       announced: true,
     },
     book: book(over.book),
@@ -105,7 +106,7 @@ it("shows my page and everyone else's", async () => {
   expect(await screen.findByRole("heading", { name: "Двір розколотої гармонії" })).toBeInTheDocument();
   expect(screen.getByText("Сара Дж. Маас")).toBeInTheDocument();
   expect(screen.getByText("page 213 of 368")).toBeInTheDocument();
-  expect(screen.getByTestId("my-pct")).toHaveTextContent("57%"); // 57.88 is not yet 58
+  expect(screen.getByTestId("my-pct")).toHaveTextContent("58%"); // 57.88 rounds, as the mockup shows
   const rows = screen.getAllByRole("listitem");
   expect(rows.map((r) => r.textContent)).toEqual([
     expect.stringContaining("Катя"),
@@ -114,7 +115,7 @@ it("shows my page and everyone else's", async () => {
     expect.stringContaining("Юля"),
   ]);
   expect(within(rows[1]).getByText("89%")).toBeInTheDocument();
-  expect(within(rows[2]).getByText("57%")).toBeInTheDocument();
+  expect(within(rows[2]).getByText("58%")).toBeInTheDocument();
   expect(screen.getByText("club at 66%")).toBeInTheDocument();
   expect(screen.getByTestId("pace-tick")).toHaveStyle({ left: "66%" });
 });
@@ -143,8 +144,60 @@ it("stacks a second parallel reading below the first", async () => {
   const first = await screen.findByRole("heading", { name: "Двір розколотої гармонії" });
   const second = screen.getByRole("heading", { name: "Вчорашня" }); // the cover repeats the title
   expect(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(screen.getByText("group фентезі")).toBeInTheDocument();
+  expect(screen.getByText('group "фентезі"')).toBeInTheDocument();
   expect(screen.getAllByRole("article")).toHaveLength(2);
+});
+
+it("never lets a nearly finished book read as 100%", async () => {
+  renderReading([reading({ mine: { pct: "99.60", page: 367 } })]);
+  expect(await screen.findByTestId("my-pct")).toHaveTextContent("99%");
+});
+
+it("does not announce a planned reading as being read now", async () => {
+  renderReading([reading({ status: "planned" })]);
+  expect(await screen.findByText("starts Jan 6")).toBeInTheDocument();
+  expect(screen.queryByText("reading together now")).not.toBeInTheDocument();
+  // The server takes pages on a planned reading (early starters), so the button stays.
+  expect(screen.getByRole("button", { name: /I'm on page/ })).toBeInTheDocument();
+});
+
+it("says «починаємо» in Ukrainian for a planned reading", async () => {
+  renderReading([reading({ status: "planned" })], "uk");
+  expect(await screen.findByText(/^починаємо /)).toBeInTheDocument();
+  expect(screen.queryByText("зараз читаємо разом")).not.toBeInTheDocument();
+});
+
+it("shows her own row when she is the only one who has joined", async () => {
+  renderReading([reading({ others: [] })]);
+  const rows = await screen.findAllByRole("listitem");
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toHaveTextContent("You");
+  expect(rows[0]).toHaveTextContent("58%");
+  expect(screen.getByText("1 reader")).toBeInTheDocument();
+});
+
+it("gives her own avatar a letter, like everyone else's", async () => {
+  renderReading([reading({ others: CLUB })], "uk");
+  const mine = (await screen.findAllByRole("listitem")).find((r) => r.textContent?.includes("Ти"))!;
+  expect(mine).toHaveTextContent("Я");
+});
+
+it("keeps the list and says so quietly when a refresh fails after a save", async () => {
+  renderReading([reading()]);
+  fireEvent.click(await screen.findByRole("button", { name: /I'm on page/ }));
+  get.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  fireEvent.click(screen.getByRole("button", { name: /^223$/ }));
+  expect(await screen.findByRole("status")).toHaveTextContent("Could not refresh");
+  expect(screen.getByRole("heading", { name: "Двір розколотої гармонії" })).toBeInTheDocument();
+  expect(screen.queryByText(/Could not load/)).not.toBeInTheDocument();
+});
+
+it("moves focus into the sheet when it opens, and Escape closes it", async () => {
+  renderReading([reading()]);
+  fireEvent.click(await screen.findByRole("button", { name: /I'm on page/ }));
+  expect(screen.getByLabelText("Page")).toHaveFocus();
+  fireEvent.keyDown(screen.getByLabelText("Page"), { key: "Escape" });
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
 it("puts the reading she is in above one she has not joined, whatever order the server sent", async () => {
@@ -291,6 +344,7 @@ it("shows a loading state, then an error with a way to try again", async () => {
   renderReading([reading()]);
   expect(screen.getByRole("main")).toHaveAttribute("aria-busy", "true");
   expect(await screen.findByRole("alert")).toHaveTextContent("Could not load");
+  expect(screen.getByRole("main")).not.toHaveAttribute("role"); // the landmark survives
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByRole("heading", { name: "Двір розколотої гармонії" })).toBeInTheDocument();
 });
@@ -313,7 +367,7 @@ it("fetches the cover through the API client when the book has one", async () =>
 it("shows content exactly as entered, in either language, and translates only the interface", async () => {
   const long = "Дуже довга назва групи, яка не вміщається в один рядок і все одно має бути видно повністю";
   renderReading([reading({ group: long, joined: false, mine: null, pace: null })], "uk");
-  expect(await screen.findByText(`група ${long}`)).toBeInTheDocument();
+  expect(await screen.findByText(`група «${long}»`)).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Двір розколотої гармонії" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Долучитись" })).toBeInTheDocument();
 });
@@ -362,7 +416,7 @@ it("gives nothing that carries words a fixed pixel width", () => {
   );
   expect(ours.length).toBeGreaterThan(10); // the premise: the rules were found and read
   const offenders = ours.filter(({ selector, body }) => {
-    const fixed = /(^|[;\s])(width|height|min-width)\s*:\s*[\d.]+px/.test(body);
+    const fixed = /(^|[;\s])((min-|max-)?(width|height))\s*:\s*[\d.]+px/.test(body);
     const allowed = selector.split(",").every((s) => isAllowed(s.trim()));
     return fixed && !allowed;
   });

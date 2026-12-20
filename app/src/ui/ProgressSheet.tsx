@@ -120,6 +120,7 @@ export function ProgressSheet({
           min={1}
           max={max}
           step={1}
+          autoFocus
           value={typed}
           aria-invalid={showInvalid}
           onChange={(e) => setTyped(e.target.value)}

@@ -18,8 +18,8 @@ const AVATAR_COLOURS = ["#F7B9CE", "#FBD9E3", "#F2C6D6", "#F7C9D8"];
 
 const pctOf = (progress: Progress | null | undefined) => (progress ? Number(progress.pct) : 0);
 const isFinished = (progress: Progress | null | undefined) => pctOf(progress) >= 100;
-/** Whole percent, rounded down: 99.6 must not read as 100 while the book is still open. */
-const wholePct = (pct: number) => Math.floor(pct);
+/** Whole percent, rounded; capped at 99 below the end, so 99.6 never reads as finished while the book is open. */
+const wholePct = (pct: number) => (pct >= 100 ? 100 : Math.min(99, Math.round(pct)));
 
 function failureOf(status: number | undefined): SaveFailure {
   if (status === 409) return "closed";
@@ -27,7 +27,7 @@ function failureOf(status: number | undefined): SaveFailure {
   return "generic";
 }
 
-type Loaded = { status: "loading" } | { status: "error" } | { status: "ready"; readings: HomeReading[] };
+type Loaded = { status: "loading" } | { status: "error" } | { status: "ready"; readings: HomeReading[]; stale: boolean };
 
 export function Reading() {
   const t = useT();
@@ -39,9 +39,16 @@ export function Reading() {
   const load = useCallback(async () => {
     try {
       const { data } = await api.get("/api/home");
-      setHome(data ? { status: "ready", readings: data.readings } : { status: "error" });
+      // A failed refresh keeps what she was looking at: the list is only stale, not gone.
+      setHome((prev) =>
+        data
+          ? { status: "ready", readings: data.readings, stale: false }
+          : prev.status === "ready"
+            ? { ...prev, stale: true }
+            : { status: "error" },
+      );
     } catch {
-      setHome({ status: "error" });
+      setHome((prev) => (prev.status === "ready" ? { ...prev, stale: true } : { status: "error" }));
     }
   }, []);
   useEffect(() => {
@@ -88,8 +95,8 @@ export function Reading() {
   }
   if (home.status === "error") {
     return (
-      <main className="reading notice" role="alert">
-        <p>{t("reading-load-failed")}</p>
+      <main className="reading notice">
+        <p role="alert">{t("reading-load-failed")}</p>
         <button
           type="button"
           className="btn"
@@ -118,6 +125,11 @@ export function Reading() {
             <b>{t("reading-empty-title")}</b>
             <p>{t("reading-empty-body")}</p>
           </div>
+        )}
+        {home.stale && (
+          <p className="hint problem" role="status">
+            {t("reading-stale")}
+          </p>
         )}
         {joinFailed && (
           <p className="hint problem" role="alert">
@@ -156,16 +168,17 @@ export function Reading() {
   );
 }
 
+/** A plain date, not an instant: built at local midnight so no time zone can move it a day. */
+function formatDay(locale: string, iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(new Date(y, m - 1, d));
+}
+
 function Dates({ item }: { item: HomeReading }) {
   const t = useT();
   const { locale, timezone } = useSession();
   const { starts_on, ends_on, discussion_at } = item.reading;
-  const day = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" });
-  // A plain date, not an instant: built at local midnight so no time zone can move it a day.
-  const plain = (iso: string) => {
-    const [y, m, d] = iso.split("-").map(Number);
-    return day.format(new Date(y, m - 1, d));
-  };
+  const plain = (iso: string) => formatDay(locale, iso);
   const when = discussion_at
     ? new Intl.DateTimeFormat(locale, {
         day: "numeric",
@@ -188,6 +201,7 @@ function Dates({ item }: { item: HomeReading }) {
 
 function JoinedCard({ item, first, onLog }: { item: HomeReading; first: boolean; onLog: () => void }) {
   const t = useT();
+  const { locale } = useSession();
   const { book, reading } = item;
   const titleId = `reading-${reading.id}-title`;
   const pct = pctOf(item.my_progress);
@@ -196,7 +210,11 @@ function JoinedCard({ item, first, onLog }: { item: HomeReading; first: boolean;
 
   return (
     <article className="card reading-card" aria-labelledby={titleId}>
-      <p className="reading-banner">{t(first ? "reading-banner" : "reading-banner-parallel")}</p>
+      <p className="reading-banner">
+        {reading.status === "planned" && reading.starts_on
+          ? t("reading-banner-planned", { start: formatDay(locale, reading.starts_on) })
+          : t(first ? "reading-banner" : "reading-banner-parallel")}
+      </p>
       <div className="reading-top">
         <Cover bookId={book.id} hasCover={book.has_cover} title={book.title} />
         <div className="reading-info">
@@ -237,7 +255,6 @@ function Readers({ item }: { item: HomeReading }) {
   const t = useT();
   const { member } = useSession();
   const [all, setAll] = useState(false);
-  if (item.others.length === 0) return null;
 
   const rows = [
     { key: -1, name: t("reading-you"), progress: item.my_progress, mine: true, photo: null as string | null, id: member?.id ?? 0 },
@@ -262,7 +279,7 @@ function Readers({ item }: { item: HomeReading }) {
                 aria-hidden="true"
                 style={r.mine ? undefined : { background: AVATAR_COLOURS[r.id % AVATAR_COLOURS.length] }}
               >
-                {r.mine ? "" : initial(r.name)}
+                {r.mine ? t("reading-you-initial") : initial(r.name)}
               </span>
             )}
             <span className="reading-name">{r.name}</span>
