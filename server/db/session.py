@@ -14,7 +14,7 @@ from server.config import get_settings
 # Built on first use, not at import: importing this module must not need settings.
 @lru_cache
 def get_engine() -> AsyncEngine:
-    return create_async_engine(get_settings().database_url)
+    return create_async_engine(get_settings().database_url.get_secret_value())
 
 
 @lru_cache

@@ -37,7 +37,7 @@ def issue_token(settings: Settings, member: Member) -> str:
         "club_id": member.club_id,
         "exp": int(time.time()) + TOKEN_TTL_SECONDS,
     }
-    return jwt.encode(claims, settings.jwt_secret, algorithm=JWT_ALGORITHM)
+    return jwt.encode(claims, settings.jwt_secret.get_secret_value(), algorithm=JWT_ALGORITHM)
 
 
 def resolve_identity(init_data: str, settings: Settings) -> TelegramUser:
@@ -52,7 +52,7 @@ def resolve_identity(init_data: str, settings: Settings) -> TelegramUser:
         if user is not None:
             return user
     try:
-        return parse_init_data(init_data, settings.bot_token)
+        return parse_init_data(init_data, settings.bot_token.get_secret_value())
     except InvalidInitData:
         raise HTTPException(status_code=401, detail="invalid initData") from None
 

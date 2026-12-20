@@ -26,7 +26,8 @@ async def lifespan(app: FastAPI):
         if bot is not None:
             if settings.env == "production":
                 await bot.set_webhook(
-                    f"{settings.public_url}/tg/webhook", secret_token=settings.webhook_secret
+                    f"{settings.public_url}/tg/webhook",
+                    secret_token=settings.webhook_secret.get_secret_value(),
                 )
             else:
                 # Development: long polling, so the bot needs no public URL.

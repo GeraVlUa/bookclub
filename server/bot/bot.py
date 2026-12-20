@@ -21,7 +21,7 @@ dispatcher.include_router(router)
 
 @lru_cache
 def get_bot() -> Bot:
-    return Bot(get_settings().bot_token)
+    return Bot(get_settings().bot_token.get_secret_value())
 
 
 async def run_polling(bot: Bot, dp: Dispatcher) -> None:

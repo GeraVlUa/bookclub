@@ -19,7 +19,7 @@ async def telegram_webhook(request: Request) -> dict:
     supplied = request.headers.get(SECRET_HEADER, "")
     # Constant-time comparison: the header is a shared secret. Bytes, so a non-ASCII
     # header is a plain mismatch rather than a TypeError.
-    if not hmac.compare_digest(supplied.encode(), get_settings().webhook_secret.encode()):
+    if not hmac.compare_digest(supplied.encode(), get_settings().webhook_secret.get_secret_value().encode()):
         raise HTTPException(status_code=403)
 
     # Built only after the secret check, so an unauthenticated request constructs nothing.

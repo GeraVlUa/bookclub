@@ -24,7 +24,7 @@ async def current_member(
     try:
         claims = jwt.decode(
             token,
-            settings.jwt_secret,
+            settings.jwt_secret.get_secret_value(),
             algorithms=[JWT_ALGORITHM],
             options={"require": ["exp", "member_id", "club_id"]},
         )
