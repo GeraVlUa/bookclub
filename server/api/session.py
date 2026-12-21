@@ -1,7 +1,9 @@
-"""POST /api/session and the dependency every later endpoint uses to learn who is calling.
+"""Opening the app: choose a club, then get a club-scoped session.
 
-`initData` is a credential on this one endpoint only, presented once per entry into the app.
-Everything after it carries the short-lived JWT issued here as `Authorization: Bearer <token>`.
+`initData` is a credential here only. The first call lists what the person may enter: clubs
+whose bot installation is active and where Telegram says she is a member, plus pending chats
+only where Telegram says she is an admin. Selecting a configured club re-checks membership and
+issues the short-lived JWT every later endpoint takes as `Authorization: Bearer <token>`.
 """
 
 import logging
@@ -9,32 +11,41 @@ import time
 
 import jwt
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from server.auth.dev_user import fake_user
 from server.auth.init_data import InvalidInitData, TelegramUser, parse_init_data
 from server.auth.membership import has_access, is_admin
 from server.config import Settings, get_settings
-from server.db.models import Club, Member
-from server.db.queries.members import upsert_member
+from server.db.models import ChatInstallation, Club, ClubUser, User
+from server.db.queries.clubs import active_club_for_selection
+from server.db.queries.installations import active_installations
+from server.db.queries.users import upsert_club_user, upsert_user
 from server.db.session import get_session
 from server.i18n import resolve_locale
-from server.schemas.member import MemberOut, SessionRequest, SessionResponse
+from server.schemas.user import (
+    ChooserResponse,
+    ClubOption,
+    ClubOut,
+    SelectClubRequest,
+    SessionRequest,
+    SessionResponse,
+    UserOut,
+)
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api")
+router = APIRouter(tags=["session"])
 
 TOKEN_TTL_SECONDS = 6 * 60 * 60
 JWT_ALGORITHM = "HS256"
 
 
-def issue_token(settings: Settings, member: Member) -> str:
+def issue_token(settings: Settings, user: User, club_id: int) -> str:
     claims = {
-        "sub": str(member.id),
-        "member_id": member.id,
-        "club_id": member.club_id,
+        "sub": str(user.id),
+        "user_id": user.id,
+        "club_id": club_id,
         "exp": int(time.time()) + TOKEN_TTL_SECONDS,
     }
     return jwt.encode(claims, settings.jwt_secret.get_secret_value(), algorithm=JWT_ALGORITHM)
@@ -57,35 +68,59 @@ def resolve_identity(init_data: str, settings: Settings) -> TelegramUser:
         raise HTTPException(status_code=401, detail="invalid initData") from None
 
 
-async def club_for_new_sessions(session: AsyncSession) -> Club:
-    # One club for now (design doc, decision 3: club_id everywhere is preparation, not a
-    # feature). The club is whichever the bot was first added to.
-    club = await session.scalar(select(Club).order_by(Club.id).limit(1))
-    if club is None:
-        raise HTTPException(status_code=503, detail="the bot has not been added to a club yet")
-    return club
+async def session_payload(
+    settings: Settings, user: User, club: Club, club_user: ClubUser
+) -> SessionResponse:
+    return SessionResponse(
+        user=UserOut.model_validate(user),
+        club=ClubOut.model_validate(club),
+        # From Telegram, never from anything the client sent. The development fake user gets
+        # no special treatment: it is an admin only if Telegram says its id is one.
+        is_admin=await is_admin(club, user.tg_user_id),
+        locale=resolve_locale(club_user.locale, club.locale),
+        timezone=club.timezone,
+        token=issue_token(settings, user, club.id),
+    )
 
 
-@router.post("/session", response_model=SessionResponse)
-async def create_session(
+@router.post("/session", response_model=ChooserResponse)
+async def choose_club(
     body: SessionRequest,
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
+) -> ChooserResponse:
+    """What this person may enter. Pending chats appear only to their current Telegram admins."""
+    identity = resolve_identity(body.init_data, settings)
+    options: list[ClubOption] = []
+    for installation in await active_installations(session):
+        if installation.club_id is None:
+            probe = Club(tg_chat_id=installation.tg_chat_id, title=installation.title)
+            if await is_admin(probe, identity.id):
+                options.append(
+                    ClubOption(kind="pending", id=installation.id, title=installation.title)
+                )
+            continue
+        club = await session.get(Club, installation.club_id)
+        if club is not None and await has_access(club, identity.id):
+            options.append(ClubOption(kind="club", id=club.id, title=club.title))
+    return ChooserResponse(options=options)
+
+
+@router.post("/session/club", response_model=SessionResponse)
+async def select_club(
+    body: SelectClubRequest,
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
 ) -> SessionResponse:
-    user = resolve_identity(body.init_data, settings)
-    club = await club_for_new_sessions(session)
-    # Before the upsert, so a stranger's row is never written. 403, not 401: she authenticated
+    identity = resolve_identity(body.init_data, settings)
+    club = await active_club_for_selection(session, body.club_id)
+    if club is None:
+        raise HTTPException(status_code=404, detail="no such club")
+    # Before the upserts, so a stranger's row is never written. 403, not 401: she authenticated
     # fine, she is just not in the club.
-    if not await has_access(club, user.id):
+    if not await has_access(club, identity.id):
         raise HTTPException(status_code=403, detail="not a member of the club")
-    member = await upsert_member(session, club.id, user)
+    user = await upsert_user(session, identity)
+    club_user = await upsert_club_user(session, club.id, user.id)
     await session.commit()
-    return SessionResponse(
-        member=MemberOut.model_validate(member),
-        # From Telegram, never from anything the client sent. The development fake user gets
-        # no special treatment: it is an admin only if Telegram says its id is one.
-        is_admin=await is_admin(club, member.tg_user_id),
-        locale=resolve_locale(member.locale, club.locale),
-        timezone=club.timezone,
-        token=issue_token(settings, member),
-    )
+    return await session_payload(settings, user, club, club_user)

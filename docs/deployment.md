@@ -46,9 +46,9 @@ thing to fix first, not the architecture.
 **Source:** `app/` in this repository — React + Vite, same repo as the Python server, with its
 request and response types generated from the server's OpenAPI schema.
 
-**In production it is not a service.** The Dockerfile builds it in a Node stage and copies the
-output into the Python image, where FastAPI serves it with `StaticFiles`. There is no separate
-deployment, no second domain, no CDN account.
+**In production it is not a service.** The root `../infrastructure/Dockerfile` builds it in a Node stage and
+copies the output into the Python runtime image, where FastAPI serves it with `StaticFiles`.
+There is no separate deployment, no second domain, no CDN account.
 
 Route order inside the app matters, because the front end gets the catch-all:
 
@@ -125,12 +125,15 @@ in the repository:
 |---|---|
 | `BOT_TOKEN` | the production bot, from BotFather |
 | `WEBHOOK_SECRET` | the `secret_token` passed to `setWebhook` |
-| `DATABASE_URL` | the managed Postgres connection string |
+| `DATABASE_URL` | the managed Postgres connection string (`postgresql+asyncpg://…`) |
 | `PUBLIC_URL` | the host's own address, used to build `startapp` links |
 | `JWT_SECRET` | signs the short-lived session token |
 
 `DATABASE_URL` needs the async driver (`postgresql+asyncpg://…`), not the bare `postgresql://`
 that most providers hand you. It is a five-minute confusion that happens to everyone once.
+Production sets it explicitly. Local development does not: `docker-compose.yml` computes it for
+the `python` service from the database variables and points it at the `pgsql` service, with
+defaults for the user, password and database name.
 
 The production bot token should not exist on the development machine at all. See
 `docs/local-dev.md` for why the two bots stay apart.
@@ -138,12 +141,13 @@ The production bot token should not exist on the development machine at all. See
 ## Deploying
 
 Push to `main` → build → run `alembic upgrade head` → start the new container → switch traffic.
-Both Fly.io and Railway do this from a Dockerfile with no extra tooling, so the deploy pipeline
-is a Dockerfile and a GitHub Action.
+Both Fly.io and Railway do this from the root `../infrastructure/Dockerfile` with no extra tooling, so the deploy
+pipeline is a Dockerfile and a GitHub Action.
 
-The Dockerfile is two-stage: a Node stage that runs `vite build`, and a Python stage that
-installs dependencies and copies the built assets in. The Node toolchain does not ship to
-production.
+The root `../infrastructure/Dockerfile` is multi-stage: a Node stage that runs `vite build`, and a Python runtime
+stage that installs dependencies and copies the built assets in from the Node stage. The Node
+toolchain does not ship to production. The development images under `infrastructure/` are only
+for local development; production builds the root `../infrastructure/Dockerfile`.
 
 Migrations run before the new container takes traffic, and must be backwards compatible with
 the version still serving: add columns, do not rename them in the same release. At this scale a
@@ -201,8 +205,8 @@ splits one deploy into two and adds a CORS seam where there is none today.
 Fly.io and Railway both fit. Fly.io is cheaper at the small end, fits inside its own monthly
 credit at this size (see *Running it for nothing*), and its always-on machines suit a process
 that must hold a webhook and run cron; Railway is simpler to operate and its Postgres is easier
-to click through. The decision does not affect any application code — it changes a Dockerfile
-target and a deploy workflow — so it is deliberately left to stage 0.
+to click through. The decision does not affect any application code — it changes deployment
+configuration and a deploy workflow — so it is deliberately left to stage 0.
 
 ## How you find out something is wrong
 

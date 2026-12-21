@@ -1,7 +1,8 @@
-"""Everything under /api/admin. Each endpoint declares `require_admin` itself: rights are
-re-read from Telegram on every call, never inferred from being under this prefix.
+"""Route machinery shared by the API: the upload body limit.
 
-This package also holds the upload body limit the admin routes share."""
+Every route that accepts a body uses `BoundedRoute`; Starlette parses a multipart upload to a
+temporary file before the endpoint runs, so the limit has to stop the read itself.
+"""
 
 from fastapi import HTTPException, Request
 from fastapi.routing import APIRoute

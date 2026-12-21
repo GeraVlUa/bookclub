@@ -9,10 +9,9 @@ from server.config import get_settings
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter()
+router = APIRouter(tags=["webhook"])
 
 SECRET_HEADER = "X-Telegram-Bot-Api-Secret-Token"
-
 
 @router.post("/tg/webhook")
 async def telegram_webhook(request: Request) -> dict:

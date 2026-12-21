@@ -8,5 +8,5 @@ class BookOut(BaseModel):
     title: str
     author: str | None
     pages: int | None
-    # The cover itself is at GET /api/covers/{id}; this says whether there is one to ask for.
+    # The cover itself is at GET /api/books/{id}/cover; this says whether there is one to ask for.
     has_cover: bool

@@ -285,7 +285,9 @@ on every entry into the app (Telegram issues a fresh one each time anyway).
 
 The bot is deliberately dumb. It does four things:
 
-1. **`/start`** in a private chat — a greeting and a button that opens the app.
+1. **`/start` and `/help`** in a private chat — a greeting or help text with a button that opens
+   the app. The bot's persistent menu button (`MenuButtonWebApp`) opens the same app, and its
+   command menu includes only `/start` and `/help`; group chats keep no command menu.
 2. **Added to a group** — if whoever added it is an admin, register the club (`tg_chat_id`) and
    post the setup message: a language picker and a timezone prompt. Until the language is
    chosen the club runs in English. An admin can change both later from the admin section.

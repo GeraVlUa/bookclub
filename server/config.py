@@ -31,6 +31,13 @@ class Settings(BaseSettings):
     run_bot: bool = True
     # The Vite build output. Absent in development, where Vite serves the app itself.
     static_dir: Path = Path("app/dist")
+    # Optional: mirror requests and server errors into this file as well as stdout.
+    # Compose mounts ./logs into /app/logs, so the default `logs/app.log` lands on the host.
+    log_file: Path | None = None
+    # LOG_REQUEST=true logs the full URL and raw payload of every incoming request. Useful for
+    # local debugging, but payloads can contain initData and private notes: keep it off in
+    # production and turn it on only while debugging.
+    log_request: bool = False
 
     @field_validator("webhook_secret")
     @classmethod

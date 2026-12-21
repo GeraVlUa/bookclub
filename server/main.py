@@ -1,23 +1,27 @@
 import asyncio
+import logging
+import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import FileResponse, JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from server.api.admin.books import router as books_router
-from server.api.admin.readings import router as readings_router
-from server.api.covers import router as covers_router
-from server.api.home import router as home_router
-from server.api.readings import router as join_router
-from server.api.session import router as session_router
+from server.api import api_router
 from server.bot import bot as bot_module
 from server.bot.webhook import router as webhook_router
 from server.config import get_settings
+from server.logging_config import configure_file_logging
+
+request_logger = logging.getLogger("server.requests")
+request_logger.setLevel(logging.INFO)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = get_settings()
+    configure_file_logging(settings.log_file)
     polling: asyncio.Task | None = None
     bot = None
     if settings.run_bot:
@@ -29,6 +33,7 @@ async def lifespan(app: FastAPI):
                     f"{settings.public_url}/tg/webhook",
                     secret_token=settings.webhook_secret.get_secret_value(),
                 )
+                await bot_module.configure_bot_ui(bot)
             else:
                 # Development: long polling, so the bot needs no public URL.
                 polling = asyncio.create_task(bot_module.run_polling(bot, bot_module.dispatcher))
@@ -71,6 +76,23 @@ CONTENT_SECURITY_POLICY = "; ".join(
     ]
 )
 ALL_METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+MAX_LOGGED_BODY_BYTES = 8192
+
+
+async def _loggable_body(request: Request) -> str:
+    """Raw body for LOG_REQUEST logging, bounded and safe to put on one log line."""
+    try:
+        body = await request.body()
+    except Exception as exc:
+        return f"<unreadable body: {type(exc).__name__}>"
+    if not body:
+        return "-"
+    truncated = len(body) > MAX_LOGGED_BODY_BYTES
+    text = body[:MAX_LOGGED_BODY_BYTES].decode("utf-8", errors="replace")
+    text = text.replace("\r", "\\r").replace("\n", "\\n")
+    if truncated:
+        text += f"... [truncated, {len(body)} bytes total]"
+    return text
 
 
 def register_front_end(app: FastAPI) -> None:
@@ -105,7 +127,7 @@ def register_front_end(app: FastAPI) -> None:
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="bookclub", lifespan=lifespan)
+    app = FastAPI(title="Bookclub Hero", lifespan=lifespan)
 
     @app.middleware("http")
     async def hide_documentation_outside_development(request: Request, call_next):
@@ -130,13 +152,76 @@ def create_app() -> FastAPI:
             response.headers["Content-Security-Policy"] = CONTENT_SECURITY_POLICY
         return response
 
+    @app.exception_handler(StarletteHTTPException)
+    async def log_http_error(request: Request, exc: StarletteHTTPException):
+        # The status alone (e.g. 401) does not say why the request was refused. The detail is
+        # already returned to the caller; log it too, but never the request body or initData.
+        request_logger.info(
+            "%s %s -> %d: %s",
+            request.method,
+            request.url.path,
+            exc.status_code,
+            exc.detail,
+        )
+        return await http_exception_handler(request, exc)
+
+    @app.middleware("http")
+    async def log_requests(request: Request, call_next):
+        # With LOG_REQUEST=true, the log line also carries the full URL and raw request body.
+        # That can contain initData and private user content, so it is off by default and a
+        # local debugging switch; without it only method, path, status and duration are logged.
+        settings = get_settings()
+        detail = settings.log_request
+        started = time.perf_counter()
+        payload = await _loggable_body(request) if detail else None
+        client = request.client.host if request.client else "-"
+        target = str(request.url) if detail else request.url.path
+        try:
+            response = await call_next(request)
+        except Exception:
+            elapsed_ms = (time.perf_counter() - started) * 1000
+            if detail:
+                request_logger.exception(
+                    "%s %s %s payload=%s -> 500 in %.1fms (unhandled)",
+                    client,
+                    request.method,
+                    target,
+                    payload,
+                    elapsed_ms,
+                )
+            else:
+                request_logger.exception(
+                    "%s %s %s -> 500 in %.1fms (unhandled)",
+                    client,
+                    request.method,
+                    target,
+                    elapsed_ms,
+                )
+            raise
+        elapsed_ms = (time.perf_counter() - started) * 1000
+        if detail:
+            request_logger.info(
+                "%s %s %s payload=%s -> %d in %.1fms",
+                client,
+                request.method,
+                target,
+                payload,
+                response.status_code,
+                elapsed_ms,
+            )
+        else:
+            request_logger.info(
+                "%s %s %s -> %d in %.1fms",
+                client,
+                request.method,
+                target,
+                response.status_code,
+                elapsed_ms,
+            )
+        return response
+
     app.include_router(webhook_router)
-    app.include_router(session_router)
-    app.include_router(books_router)
-    app.include_router(readings_router)
-    app.include_router(covers_router)
-    app.include_router(home_router)
-    app.include_router(join_router)
+    app.include_router(api_router)
 
     @app.get("/health")
     async def health() -> dict[str, str]:

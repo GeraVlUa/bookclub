@@ -1,5 +1,5 @@
 from aiogram import F, Router
-from aiogram.filters import CommandStart
+from aiogram.filters import Command, CommandStart
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message, WebAppInfo
 
 from server.bot.setup import router as setup_router
@@ -10,13 +10,10 @@ router = Router(name="private")
 router.include_router(setup_router)
 
 
-@router.message(CommandStart(), F.chat.type == "private")
-async def start(message: Message) -> None:
+def _open_app_keyboard(locale: str) -> InlineKeyboardMarkup:
     # web_app buttons are valid only in a private chat; a group message must use a
     # plain url button instead, so this keyboard is deliberately not shared.
-    # No member or club is known yet at this point, hence the default locale.
-    locale = resolve_locale(None, None)
-    keyboard = InlineKeyboardMarkup(
+    return InlineKeyboardMarkup(
         inline_keyboard=[
             [
                 InlineKeyboardButton(
@@ -26,4 +23,16 @@ async def start(message: Message) -> None:
             ]
         ]
     )
-    await message.answer(t(locale, "start-greeting"), reply_markup=keyboard)
+
+
+@router.message(CommandStart(), F.chat.type == "private")
+async def start(message: Message) -> None:
+    # No member or club is known yet at this point, hence the default locale.
+    locale = resolve_locale(None, None)
+    await message.answer(t(locale, "start-greeting"), reply_markup=_open_app_keyboard(locale))
+
+
+@router.message(Command("help"), F.chat.type == "private")
+async def help_command(message: Message) -> None:
+    locale = resolve_locale(None, None)
+    await message.answer(t(locale, "help-message"), reply_markup=_open_app_keyboard(locale))

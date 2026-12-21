@@ -49,16 +49,49 @@ class Club(Base):
     created_at: Mapped[datetime] = _created_at()
 
 
-class Member(Base):
-    __tablename__ = "members"
-    __table_args__ = (UniqueConstraint("club_id", "tg_user_id"),)
+class ChatInstallation(Base):
+    """A Telegram group the bot was added to.
+
+    `club_id` is null until a group admin sets the club up in the mini app. The row survives the
+    bot being removed (`removed_at` is set) so that adding it back reconnects the same club and
+    keeps its history.
+    """
+
+    __tablename__ = "chat_installations"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    club_id: Mapped[int] = mapped_column(ForeignKey("clubs.id"))
-    tg_user_id: Mapped[int] = mapped_column(BigInteger)
+    tg_chat_id: Mapped[int] = mapped_column(BigInteger, unique=True)
+    title: Mapped[str] = mapped_column(String)
+    club_id: Mapped[int | None] = mapped_column(ForeignKey("clubs.id"), unique=True)
+    installed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class User(Base):
+    """A person, global across clubs: one row per Telegram account."""
+
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tg_user_id: Mapped[int] = mapped_column(BigInteger, unique=True)
     first_name: Mapped[str] = mapped_column(String)
     username: Mapped[str | None] = mapped_column(String)
     photo_url: Mapped[str | None] = mapped_column(String)
+    created_at: Mapped[datetime] = _created_at()
+
+
+class ClubUser(Base):
+    """A person's membership in one club, with the choices and markers that belong to it."""
+
+    __tablename__ = "club_users"
+
+    club_id: Mapped[int] = mapped_column(ForeignKey("clubs.id"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    # Club-scoped role, stored for future use. Authorization still comes from Telegram
+    # `getChatMember`; nothing reads this column to grant or deny access yet.
+    role: Mapped[str] = mapped_column(String, server_default="member")
     # Null means "follow the club".
     locale: Mapped[str | None] = mapped_column(String)
     dm_allowed: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
@@ -80,7 +113,7 @@ class Book(Base):
     pages: Mapped[int | None] = mapped_column()
     cover_mime: Mapped[str | None] = mapped_column(String)
     cover_bytes: Mapped[bytes | None] = mapped_column(LargeBinary)
-    added_by: Mapped[int | None] = mapped_column(ForeignKey("members.id"))
+    added_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = _created_at()
 
 
@@ -99,18 +132,18 @@ class Reading(Base):
         Enum(*READING_STATUSES, name="reading_status"), server_default="planned"
     )
     announce_message_id: Mapped[int | None] = mapped_column(BigInteger)
-    created_by: Mapped[int | None] = mapped_column(ForeignKey("members.id"))
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = _created_at()
 
 
 class Participation(Base):
     __tablename__ = "participations"
-    __table_args__ = (UniqueConstraint("reading_id", "member_id"),)
+    __table_args__ = (UniqueConstraint("reading_id", "user_id"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     club_id: Mapped[int] = mapped_column(ForeignKey("clubs.id"))
     reading_id: Mapped[int] = mapped_column(ForeignKey("readings.id"))
-    member_id: Mapped[int] = mapped_column(ForeignKey("members.id"))
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     joined_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -155,7 +188,7 @@ class Attendance(Base):
 
     club_id: Mapped[int] = mapped_column(ForeignKey("clubs.id"), primary_key=True)
     reading_id: Mapped[int] = mapped_column(ForeignKey("readings.id"), primary_key=True)
-    member_id: Mapped[int] = mapped_column(ForeignKey("members.id"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
     # Said in advance.
     state: Mapped[str] = mapped_column(Enum(*ATTENDANCE_STATES, name="attendance_state"))
     # Set by an admin after the discussion.
@@ -168,6 +201,6 @@ class Wish(Base):
     __tablename__ = "wishes"
 
     club_id: Mapped[int] = mapped_column(ForeignKey("clubs.id"), primary_key=True)
-    member_id: Mapped[int] = mapped_column(ForeignKey("members.id"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
     book_id: Mapped[int] = mapped_column(ForeignKey("books.id"), primary_key=True)
     created_at: Mapped[datetime] = _created_at()

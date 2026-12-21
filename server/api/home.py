@@ -22,8 +22,8 @@ from decimal import ROUND_HALF_UP, Decimal
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from server.api.deps import current_member
-from server.db.models import Book, Club, Member
+from server.api.deps import current_user
+from server.db.models import Book, Club, User
 from server.db.queries.progress import current_positions_by_reading, participants
 from server.db.queries.readings import home_readings
 from server.db.session import get_session
@@ -32,10 +32,10 @@ from server.schemas.book import BookOut
 from server.schemas.progress import HomeOut, HomeReading, MemberProgress, ProgressOut
 from server.schemas.reading import ReadingOut
 
-router = APIRouter(prefix="/api")
+router = APIRouter(tags=["home"])
 
 
-def _pace(positions: dict[int, Decimal], members: list[Member]) -> Decimal:
+def _pace(positions: dict[int, Decimal], members: list[User]) -> Decimal:
     """Exact mean of the current positions of those who have one; 0.00 when nobody has."""
     counted = [positions[m.id] for m in members if m.id in positions]
     if not counted:
@@ -49,8 +49,8 @@ def _progress(pct: Decimal | None, book: Book) -> ProgressOut | None:
 
 @router.get("/home", response_model=HomeOut)
 async def home(
-    caller: tuple[Member, Club] = Depends(current_member),
-    session: AsyncSession = Depends(get_session),
+        caller: tuple[User, Club] = Depends(current_user),
+        session: AsyncSession = Depends(get_session),
 ) -> HomeOut:
     me, club = caller
     rows = (await session.execute(home_readings(club.id))).all()
@@ -60,7 +60,7 @@ async def home(
 
     # Only for readings she joined: nothing about another group's people is looked at.
     joined_ids = {rid for rid, member in people if member.id == me.id}
-    others_by_reading: dict[int, list[Member]] = {rid: [] for rid in reading_ids}
+    others_by_reading: dict[int, list[User]] = {rid: [] for rid in reading_ids}
     for rid, member in people:
         if rid in joined_ids and member.id != me.id:
             others_by_reading[rid].append(member)

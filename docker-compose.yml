@@ -1,15 +1,16 @@
 services:
-  db:
+  pgsql:
     image: postgres:16
     environment:
-      POSTGRES_USER: ${DB_USERNAME:?Copy .env.example to .env first}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:?Copy .env.example to .env first}
-      POSTGRES_DB: ${DB_DATABASE:?Copy .env.example to .env first}
-      PGPORT: ${DB_PORT:-5432}
+      POSTGRES_USER: ${DB_USERNAME:-application}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-password}
+      POSTGRES_DB: ${DB_DATABASE:-application}
     volumes:
       - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB} -p $${PGPORT}"]
+      test: [ "CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}" ]
       interval: 2s
       timeout: 3s
       retries: 15
@@ -18,10 +19,12 @@ services:
     build:
       context: .
       dockerfile: infrastructure/python.Dockerfile
-      target: dev
     env_file: .env
+    environment:
+      # Built from the same DB_* variables the database uses, so the two cannot drift apart.
+      DATABASE_URL: postgresql+asyncpg://${DB_USERNAME:-application}:${DB_PASSWORD:-password}@pgsql:5432/${DB_DATABASE:-application}
     depends_on:
-      db:
+      pgsql:
         condition: service_healthy
     ports:
       - "8000:8000"
@@ -29,17 +32,17 @@ services:
       - ./server:/app/server
       - ./locales:/app/locales
       - ./tests:/app/tests
+      - ./logs:/app/logs
     networks:
-      # "default" is this project's own network, where db lives. Listing any network at
+      # "default" is this project's own network, where pgsql lives. Listing any network at
       # all opts a service out of it, so it has to be named explicitly here.
       - default
       - application-network
 
-  web:
+  node:
     build:
       context: .
-      dockerfile: infrastructure/python.Dockerfile
-      target: web-dev
+      dockerfile: infrastructure/node.Dockerfile
     environment:
       # Inside the network the API is reachable by its service name, not on localhost.
       API_URL: http://python:8000
@@ -59,7 +62,7 @@ services:
       - application-network
 
 networks:
-  # Shared with other projects on this machine. `make up` creates it if it is missing.
+  # Shared with other projects on this machine. Required: `make network` creates it if missing.
   application-network:
     external: true
 

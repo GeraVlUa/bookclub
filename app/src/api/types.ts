@@ -296,8 +296,8 @@ export interface components {
             /** Joined */
             joined: boolean;
         };
-        /** MemberOut */
-        MemberOut: {
+        /** UserOut */
+        UserOut: {
             /** Id */
             id: number;
             /** First Name */
@@ -328,8 +328,8 @@ export interface components {
             id: number;
             /** Reading Id */
             reading_id: number;
-            /** Member Id */
-            member_id: number;
+            /** User Id */
+            user_id: number;
             /**
              * Joined At
              * Format: date-time
@@ -441,7 +441,7 @@ export interface components {
         };
         /** SessionResponse */
         SessionResponse: {
-            member: components["schemas"]["MemberOut"];
+            user: components["schemas"]["UserOut"];
             /** Is Admin */
             is_admin: boolean;
             /** Locale */
