@@ -34,9 +34,6 @@ services:
       - ./tests:/app/tests
       - ./logs:/app/logs
     networks:
-      # "default" is this project's own network, where pgsql lives. Listing any network at
-      # all opts a service out of it, so it has to be named explicitly here.
-      - default
       - application-network
 
   node:
@@ -58,7 +55,6 @@ services:
       # The app imports the server's translation files from one level up.
       - ./locales:/build/locales
     networks:
-      - default
       - application-network
 
 networks:

@@ -13,7 +13,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
-from server.db.models import Book, Member, Participation, Reading
+from server.db.models import Book, User, Participation, Reading
 
 # A reading can be joined while it is ahead or under way. A finished one is history (a member
 # does not slip into a closed round) and a cancelled one is not something to read.
@@ -73,7 +73,7 @@ class Joined:
     created: bool
 
 
-async def join_reading(session: AsyncSession, member: Member, reading_id: int) -> Joined:
+async def join_reading(session: AsyncSession, member: User, reading_id: int) -> Joined:
     """Put `member` into the reading, once however many times and from however many devices.
 
     The club is the member's own, never a parameter, so she cannot be put into another club's

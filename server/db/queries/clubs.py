@@ -30,6 +30,16 @@ async def get_club_by_chat(session: AsyncSession, tg_chat_id: int) -> Club | Non
     return await session.scalar(select(Club).where(Club.tg_chat_id == tg_chat_id))
 
 
+async def active_club_for_selection(session: AsyncSession, club_id: int) -> Club | None:
+    """A club whose bot installation is currently active in its group."""
+    from server.db.models import ChatInstallation
+    return await session.scalar(
+        select(Club)
+        .join(ChatInstallation, ChatInstallation.club_id == Club.id)
+        .where(Club.id == club_id, ChatInstallation.removed_at.is_(None))
+    )
+
+
 async def set_club_locale(session: AsyncSession, club_id: int, locale: str) -> Club:
     """The caller commits and has already validated `locale`."""
     return await _set(session, club_id, locale=locale)

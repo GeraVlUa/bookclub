@@ -1,6 +1,6 @@
 # macOS
 .DS_Store
-.opencode.json
+opencode.json
 
 # IDE
 .idea/

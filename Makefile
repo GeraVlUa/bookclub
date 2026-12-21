@@ -112,12 +112,9 @@ downgrade:  ## Roll back the last migration
 psql:  ## Open a psql shell on the development database
 	$(COMPOSE) exec pgsql sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
 
-reset-db: network  ## DESTRUCTIVE: delete the database volume and start over
-	@echo "This deletes the local database and everything in it, including any books and progress you entered."
-	@printf 'Type yes to continue: ' && read answer && [ "$$answer" = "yes" ] || (echo "Left untouched." && exit 1)
+reset-db:
 	$(COMPOSE) down -v
-	$(COMPOSE) up -d pgsql
-	@echo "Fresh database. Run 'make migrate' once it is healthy."
+	make restart
 
 # --- mini app over HTTPS -------------------------------------------------------
 

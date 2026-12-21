@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from server.db.models import Book, Member, Participation, Progress, Reading
+from server.db.models import Book, User, Participation, Progress, Reading
 from server.db.queries.readings import ReadingNotFound
 from server.progress import to_pct
 
@@ -47,7 +47,7 @@ class Recorded:
 
 async def _open_participation(
     session: AsyncSession,
-    member: Member,
+    member: User,
     reading_id: int,
     statuses: tuple[str, ...],
     *,
@@ -93,7 +93,7 @@ async def _open_participation(
 
 async def record_progress(
     session: AsyncSession,
-    member: Member,
+    member: User,
     reading_id: int,
     value: Decimal,
     unit: Literal["page", "percent", "minutes"],
@@ -128,7 +128,7 @@ async def record_progress(
 
 
 async def finish_participation(
-    session: AsyncSession, member: Member, reading_id: int, rating: int | None
+    session: AsyncSession, member: User, reading_id: int, rating: int | None
 ) -> Participation:
     """Close `member`'s own book in the reading: stamp `finished_at`, keep the rating, and append
     a final 100 % row so that her position and her finish agree.
@@ -208,16 +208,16 @@ async def current_positions_by_reading(
 
 async def participants(
     session: AsyncSession, club_id: int, reading_ids: list[int]
-) -> list[tuple[int, Member]]:
+) -> list[tuple[int, User]]:
     """`(reading_id, member)` for everyone who joined one of the readings, in join order."""
     if not reading_ids:
         return []
     rows = await session.execute(
-        select(Participation.reading_id, Member)
-        .join(Member, Member.id == Participation.member_id)
+        select(Participation.reading_id, User)
+        .join(User, User.id == Participation.member_id)
         .where(
             Participation.club_id == club_id,
-            Member.club_id == club_id,
+            User.club_id == club_id,
             Participation.reading_id.in_(reading_ids),
         )
         .order_by(Participation.joined_at, Participation.id)

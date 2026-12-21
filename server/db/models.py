@@ -79,6 +79,7 @@ class User(Base):
     first_name: Mapped[str] = mapped_column(String)
     username: Mapped[str | None] = mapped_column(String)
     photo_url: Mapped[str | None] = mapped_column(String)
+    role: Mapped[str] = mapped_column(String, server_default='member')
     created_at: Mapped[datetime] = _created_at()
 
 
