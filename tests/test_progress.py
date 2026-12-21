@@ -16,7 +16,7 @@ from sqlalchemy.exc import IntegrityError
 
 from server.api.session import issue_token
 from server.config import get_settings
-from server.db.models import Book, Club, Member, Note, Participation, Progress, Reading
+from server.db.models import Book, Club, User, Note, Participation, Progress, Reading
 from server.db.queries.progress import (
     NotJoined,
     ReadingClosed,
@@ -237,7 +237,7 @@ async def test_a_planned_reading_takes_progress(api, me, maker, club):
 
 async def test_home_shows_the_recorded_position_to_her_group(api, me, maker, club, joined):
     async with maker() as session:
-        olya = Member(club_id=club.id, tg_user_id=OLYA, first_name="Оля")
+        olya = User(club_id=club.id, tg_user_id=OLYA, first_name="Оля")
         session.add(olya)
         await session.commit()
     await join(maker, club.id, joined.id, olya.id)
@@ -330,7 +330,7 @@ async def test_another_clubs_reading_is_not_found(api, me, maker, club, other_cl
     foreign = await make_reading(maker, other_club.id, (await make_book(maker, other_club.id)).id)
     # Premise: one of that club's own members, joined, records there.
     async with maker() as session:
-        zoe = Member(club_id=other_club.id, tg_user_id=900, first_name="Zoe")
+        zoe = User(club_id=other_club.id, tg_user_id=900, first_name="Zoe")
         session.add(zoe)
         await session.commit()
     await join(maker, other_club.id, foreign.id, zoe.id)
@@ -446,7 +446,7 @@ async def test_two_entries_in_one_transaction_the_later_one_is_current(maker, cl
     """Rows written in one transaction share `created_at` (Postgres `now()` is the start of the
     transaction): the later insert has to win on `id`, in the order written."""
     async with maker() as session:
-        member = await session.get(Member, await my_member_id(maker))
+        member = await session.get(User, await my_member_id(maker))
         await record_progress(session, member, joined.id, Decimal(214), "page")
         await record_progress(session, member, joined.id, Decimal(24), "page")
         await session.commit()
@@ -474,14 +474,14 @@ async def test_the_new_row_outranks_an_older_one(api, me, maker, joined):
 
 async def test_the_query_functions_signal_their_refusals_distinctly(maker, club, me, reading):
     async with maker() as session:
-        member = await session.get(Member, await my_member_id(maker))
+        member = await session.get(User, await my_member_id(maker))
         with pytest.raises(NotJoined):
             await record_progress(session, member, reading.id, Decimal(1), "page")
         with pytest.raises(ReadingNotFound):
             await record_progress(session, member, reading.id + 1000, Decimal(1), "page")
     await join(maker, club.id, reading.id, member.id)
     async with maker() as session:
-        member = await session.get(Member, member.id)
+        member = await session.get(User, member.id)
         (await session.get(Reading, reading.id)).status = "finished"
         with pytest.raises(ReadingClosed):
             await record_progress(session, member, reading.id, Decimal(1), "page")

@@ -14,7 +14,7 @@ from sqlalchemy import func, select
 
 from server.api.session import issue_token
 from server.config import get_settings
-from server.db.models import Book, Club, Member, Participation, Reading
+from server.db.models import Book, Club, User, Participation, Reading
 from tests.conftest import REQUIRED_ENV, sign_init_data
 
 ME, OLYA = 43, 101
@@ -108,7 +108,7 @@ async def participations(maker, reading_id: int | None = None) -> list[Participa
 
 async def my_member_id(maker, tg_user_id: int) -> int:
     async with maker() as session:
-        return await session.scalar(select(Member.id).where(Member.tg_user_id == tg_user_id))
+        return await session.scalar(select(User.id).where(User.tg_user_id == tg_user_id))
 
 
 def join_url(reading_id: int) -> str:
@@ -211,7 +211,7 @@ async def test_another_clubs_reading_is_not_found(api, me, maker, club, other_cl
     foreign = await make_reading(maker, other_club.id, foreign_book.id)
     # Premise: it is joinable by one of that club's own members.
     async with maker() as session:
-        zoe = Member(club_id=other_club.id, tg_user_id=900, first_name="Zoe")
+        zoe = User(club_id=other_club.id, tg_user_id=900, first_name="Zoe")
         session.add(zoe)
         await session.commit()
     zoe_headers = bearer(issue_token(get_settings(), zoe))

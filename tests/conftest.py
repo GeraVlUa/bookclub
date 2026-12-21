@@ -12,7 +12,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
-from server.db.models import Book, Member, Participation, Progress, Reading
+from server.db.models import Book, User, Participation, Progress, Reading
 
 WEBHOOK_SECRET = "test-webhook-secret-0123"
 
@@ -251,7 +251,7 @@ async def make_reading(maker, club_id: int, book_id: int, status="active") -> Re
 
 async def my_member_id(maker, tg_user_id: int = ME) -> int:
     async with maker() as session:
-        return await session.scalar(select(Member.id).where(Member.tg_user_id == tg_user_id))
+        return await session.scalar(select(User.id).where(User.tg_user_id == tg_user_id))
 
 
 async def join(maker, club_id: int, reading_id: int, member_id: int) -> Participation:

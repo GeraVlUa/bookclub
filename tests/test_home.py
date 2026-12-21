@@ -11,7 +11,7 @@ from sqlalchemy import event, select
 
 from server.api.session import issue_token
 from server.config import get_settings
-from server.db.models import Book, Club, Member, Participation, Progress, Reading
+from server.db.models import Book, Club, User, Participation, Progress, Reading
 from tests.conftest import REQUIRED_ENV, sign_init_data
 
 ME = 43
@@ -65,9 +65,9 @@ async def me(api, club):
     return caller
 
 
-async def person(maker, club_id: int, tg_user_id: int, first_name: str) -> Member:
+async def person(maker, club_id: int, tg_user_id: int, first_name: str) -> User:
     async with maker() as session:
-        row = Member(club_id=club_id, tg_user_id=tg_user_id, first_name=first_name)
+        row = User(club_id=club_id, tg_user_id=tg_user_id, first_name=first_name)
         session.add(row)
         await session.commit()
         return row

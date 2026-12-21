@@ -12,10 +12,10 @@ from PIL import Image
 from sqlalchemy import func, select
 
 from server import images, url_vetting
-from server.api.admin.books import get_image_fetcher
+from server.api.books import get_image_fetcher
 from server.api.session import issue_token
 from server.config import get_settings
-from server.db.models import Book, Club, Member
+from server.db.models import Book, Club, User
 from server.images import (
     InvalidImage,
     RemoteImageError,
@@ -112,7 +112,7 @@ async def other_club(maker, bot_session):
         row = Club(tg_chat_id=-1002, title="Another Club", locale="en")
         session.add(row)
         await session.flush()
-        person = Member(club_id=row.id, tg_user_id=900, first_name="Zoe")
+        person = User(club_id=row.id, tg_user_id=900, first_name="Zoe")
         session.add(person)
         await session.commit()
     bot_session.chat_member("administrator", chat_id=-1002, user_id=900)
@@ -163,7 +163,7 @@ async def test_a_book_belongs_to_the_admins_club_and_remembers_who_added_it(api,
     r = await api.post("/api/admin/books", data=form(), headers=admin)
     book = await db.get(Book, r.json()["id"])
     assert book.club_id == club.id
-    added_by = await db.get(Member, book.added_by)
+    added_by = await db.get(User, book.added_by)
     assert added_by.tg_user_id == ADMIN_ID
 
 

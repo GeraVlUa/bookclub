@@ -8,9 +8,9 @@ import { initial } from "../ui/initial";
 /** The "••• More" tab. Only the profile card and the admin block exist so far. */
 export function More() {
   const t = useT();
-  const { member, isAdmin } = useSession();
+  const { user, isAdmin } = useSession();
   const [creating, setCreating] = useState(false);
-  if (!member) return null;
+  if (!user) return null;
 
   // The form is a screen of its own (its own <main>), so it replaces this tab rather than nesting.
   // Admin only here as well as inside the form; the server checks every call regardless.
@@ -23,14 +23,14 @@ export function More() {
       </header>
       <div className="body">
         <div className="card profile">
-          {member.photo_url ? (
-            <img className="av" src={member.photo_url} alt="" />
+          {user.photo_url ? (
+            <img className="av" src={user.photo_url} alt="" />
           ) : (
             <span className="av" aria-hidden="true">
-              {initial(member.first_name)}
+              {initial(user.first_name)}
             </span>
           )}
-          <b className="profile-name">{member.first_name}</b>
+          <b className="profile-name">{user.first_name}</b>
         </div>
         <AdminBlock onNewReading={() => setCreating(true)} />
       </div>

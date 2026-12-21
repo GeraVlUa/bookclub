@@ -14,9 +14,9 @@ from aiogram.exceptions import (
 from aiogram.methods import GetChatMember
 from fastapi import Depends, FastAPI
 
-from server.api.deps import current_member, require_admin
+from server.api.deps import current_user, require_admin
 from server.auth.membership import has_access, is_admin
-from server.db.models import Club, Member
+from server.db.models import Club, User
 from tests.conftest import REQUIRED_ENV, sign_init_data
 
 
@@ -284,7 +284,7 @@ async def test_someone_outside_the_group_gets_no_session_and_no_row(status, admi
     assert r.status_code == 403
     assert "token" not in r.json()
     async with maker() as s:
-        assert (await s.scalars(select(Member))).all() == []
+        assert (await s.scalars(select(User))).all() == []
 
 
 async def test_a_telegram_outage_gives_no_session_and_no_row(admin_api, club, fake_api, maker):
@@ -292,7 +292,7 @@ async def test_a_telegram_outage_gives_no_session_and_no_row(admin_api, club, fa
     raw = sign_init_data({"id": 42, "first_name": "Ann"}, REQUIRED_ENV["BOT_TOKEN"])
     assert (await admin_api.post("/api/session", json={"init_data": raw})).status_code == 403
     async with maker() as s:
-        assert (await s.scalars(select(Member))).all() == []
+        assert (await s.scalars(select(User))).all() == []
 
 
 async def test_an_issued_token_stops_working_once_she_leaves_the_group(
@@ -301,7 +301,7 @@ async def test_an_issued_token_stops_working_once_she_leaves_the_group(
     from fastapi import Depends
 
     app = admin_api._transport.app
-    app.add_api_route("/api/_whoami", lambda mc=Depends(current_member): {})
+    app.add_api_route("/api/_whoami", lambda mc=Depends(current_user): {})
     fake_api.chat_member("member")
     headers = await sign_in(admin_api)
     assert (await admin_api.get("/api/_whoami", headers=headers)).status_code == 200

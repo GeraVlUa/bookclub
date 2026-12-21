@@ -14,7 +14,7 @@ from sqlalchemy import select
 
 from server.api.session import issue_token
 from server.config import get_settings
-from server.db.models import Club, Member, Participation, Progress, Reading
+from server.db.models import Club, User, Participation, Progress, Reading
 from tests.conftest import (
     ME,
     OLYA,
@@ -190,7 +190,7 @@ async def test_finishing_again_without_a_rating_keeps_the_one_she_gave(api, me, 
 
 async def test_finishing_touches_only_her_own_participation(api, me, maker, club, reading):
     async with maker() as session:
-        olya = Member(club_id=club.id, tg_user_id=OLYA, first_name="Оля")
+        olya = User(club_id=club.id, tg_user_id=OLYA, first_name="Оля")
         session.add(olya)
         await session.commit()
     # Оля's participation is the older row, so a lookup that forgot whose it is would pick hers.
@@ -321,10 +321,10 @@ async def test_a_stale_copy_of_the_participation_does_not_move_the_finish(maker,
     from server.db.queries.progress import finish_participation
 
     async with maker() as stale, maker() as other:
-        member = await stale.get(Member, await my_member_id(maker))
+        member = await stale.get(User, await my_member_id(maker))
         old = await stale.scalar(select(Participation))  # in the identity map, finished_at None
         assert old.finished_at is None
-        await finish_participation(other, await other.get(Member, member.id), joined.id, 3)
+        await finish_participation(other, await other.get(User, member.id), joined.id, 3)
         await other.commit()
         stamp = (await mine(maker, joined.id)).finished_at
         again = await finish_participation(stale, member, joined.id, 4)
@@ -343,7 +343,7 @@ async def test_a_reading_that_does_not_exist_is_not_found(api, me, joined):
 async def test_another_clubs_reading_is_not_found(api, me, maker, club, other_club):
     foreign = await make_reading(maker, other_club.id, (await make_book(maker, other_club.id)).id)
     async with maker() as session:
-        zoe = Member(club_id=other_club.id, tg_user_id=900, first_name="Zoe")
+        zoe = User(club_id=other_club.id, tg_user_id=900, first_name="Zoe")
         session.add(zoe)
         await session.commit()
     await join(maker, other_club.id, foreign.id, zoe.id)
@@ -451,7 +451,7 @@ async def test_two_finishes_at_once_write_one_final_row(maker, club, me, joined)
 
     async def tap(rating):
         async with maker() as session:
-            member = await session.get(Member, await my_member_id(maker))
+            member = await session.get(User, await my_member_id(maker))
             await finish_participation(session, member, joined.id, rating)
             await asyncio.sleep(0.2)  # hold the transaction open so the other one has to wait
             await session.commit()

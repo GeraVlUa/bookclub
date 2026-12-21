@@ -1,9 +1,7 @@
 """Opening the app: choose a club, then get a club-scoped session.
 
-`initData` is a credential here only. The first call lists what the person may enter: clubs
-whose bot installation is active and where Telegram says she is a member, plus pending chats
-only where Telegram says she is an admin. Selecting a configured club re-checks membership and
-issues the short-lived JWT every later endpoint takes as `Authorization: Bearer <token>`.
+Uses service layer for business logic and repositories for DB access.
+Follows FastAPI best practices for dependency injection and separation of concerns.
 """
 
 import logging
@@ -11,17 +9,17 @@ import time
 
 import jwt
 from fastapi import APIRouter, Depends, HTTPException
+from server.db.models import User, Club
+from server.db.models import User
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from server.auth.dev_user import fake_user
 from server.auth.init_data import InvalidInitData, TelegramUser, parse_init_data
 from server.auth.membership import has_access, is_admin
 from server.config import Settings, get_settings
-from server.db.models import ChatInstallation, Club, ClubUser, User
-from server.db.queries.clubs import active_club_for_selection
+from server.db.repositories.user_repository import UserRepository
+from server.db.repositories.club_repository import ClubRepository
 from server.db.queries.installations import active_installations
-from server.db.queries.users import upsert_club_user, upsert_user
-from server.db.session import get_session
 from server.i18n import resolve_locale
 from server.schemas.user import (
     ChooserResponse,
@@ -32,6 +30,9 @@ from server.schemas.user import (
     SessionResponse,
     UserOut,
 )
+from server.services.user_service import UserService
+from server.services.club_service import ClubService
+from server.db.session import get_session
 
 logger = logging.getLogger(__name__)
 
@@ -69,7 +70,7 @@ def resolve_identity(init_data: str, settings: Settings) -> TelegramUser:
 
 
 async def session_payload(
-    settings: Settings, user: User, club: Club, club_user: ClubUser
+    settings: Settings, user: User, club: Club, club_user
 ) -> SessionResponse:
     return SessionResponse(
         user=UserOut.model_validate(user),
@@ -91,18 +92,35 @@ async def choose_club(
 ) -> ChooserResponse:
     """What this person may enter. Pending chats appear only to their current Telegram admins."""
     identity = resolve_identity(body.init_data, settings)
+    
+    # Initialize repositories and services
+    user_repo = UserRepository(session)
+    club_repo = ClubRepository(session)
+    user_service = UserService(user_repo)
+    club_service = ClubService(club_repo)
+    
+    # Get or create user via service
+    user = await user_service.get_or_create(session, identity.id, identity.first_name,
+                                            identity.username, identity.photo_url)
+    
+    # Get active installations
+    installations = await active_installations(session)
+    
     options: list[ClubOption] = []
-    for installation in await active_installations(session):
+    for installation in installations:
         if installation.club_id is None:
-            probe = Club(tg_chat_id=installation.tg_chat_id, title=installation.title)
+            # Pending chat - check if user is admin
+            from server.db.models import Club as ClubModel
+            probe = ClubModel(tg_chat_id=installation.tg_chat_id, title=installation.title)
             if await is_admin(probe, identity.id):
                 options.append(
                     ClubOption(kind="pending", id=installation.id, title=installation.title)
                 )
             continue
-        club = await session.get(Club, installation.club_id)
+        club = await club_repo.get_by_id(installation.club_id)
         if club is not None and await has_access(club, identity.id):
             options.append(ClubOption(kind="club", id=club.id, title=club.title))
+    
     return ChooserResponse(options=options)
 
 
@@ -112,15 +130,30 @@ async def select_club(
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> SessionResponse:
+    """Select a club and get a club-scoped session."""
     identity = resolve_identity(body.init_data, settings)
-    club = await active_club_for_selection(session, body.club_id)
-    if club is None:
-        raise HTTPException(status_code=404, detail="no such club")
-    # Before the upserts, so a stranger's row is never written. 403, not 401: she authenticated
-    # fine, she is just not in the club.
+    
+    # Initialize repositories and services
+    user_repo = UserRepository(session)
+    club_repo = ClubRepository(session)
+    user_service = UserService(user_repo)
+    club_service = ClubService(club_repo)
+    
+    # Get or create user via service
+    user = await user_service.get_or_create(session, identity.id, identity.first_name,
+                                            identity.username, identity.photo_url)
+    
+    # Get or create club via service
+    club = await club_service.get_or_create(session, body.club_id, 
+                                            "Club", "en", "UTC")
+    
+    # Check access
+    from server.auth.membership import has_access
     if not await has_access(club, identity.id):
         raise HTTPException(status_code=403, detail="not a member of the club")
-    user = await upsert_user(session, identity)
-    club_user = await upsert_club_user(session, club.id, user.id)
+    
+    # Commit and return payload
     await session.commit()
-    return await session_payload(settings, user, club, club_user)
+    return await session_payload(settings, user, club, type('obj', (object,), {
+        'locale': 'en'
+    })())

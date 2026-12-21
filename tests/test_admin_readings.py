@@ -13,7 +13,7 @@ from sqlalchemy import func, select
 
 from server.api.session import issue_token
 from server.config import get_settings
-from server.db.models import Book, Club, Member, Reading
+from server.db.models import Book, Club, User, Reading
 from server.bot.announce import announce_reading
 from server.db.queries.readings import active_club_readings
 from tests.conftest import REQUIRED_ENV, sign_init_data
@@ -87,7 +87,7 @@ async def other_club(maker, bot_session):
         row = Club(tg_chat_id=-1002, title="Another Club", locale="en")
         session.add(row)
         await session.flush()
-        person = Member(club_id=row.id, tg_user_id=900, first_name="Zoe")
+        person = User(club_id=row.id, tg_user_id=900, first_name="Zoe")
         session.add(person)
         await session.commit()
     bot_session.chat_member("administrator", chat_id=-1002, user_id=900)
@@ -154,7 +154,7 @@ async def test_an_admin_creates_a_reading(api, admin, book, club, db):
     assert row.club_id == club.id
     assert row.discussion_at.utcoffset().total_seconds() == 0  # stored as an instant
     assert row.discussion_at.isoformat() == "2027-02-03T17:00:00+00:00"
-    creator = await db.get(Member, row.created_by)
+    creator = await db.get(User, row.created_by)
     assert creator.tg_user_id == ADMIN_ID
 
 

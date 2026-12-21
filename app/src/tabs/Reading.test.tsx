@@ -64,7 +64,7 @@ function renderReading(readings: ReturnType<typeof reading>[], locale = "en") {
   state.home = { readings };
   const value: SessionValue = {
     status: "ready",
-    member: { id: 7, first_name: "Наталя", username: null, photo_url: null },
+    user: { id: 7, first_name: "Наталя", username: null, photo_url: null },
     isAdmin: false,
     locale,
     timezone: "Europe/Kyiv",

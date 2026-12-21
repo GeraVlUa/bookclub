@@ -14,19 +14,19 @@ vi.mock("./api/client", () => ({
 
 const post = vi.mocked(api.post) as unknown as ReturnType<typeof vi.fn>;
 
-const MEMBER = { id: 7, first_name: "Natalia", username: null, photo_url: null };
+const USER = { id: 7, first_name: "Natalia", username: null, photo_url: null };
 
 function answer(status: number, data?: unknown) {
   return { data, response: { status } };
 }
 
 function Probe() {
-  const { status, member, isAdmin, timezone } = useSession();
+  const { status, user, isAdmin, timezone } = useSession();
   const t = useT();
   return (
     <>
       <p>
-        {status}:{member?.first_name ?? "nobody"}:{isAdmin ? "admin" : "plain"}
+        {status}:{user?.first_name ?? "nobody"}:{isAdmin ? "admin" : "plain"}
       </p>
       <p data-testid="word">{t("more-title")}</p>
       <p data-testid="zone">{timezone ?? "no zone yet"}</p>
@@ -78,7 +78,7 @@ afterEach(() => {
 
 it("posts initData once on mount, hands the token to the client and exposes the member", async () => {
   post.mockResolvedValue(
-    answer(200, { member: MEMBER, is_admin: true, locale: "en", timezone: "UTC", token: "jwt.value" }),
+    answer(200, { member: USER, is_admin: true, locale: "en", timezone: "UTC", token: "jwt.value" }),
   );
   renderGate(true); // StrictMode double-runs effects; still one request
 
@@ -89,7 +89,7 @@ it("posts initData once on mount, hands the token to the client and exposes the 
 });
 
 it("does not store the token anywhere in the browser", async () => {
-  post.mockResolvedValue(answer(200, { member: MEMBER, is_admin: false, locale: "en", timezone: "UTC", token: "jwt.value" }));
+  post.mockResolvedValue(answer(200, { member: USER, is_admin: false, locale: "en", timezone: "UTC", token: "jwt.value" }));
   renderGate();
   await screen.findByText("ready:Natalia:plain");
   expect(JSON.stringify({ ...localStorage })).not.toContain("jwt.value");
@@ -98,7 +98,7 @@ it("does not store the token anywhere in the browser", async () => {
 
 it("exposes the club's timezone from the session", async () => {
   post.mockResolvedValue(
-    answer(200, { member: MEMBER, is_admin: false, locale: "en", timezone: "Europe/Kyiv", token: "t" }),
+    answer(200, { member: USER, is_admin: false, locale: "en", timezone: "Europe/Kyiv", token: "t" }),
   );
   renderGate();
   await screen.findByText("ready:Natalia:plain");
@@ -106,7 +106,7 @@ it("exposes the club's timezone from the session", async () => {
 });
 
 it("uses the locale the server returns", async () => {
-  post.mockResolvedValue(answer(200, { member: MEMBER, is_admin: false, locale: "uk", timezone: "UTC", token: "t" }));
+  post.mockResolvedValue(answer(200, { member: USER, is_admin: false, locale: "uk", timezone: "UTC", token: "t" }));
   renderGate();
   await screen.findByText("ready:Natalia:plain");
   expect(screen.getByTestId("word")).toHaveTextContent("Ще");
@@ -127,7 +127,7 @@ it.each([
 it("shows a retry affordance when the call fails, and retrying recovers", async () => {
   post.mockRejectedValueOnce(new TypeError("network down"));
   post.mockResolvedValueOnce(
-    answer(200, { member: MEMBER, is_admin: false, locale: "en", timezone: "UTC", token: "jwt.value" }),
+    answer(200, { member: USER, is_admin: false, locale: "en", timezone: "UTC", token: "jwt.value" }),
   );
   renderGate();
 
@@ -175,7 +175,7 @@ it("shows the generic failure, not a blank page, when the Telegram script is mis
 });
 
 it("still opens the app when a chrome call throws, as on a client older than Bot API 6.9", async () => {
-  post.mockResolvedValue(answer(200, { member: MEMBER, is_admin: false, locale: "en", timezone: "UTC", token: "t" }));
+  post.mockResolvedValue(answer(200, { member: USER, is_admin: false, locale: "en", timezone: "UTC", token: "t" }));
   window.Telegram!.WebApp!.setHeaderColor = () => {
     throw new Error("WebAppHeaderColorKeyInvalid");
   };
@@ -185,7 +185,7 @@ it("still opens the app when a chrome call throws, as on a client older than Bot
 });
 
 it("still opens the app when expand throws", async () => {
-  post.mockResolvedValue(answer(200, { member: MEMBER, is_admin: false, locale: "en", timezone: "UTC", token: "t" }));
+  post.mockResolvedValue(answer(200, { member: USER, is_admin: false, locale: "en", timezone: "UTC", token: "t" }));
   window.Telegram!.WebApp!.expand = () => {
     throw new Error("boom");
   };
@@ -202,7 +202,7 @@ function lostHandler(): (status: 401 | 403) => void {
 }
 
 async function openSession() {
-  post.mockResolvedValue(answer(200, { member: MEMBER, is_admin: false, locale: "en", timezone: "UTC", token: "jwt.value" }));
+  post.mockResolvedValue(answer(200, { member: USER, is_admin: false, locale: "en", timezone: "UTC", token: "jwt.value" }));
   renderGate();
   await screen.findByText("ready:Natalia:plain");
 }

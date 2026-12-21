@@ -9,7 +9,7 @@ vi.mock("../api/client", () => ({ api: { post: vi.fn(), get: vi.fn() } }));
 function renderMore(isAdmin: boolean) {
   const value: SessionValue = {
     status: "ready",
-    member: { id: 7, first_name: "Наталя", username: null, photo_url: null },
+    user: { id: 7, first_name: "Наталя", username: null, photo_url: null },
     isAdmin,
     locale: "en",
     timezone: "Europe/Kyiv",
