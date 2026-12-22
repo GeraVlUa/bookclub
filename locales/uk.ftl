@@ -42,7 +42,7 @@ club-create-name = Назва клубу
 club-create-name-placeholder = Книжковий клуб
 club-create-language = Мова
 club-create-timezone = Часовий пояс
-club-create-timezone-hint = Назва IANA, наприклад Europe/Kyiv
+club-create-timezone-hint = Обери один із підтримуваних часових поясів.
 club-create-submit = Створити клуб
 club-create-submitting = Створюємо…
 club-create-error-forbidden = Ти не можеш створювати клуби.
@@ -50,12 +50,13 @@ club-create-error-invalid = Перевір назву і часовий пояс
 club-create-error-generic = Не вдалося створити клуб. Перевір з'єднання і спробуй ще раз.
 
 more-title = Ще
+more-settings-label = налаштування
+more-user-settings = Профіль і налаштування
+more-user-settings-hint = ім'я, мова і часовий пояс
 more-admin-label = адміністраторкам
 more-admin-badge = тільки для вас
 more-new-reading = Нове читання
 more-new-reading-hint = додати книжку й призначити дати
-more-club-settings = Налаштування клубу
-more-club-settings-hint = посилання-запрошення, група, мова і часовий пояс
 
 club-settings-title = Налаштування клубу
 club-settings-back = Назад
@@ -146,7 +147,33 @@ new-reading-pages-invalid = Кількість сторінок має бути 
 new-reading-cover-too-large = Це зображення завелике. Ліміт: { $limit } МБ.
 
 tab-reading = Читаю
+tab-club = Клуб
 tab-more = Ще
+
+club-tab-settings = Налаштування клубу
+club-tab-settings-hint = посилання-запрошення, група, мова і часовий пояс
+club-tab-empty-title = Життя клубу скоро з'явиться
+club-tab-empty-body = Обговорення і книжки клубу з'являться тут пізніше.
+
+club-switcher-open = Змінити клуб
+club-switcher-title = Твої клуби
+club-switcher-close = Закрити
+club-switcher-error = Не вдалося змінити клуб. Спробуй ще раз.
+
+user-settings-title = Профіль і налаштування
+user-settings-back = Назад
+user-settings-display-name = Ім'я для показу
+user-settings-display-name-hint = Залиш порожнім, щоб використовувати ім'я з Telegram.
+user-settings-language = Мова
+user-settings-timezone = Часовий пояс
+user-settings-save = Зберегти зміни
+user-settings-saving = Зберігаємо…
+user-settings-saved = Збережено
+user-settings-save-invalid = Перевір ім'я і часовий пояс та спробуй ще раз.
+user-settings-save-generic = Не вдалося зберегти. Перевір з'єднання і спробуй ще раз.
+user-settings-club = клуб
+user-settings-change-club = Обрати інший клуб
+user-settings-change-club-hint = Повернутися до списку своїх клубів або створити новий.
 
 reading-title = Читаю
 reading-loading = Завантаження…

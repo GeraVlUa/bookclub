@@ -60,7 +60,7 @@ export function NewReading({
   onBack?: () => void;
 }) {
   const t = useT();
-  const { isAdmin, timezone } = useSession();
+  const { isAdmin, club } = useSession();
 
   const [file, setFile] = useState<File | null>(null);
   const [coverUrl, setCoverUrl] = useState("");
@@ -236,7 +236,7 @@ export function NewReading({
             <input className="field" type="time" value={discussionTime} onChange={(e) => setDiscussionTime(e.target.value)} />
           </label>
         </div>
-        {timezone && <p className="hint">{t("new-reading-discussion-zone", { zone: timezone })}</p>}
+        {club && <p className="hint">{t("new-reading-discussion-zone", { zone: club.timezone })}</p>}
 
         <span className="label">{t("new-reading-audience")}</span>
         <div className="seg" role="radiogroup" aria-label={t("new-reading-audience")}>

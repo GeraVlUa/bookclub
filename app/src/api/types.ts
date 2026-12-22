@@ -61,6 +61,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/timezones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Timezones */
+        get: operations["get_timezones_api_timezones_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/clubs": {
         parameters: {
             query?: never;
@@ -187,6 +204,24 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/users/me/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get My Settings */
+        get: operations["get_my_settings_api_users_me_settings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update My Settings */
+        patch: operations["update_my_settings_api_users_me_settings_patch"];
         trace?: never;
     };
     "/api/users/{user_id}": {
@@ -591,6 +626,8 @@ export interface components {
             id: number;
             /** First Name */
             first_name: string;
+            /** Display Name */
+            display_name: string;
             /** Username */
             username: string | null;
             /** Photo Url */
@@ -728,6 +765,10 @@ export interface components {
         SessionResponse: {
             user: components["schemas"]["UserOut"];
             club: components["schemas"]["ClubOut"];
+            /** Clubs */
+            clubs: components["schemas"]["ClubBrief"][];
+            /** Can Create */
+            can_create: boolean;
             /** Is Admin */
             is_admin: boolean;
             /** Locale */
@@ -743,10 +784,33 @@ export interface components {
             id: number;
             /** First Name */
             first_name: string;
+            /** Display Name */
+            display_name: string;
             /** Username */
             username: string | null;
             /** Photo Url */
             photo_url: string | null;
+        };
+        /**
+         * UserSettingsOut
+         * @description The caller's effective preferences, with fallbacks already applied.
+         */
+        UserSettingsOut: {
+            /** Locale */
+            locale: string;
+            /** Timezone */
+            timezone: string;
+            /** Display Name */
+            display_name: string;
+        };
+        /** UserSettingsPatch */
+        UserSettingsPatch: {
+            /** Locale */
+            locale?: ("en" | "uk") | null;
+            /** Timezone */
+            timezone?: string | null;
+            /** Display Name */
+            display_name?: string | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -854,6 +918,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_timezones_api_timezones_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
                 };
             };
         };
@@ -1074,6 +1158,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_my_settings_api_users_me_settings_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserSettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_my_settings_api_users_me_settings_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserSettingsPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserSettingsOut"];
                 };
             };
             /** @description Validation Error */

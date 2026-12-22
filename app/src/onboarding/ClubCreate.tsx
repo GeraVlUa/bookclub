@@ -1,15 +1,18 @@
 import { useState, type FormEvent } from "react";
 import { useT } from "../i18n";
 import { useSession, type CreateClubResult, type SessionValue } from "../session";
+import { useTimezones } from "../ui/useTimezones";
 
 type ChooserSession = Extract<SessionValue, { status: "chooser" }>;
 
-function defaultTimezone(): string {
+function defaultTimezone(zones: string[]): string {
   try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (zones.includes(zone)) return zone;
   } catch {
-    return "UTC";
+    // fall through to the supported defaults
   }
+  return zones.includes("UTC") ? "UTC" : (zones[0] ?? "UTC");
 }
 
 function errorMessageId(result: Extract<CreateClubResult, { ok: false }>): string {
@@ -31,13 +34,15 @@ export function ClubCreate({
 }) {
   const t = useT();
   const { locale } = useSession();
+  const zones = useTimezones();
   const [title, setTitle] = useState("");
   const [clubLocale, setClubLocale] = useState<"en" | "uk">(locale === "uk" ? "uk" : "en");
-  const [timezone, setTimezone] = useState(defaultTimezone);
+  const [timezone, setTimezone] = useState(() => defaultTimezone(zones));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const canSubmit = !busy && title.trim() !== "" && timezone.trim() !== "";
+  const options = zones.includes(timezone) ? zones : [timezone, ...zones];
+  const canSubmit = !busy && title.trim() !== "" && timezone !== "";
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -48,7 +53,7 @@ export function ClubCreate({
       const result = await createClub({
         title: title.trim(),
         locale: clubLocale,
-        timezone: timezone.trim(),
+        timezone,
       });
       if (!result.ok) setError(t(errorMessageId(result)));
     } catch {
@@ -103,13 +108,17 @@ export function ClubCreate({
 
         <label className="stack group-label">
           <span className="label">{t("club-create-timezone")}</span>
-          <input
+          <select
             className="field"
             value={timezone}
             onChange={(event) => setTimezone(event.target.value)}
-            autoComplete="off"
-            spellCheck={false}
-          />
+          >
+            {options.map((zone) => (
+              <option key={zone} value={zone}>
+                {zone}
+              </option>
+            ))}
+          </select>
         </label>
         <p className="hint">{t("club-create-timezone-hint")}</p>
 

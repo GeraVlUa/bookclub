@@ -22,7 +22,7 @@ const SETTINGS = {
 function renderSettings() {
   const value: SessionValue = {
     status: "ready",
-    user: { id: 7, first_name: "Natalia", username: null, photo_url: null },
+    user: { id: 7, first_name: "Natalia", display_name: "Natalia", username: null, photo_url: null },
     club: {
       id: 1,
       title: "Gossip Club",
@@ -35,6 +35,12 @@ function renderSettings() {
     timezone: "Europe/Kyiv",
     error: null,
     retry: () => {},
+    clubs: [],
+    canCreate: true,
+    switchClub: async () => false,
+    openChooser: () => {},
+    createClub: async () => ({ ok: false }),
+    applySettings: () => {},
   };
   const onBack = vi.fn();
   render(
@@ -223,12 +229,17 @@ it("warns when the bot has been removed from the linked group, keeping the link"
 });
 
 it("shows a retry when the settings cannot be loaded, and recovers", async () => {
-  get.mockResolvedValueOnce({ data: undefined, response: { status: 500 } });
-  get.mockResolvedValueOnce({ data: SETTINGS, response: { status: 200 } });
+  let failed = true;
+  get.mockImplementation(async (path: string) => {
+    if (path === "/api/timezones") return { data: [], response: { status: 200 } };
+    if (path === "/api/clubs/current" && failed) return { data: undefined, response: { status: 500 } };
+    return { data: SETTINGS, response: { status: 200 } };
+  });
   renderSettings();
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Could not load the club settings. Check your connection and try again.",
   );
+  failed = false;
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByLabelText("Invite link")).toHaveValue(SETTINGS.invite_link);
 });

@@ -17,6 +17,7 @@ async def upsert_user(session: AsyncSession, tg_user: TelegramUser) -> User:
         "first_name": tg_user.first_name,
         "username": tg_user.username,
         "photo_url": tg_user.photo_url,
+        "language_code": tg_user.language_code,
     }
     statement = (
         insert(User)
