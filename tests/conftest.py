@@ -25,6 +25,9 @@ REQUIRED_ENV = {
     "JWT_SECRET": "test-jwt-secret-0123456789-0123456789",
     # Tests must never start polling or register a webhook with the real Telegram.
     "RUN_BOT": "false",
+    # Never inherit the developer's local debugging switch: reading the full body up front
+    # would break the streaming size-limit test (and log every test payload).
+    "LOG_REQUEST": "false",
 }
 
 
@@ -272,13 +275,13 @@ async def sign_in(
         r = await api.post(
             "/api/session/club", json={"init_data": raw, "club_id": club.id}
         )
+        assert r.status_code == 200, r.text
     else:
         r = await api.post(
             "/api/clubs",
             json={"init_data": raw, "title": "Test Club", "locale": "en", "timezone": "UTC"},
         )
         assert r.status_code == 201, r.text
-    assert r.status_code == 200, r.text
     return bearer(r.json()["token"])
 
 

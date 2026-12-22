@@ -75,7 +75,7 @@ The values you have to supply for local development:
 The database needs no configuration in development. `docker-compose.yml` defaults to
 `DB_USERNAME=application`, `DB_PASSWORD=password` and `DB_DATABASE=application`, and computes
 `DATABASE_URL` for the `python` service from those values as
-`postgresql+asyncpg://…@pgsql:5432/…`. Set `DB_USERNAME`, `DB_PASSWORD` or `DB_DATABASE` in
+`postgresql+asyncpg://…@postgres:5432/…`. Set `DB_USERNAME`, `DB_PASSWORD` or `DB_DATABASE` in
 `.env` only if you want to override those defaults. Do not set `DATABASE_URL` in the local
 `.env`: compose supplies it, and production is where `DATABASE_URL` is set explicitly.
 

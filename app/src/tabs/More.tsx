@@ -1,20 +1,26 @@
 import { useState } from "react";
 import { AdminBlock } from "../admin/AdminBlock";
+import { ClubSettings } from "../admin/ClubSettings";
 import { NewReading } from "../admin/NewReading";
 import { useT } from "../i18n";
 import { useSession } from "../session";
 import { initial } from "../ui/initial";
 
+type Screen = "new-reading" | "club-settings" | null;
+
 /** The "••• More" tab. Only the profile card and the admin block exist so far. */
 export function More() {
   const t = useT();
   const { user, isAdmin } = useSession();
-  const [creating, setCreating] = useState(false);
+  const [screen, setScreen] = useState<Screen>(null);
   if (!user) return null;
 
-  // The form is a screen of its own (its own <main>), so it replaces this tab rather than nesting.
-  // Admin only here as well as inside the form; the server checks every call regardless.
-  if (creating && isAdmin) return <NewReading onBack={() => setCreating(false)} />;
+  // Each form is a screen of its own (its own <main>), so it replaces this tab rather than
+  // nesting. Admin only here as well as inside the screens; the server checks every call.
+  if (screen === "new-reading" && isAdmin) return <NewReading onBack={() => setScreen(null)} />;
+  if (screen === "club-settings" && isAdmin) {
+    return <ClubSettings onBack={() => setScreen(null)} />;
+  }
 
   return (
     <main className="more">
@@ -32,7 +38,10 @@ export function More() {
           )}
           <b className="profile-name">{user.first_name}</b>
         </div>
-        <AdminBlock onNewReading={() => setCreating(true)} />
+        <AdminBlock
+          onNewReading={() => setScreen("new-reading")}
+          onClubSettings={() => setScreen("club-settings")}
+        />
       </div>
     </main>
   );

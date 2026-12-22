@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { getInitData, haptic, initTelegram } from "./telegram";
+import { getInitData, getStartParam, haptic, initTelegram } from "./telegram";
 
 function telegramStub(overrides: Record<string, unknown> = {}) {
   const stub = {
@@ -59,6 +59,15 @@ it("survives every chrome call throwing, and an SDK that lacks them", () => {
 it("returns the raw initData string for the server to validate", () => {
   telegramStub();
   expect(getInitData()).toBe("query_id=abc&hash=def");
+});
+
+it("returns the startapp payload, or an empty string when the app was opened plainly", () => {
+  telegramStub({ initDataUnsafe: { start_param: "join_abc123" } });
+  expect(getStartParam()).toBe("join_abc123");
+  telegramStub();
+  expect(getStartParam()).toBe("");
+  telegramStub({ initDataUnsafe: {} });
+  expect(getStartParam()).toBe("");
 });
 
 it("taps the haptic engine when Telegram has one", () => {

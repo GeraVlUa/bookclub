@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from server.api.deps import require_admin
 from server.api.session import resolve_identity, session_payload
 from server.auth.membership import is_admin
+from server.bot import bot as bot_module
 from server.config import Settings, get_settings
 from server.db.models import ChatInstallation, Club, ClubUser, User
 from server.db.queries.clubs import get_by_invite_code, get_club_by_chat
@@ -50,6 +51,20 @@ def _new_invite_code() -> str:
     return secrets.token_urlsafe(INVITE_CODE_BYTES)
 
 
+async def _invite_link(invite_code: str | None) -> str | None:
+    """The shareable `startapp=join_<code>` link, or None when the bot username is unknown."""
+    if not invite_code:
+        return None
+    try:
+        username = (await bot_module.get_bot().me()).username
+    except Exception:
+        logger.warning("could not resolve the bot username for the invite link", exc_info=True)
+        return None
+    return (
+        f"https://t.me/{username}/{get_settings().mini_app_name}?startapp=join_{invite_code}"
+    )
+
+
 async def _settings_out(
     session: AsyncSession, club: Club
 ) -> ClubSettingsOut:
@@ -68,6 +83,7 @@ async def _settings_out(
         locale=club.locale,
         timezone=club.timezone,
         invite_code=club.invite_code,
+        invite_link=await _invite_link(club.invite_code),
         tg_chat_id=club.tg_chat_id,
         linked_chat_title=linked_chat_title,
     )
@@ -107,6 +123,7 @@ async def create_club(
 async def join_club(
     body: JoinClubRequest,
     session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
 ) -> JoinResponse:
     """Join a club by invite code. Idempotent: joining twice changes only `last_seen_at`."""
     identity = resolve_identity(body.init_data, settings)

@@ -26,7 +26,7 @@ services:
     env_file: .env
     environment:
       # Built from the same DB_* variables the database uses, so the two cannot drift apart.
-      DATABASE_URL: postgresql+asyncpg://${DB_USERNAME:-application}:${DB_PASSWORD:-password}@pgsql:5432/${DB_DATABASE:-application}
+      DATABASE_URL: postgresql+asyncpg://${DB_USERNAME:-application}:${DB_PASSWORD:-password}@postgres:5432/${DB_DATABASE:-application}
     depends_on:
       postgres:
         condition: service_healthy

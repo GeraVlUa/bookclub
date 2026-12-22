@@ -125,6 +125,9 @@ class ClubSettingsOut(BaseModel):
     locale: str
     timezone: str
     invite_code: str | None
+    # The full `startapp=join_<code>` link, ready to share. Null only if the bot username
+    # could not be resolved right now; the invite code is still returned.
+    invite_link: str | None
     tg_chat_id: int | None
     # The linked group's Telegram title, when it is linked and the bot still has an
     # installation row for it; null otherwise (unlinked, or linked but the bot was removed).

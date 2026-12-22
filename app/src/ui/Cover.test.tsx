@@ -19,7 +19,7 @@ it("fetches the cover through the API client, which carries the session token", 
   expect(img.tagName).toBe("IMG");
   expect(img).toHaveAttribute("src", "blob:cover-1");
   expect(get).toHaveBeenCalledWith(
-    "/api/covers/{book_id}",
+    "/api/books/{book_id}/cover",
     expect.objectContaining({ params: { path: { book_id: 5 } }, parseAs: "blob" }),
   );
 });

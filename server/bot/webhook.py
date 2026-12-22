@@ -33,11 +33,11 @@ async def telegram_webhook(request: Request) -> dict:
     try:
         await bot_module.dispatcher.feed_update(bot, update)
     except Exception:
-        # A handler failed. Handlers now write to the database (the club is created when the bot
-        # joins a group), so acknowledging would lose the update for good over a transient
-        # error. A 5xx makes Telegram redeliver it, so every handler must be safe to run twice.
-        # The cost: a handler that fails deterministically is retried until Telegram gives up
-        # (it does, after a bounded number of attempts) and the log line below repeats.
+        # A handler failed. Handlers write to the database (the bot's group installations), so
+        # acknowledging would lose the update for good over a transient error. A 5xx makes
+        # Telegram redeliver it, so every handler must be safe to run twice. The cost: a handler
+        # that fails deterministically is retried until Telegram gives up (it does, after a
+        # bounded number of attempts) and the log line below repeats.
         logger.exception("A handler failed on a Telegram update; answering 500 so it is redelivered")
         raise HTTPException(status_code=500, detail="update processing failed") from None
     return {"ok": True}

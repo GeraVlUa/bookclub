@@ -49,8 +49,8 @@ secrets:  ## Regenerate WEBHOOK_SECRET and JWT_SECRET in .env
 network:  ## Create the shared docker network if it does not exist
 	@docker network inspect $(NETWORK) >/dev/null 2>&1 || docker network create $(NETWORK)
 
-start: network  ## Build and start all containers
-	$(COMPOSE) up --build -d
+start:
+	$(COMPOSE) up -d
 
 stop:  ## Stop the containers, keeping the database
 	$(COMPOSE) down
