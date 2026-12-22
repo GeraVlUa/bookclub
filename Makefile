@@ -10,6 +10,7 @@ ARGS    ?=
 
 .DEFAULT_GOAL := help
 
+include .env
 .PHONY: help env webhook-secret jwt-secret secrets network start stop restart build build-cached logs ssh \
         test web-test web-build migrate migration downgrade psql tunnel reset-db clean
 
@@ -110,11 +111,14 @@ downgrade:  ## Roll back the last migration
 	$(APP) uv run alembic downgrade -1
 
 psql:  ## Open a psql shell on the development database
-	$(COMPOSE) exec pgsql sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
+	$(COMPOSE) exec postgres sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
 
 reset-db:
-	$(COMPOSE) down -v
-	make restart
+	docker exec -i postgres psql -U $(DB_USERNAME) -d $(DB_DATABASE) -c "DROP DATABASE IF EXISTS $(DB_DATABASE);"
+	docker exec -i postgres psql -U $(DB_USERNAME) -d $(DB_DATABASE) -c "CREATE DATABASE $(DB_DATABASE);"
+
+	#$(COMPOSE) down -v
+	#make restart
 
 # --- mini app over HTTPS -------------------------------------------------------
 

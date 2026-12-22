@@ -16,7 +16,7 @@ from sqlalchemy.exc import IntegrityError
 
 from server.api.session import issue_token
 from server.config import get_settings
-from server.db.models import Book, Club, User, Note, Participation, Progress, Reading
+from server.db.models import Book, Club, ClubUser, User, Note, Participation, Progress, Reading
 from server.db.queries.progress import (
     NotJoined,
     ReadingClosed,
@@ -145,8 +145,8 @@ async def api(app):
 
 
 @pytest.fixture
-async def me(api, club):
-    return await sign_in(api, ME)
+async def me(api, club, maker):
+    return await sign_in(api, ME, club=club, maker=maker)
 
 
 @pytest.fixture
@@ -237,11 +237,13 @@ async def test_a_planned_reading_takes_progress(api, me, maker, club):
 
 async def test_home_shows_the_recorded_position_to_her_group(api, me, maker, club, joined):
     async with maker() as session:
-        olya = User(club_id=club.id, tg_user_id=OLYA, first_name="Оля")
+        olya = User(tg_user_id=OLYA, first_name="Оля")
         session.add(olya)
+        await session.flush()
+        session.add(ClubUser(club_id=club.id, user_id=olya.id))
         await session.commit()
     await join(maker, club.id, joined.id, olya.id)
-    olya_headers = bearer(issue_token(get_settings(), olya))
+    olya_headers = bearer(issue_token(get_settings(), olya, club.id))
     await api.post(url(joined.id), json=say(216), headers=me)
     (shown,) = (await api.get("/api/home", headers=olya_headers)).json()["readings"]
     assert shown["others"][0]["progress"] == {"pct": "50.00", "page": 216}
@@ -330,11 +332,13 @@ async def test_another_clubs_reading_is_not_found(api, me, maker, club, other_cl
     foreign = await make_reading(maker, other_club.id, (await make_book(maker, other_club.id)).id)
     # Premise: one of that club's own members, joined, records there.
     async with maker() as session:
-        zoe = User(club_id=other_club.id, tg_user_id=900, first_name="Zoe")
+        zoe = User(tg_user_id=900, first_name="Zoe")
         session.add(zoe)
+        await session.flush()
+        session.add(ClubUser(club_id=other_club.id, user_id=zoe.id))
         await session.commit()
     await join(maker, other_club.id, foreign.id, zoe.id)
-    zoe_headers = bearer(issue_token(get_settings(), zoe))
+    zoe_headers = bearer(issue_token(get_settings(), zoe, other_club.id))
     assert (await api.post(url(foreign.id), json=say(10), headers=zoe_headers)).status_code == 201
     assert len(await rows(maker)) == 1
 
@@ -424,17 +428,22 @@ async def test_no_token_is_refused(api, reading):
     assert (await api.post(url(reading.id), json=say(10))).status_code == 401
 
 
-async def test_a_member_who_left_the_group_cannot_record(api, me, maker, club, joined, bot_session):
+async def test_a_member_who_left_the_group_can_still_record(api, me, maker, club, joined, bot_session):
+    """Recording is the club_users row's right, not the group's: leaving the chat does not
+    block it (what it costs is admin rights, tested in test_membership)."""
     assert (await api.post(url(joined.id), json=say(10), headers=me)).status_code == 201  # premise
     from server.auth import membership
 
     bot_session.chat_member("left", chat_id=club.tg_chat_id, user_id=ME)
     membership.clear_cache()
-    assert (await api.post(url(joined.id), json=say(20), headers=me)).status_code == 403
-    assert len(await rows(maker)) == 1
+    assert (await api.post(url(joined.id), json=say(20), headers=me)).status_code == 201
+    assert len(await rows(maker)) == 2
 
 
-async def test_recording_asks_telegram_only_about_the_caller(api, me, joined, bot_session):
+async def test_recording_asks_telegram_nothing_beyond_the_session_open(api, me, joined, bot_session):
+    # The `me` fixture's session open asked Telegram once (the is_admin answer); recording
+    # progress asks nothing at all.
+    assert bot_session.get_chat_member_calls == 1
     await api.post(url(joined.id), json=say(10), headers=me)
     assert bot_session.get_chat_member_calls == 1
 
@@ -447,8 +456,8 @@ async def test_two_entries_in_one_transaction_the_later_one_is_current(maker, cl
     transaction): the later insert has to win on `id`, in the order written."""
     async with maker() as session:
         member = await session.get(User, await my_member_id(maker))
-        await record_progress(session, member, joined.id, Decimal(214), "page")
-        await record_progress(session, member, joined.id, Decimal(24), "page")
+        await record_progress(session, member, club.id, joined.id, Decimal(214), "page")
+        await record_progress(session, member, club.id, joined.id, Decimal(24), "page")
         await session.commit()
     first, second = await rows(maker)
     assert first.created_at == second.created_at  # the premise: only the id can tell them apart
@@ -476,15 +485,15 @@ async def test_the_query_functions_signal_their_refusals_distinctly(maker, club,
     async with maker() as session:
         member = await session.get(User, await my_member_id(maker))
         with pytest.raises(NotJoined):
-            await record_progress(session, member, reading.id, Decimal(1), "page")
+            await record_progress(session, member, club.id, reading.id, Decimal(1), "page")
         with pytest.raises(ReadingNotFound):
-            await record_progress(session, member, reading.id + 1000, Decimal(1), "page")
+            await record_progress(session, member, club.id, reading.id + 1000, Decimal(1), "page")
     await join(maker, club.id, reading.id, member.id)
     async with maker() as session:
         member = await session.get(User, member.id)
         (await session.get(Reading, reading.id)).status = "finished"
         with pytest.raises(ReadingClosed):
-            await record_progress(session, member, reading.id, Decimal(1), "page")
+            await record_progress(session, member, club.id, reading.id, Decimal(1), "page")
 
 
 # --- the range constraints ---------------------------------------------------------------------

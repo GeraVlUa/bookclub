@@ -176,8 +176,8 @@ rather than a rewrite. Everything else is written for one club.
 
 ```sql
 clubs          (id, tg_chat_id, title, locale, timezone, created_at)
-                -- locale: 'en' by default, chosen when the bot joins the group
-                -- timezone: IANA name, used to render discussion times
+                -- locale: 'en' by default, set by admin in the app during setup
+                -- timezone: IANA name, set by admin in the app during setup
 members        (id, club_id, tg_user_id, first_name, username, photo_url,
                 locale, dm_allowed, first_seen_at, last_seen_at)
                 -- locale: null means "follow the club"
@@ -288,9 +288,13 @@ The bot is deliberately dumb. It does four things:
 1. **`/start` and `/help`** in a private chat — a greeting or help text with a button that opens
    the app. The bot's persistent menu button (`MenuButtonWebApp`) opens the same app, and its
    command menu includes only `/start` and `/help`; group chats keep no command menu.
-2. **Added to a group** — if whoever added it is an admin, register the club (`tg_chat_id`) and
+2. **Added to a group** — if the bot is added to a group, record the club (`tg_chat_id`) and
    post the setup message: a language picker and a timezone prompt. Until the language is
    chosen the club runs in English. An admin can change both later from the admin section.
+
+3. **The club is set up in the mini app** — only a current Telegram group admin can set up the
+   club from the admin section. Until the language is chosen the club runs in English. An admin
+   can change both later from the admin section.
 3. **Announce a reading.** An admin taps "Announce" in the app → the bot posts a picture to the
    group (the cover on a branded background) with text and two buttons: a `url` button to
    `t.me/<bot>/<app>?startapp=reading_<id>`, and a callback button "Читаю 💋" that joins the

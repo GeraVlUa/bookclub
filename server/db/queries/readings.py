@@ -73,46 +73,51 @@ class Joined:
     created: bool
 
 
-async def join_reading(session: AsyncSession, member: User, reading_id: int) -> Joined:
-    """Put `member` into the reading, once however many times and from however many devices.
+async def join_reading(
+    session: AsyncSession, member: User, club_id: int, reading_id: int
+) -> Joined:
+    """Put `member` into `reading_id` of `club_id`, once however many times and from however
+    many devices.
 
-    The club is the member's own, never a parameter, so she cannot be put into another club's
-    reading. Raises `ReadingNotFound` (also for another club's reading) and `ReadingNotJoinable`
-    (finished or cancelled, even if she had joined earlier: a closed round is not touched).
+    The club comes from the caller's own session (the token is club-scoped), never from the
+    request body, so she cannot be put into another club's reading. Raises `ReadingNotFound`
+    (also for another club's reading) and `ReadingNotJoinable` (finished or cancelled, even if
+    she had joined earlier: a closed round is not touched).
 
-    A single `INSERT ... ON CONFLICT DO NOTHING` on the unique `(reading_id, member_id)`, like
-    `upsert_member`: a concurrent second insert waits for the first to commit and then does
-    nothing, instead of raising an integrity error that would abort the transaction. It returns
-    no row for the one that lost, who then reads the winner's committed row. The caller commits.
+    A single `INSERT ... ON CONFLICT DO NOTHING` on the unique `(reading_id, user_id)`: a
+    concurrent second insert waits for the first to commit and then does nothing, instead of
+    raising an integrity error that would abort the transaction. It returns no row for the one
+    that lost, who then reads the winner's committed row. The caller commits.
 
-    Left deliberately unguarded: a reading cancelled or finished in the instant between the status
-    check and the insert still gets its participation. It is harmless (the home screen lists
-    neither) and closing it would need a row lock on every join.
+    Left deliberately unguarded: a reading cancelled or finished in the instant between the
+    status check and the insert still gets its participation. It is harmless (the home screen
+    lists neither) and closing it would need a row lock on every join.
     """
-    reading = await get_club_reading(session, member.club_id, reading_id)
+    reading = await get_club_reading(session, club_id, reading_id)
     if reading is None:
         raise ReadingNotFound(reading_id)
     if reading.status not in JOINABLE_STATUSES:
         raise ReadingNotJoinable(reading.status)
     inserted = await session.scalar(
         insert(Participation)
-        .values(club_id=member.club_id, reading_id=reading.id, member_id=member.id)
-        .on_conflict_do_nothing(index_elements=["reading_id", "member_id"])
+        .values(club_id=club_id, reading_id=reading.id, user_id=member.id)
+        .on_conflict_do_nothing(index_elements=["reading_id", "user_id"])
         .returning(Participation)
     )
     if inserted is not None:
         return Joined(inserted, created=True)
     existing = await session.scalar(
         select(Participation).where(
-            Participation.club_id == member.club_id,
+            Participation.club_id == club_id,
             Participation.reading_id == reading.id,
-            Participation.member_id == member.id,
+            Participation.user_id == member.id,
         )
     )
     if existing is None:
         # The conflicting row is not hers in this club: only a row stamped with another club_id
         # can collide with the unique key and still be invisible here. Never hand it back.
         raise RuntimeError(
-            f"participation of member {member.id} in reading {reading.id} conflicts with a row of another club"
+            f"participation of user {member.id} in reading {reading.id} "
+            f"conflicts with a row of another club"
         )
     return Joined(existing, created=False)

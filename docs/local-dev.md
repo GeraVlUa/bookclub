@@ -123,15 +123,15 @@ Production uses a different, self-contained build from the root `../infrastructu
 
 The compose file is three services:
 
-- **`pgsql`** — `postgres:16`, on a named volume, with a healthcheck the app waits for. Its port
+- **`postgres`** — `postgres:16`, on a named volume, with a healthcheck the app waits for. Its port
   is deliberately **not** published to your machine: nothing outside the compose network needs
   it, and `make psql` reaches it from inside. Its user, password and database default in compose
   to `application` / `password` / `application`; `DB_USERNAME`, `DB_PASSWORD` and `DB_DATABASE`
   in `.env` are optional overrides.
 - **`python`** — built from `../infrastructure/python.Dockerfile`, with `./server`, `./locales` and
   `./tests` bind-mounted, on port 8000. Compose computes its `DATABASE_URL` from the database
-  variables and points it at `pgsql:5432`, so `.env` does not need to carry one locally. It sits
-  on this project's own network, where `pgsql` lives, and on `application-network`, which is
+  variables and points it at `postgres:5432`, so `.env` does not need to carry one locally. It sits
+  on this project's own network, where `postgres` lives, and on `application-network`, which is
   shared with other projects on the machine. `application-network` is declared `external`, so
   it has to exist before compose starts: `make network` creates it.
 - **`node`** — built from `../infrastructure/node.Dockerfile`, with `./app` and `./locales`

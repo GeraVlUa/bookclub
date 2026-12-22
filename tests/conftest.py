@@ -12,7 +12,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
-from server.db.models import Book, User, Participation, Progress, Reading
+from server.db.models import Book, Club, ClubUser, User, Participation, Progress, Reading
 
 WEBHOOK_SECRET = "test-webhook-secret-0123"
 
@@ -205,10 +205,12 @@ async def maker(migrated_db):
 
 @pytest.fixture
 async def club(maker):
+    """The one club every API test works with: linked to chat -1001, uk, with an invite code."""
     async with maker() as session:
-        from server.db.models import Club
-
-        row = Club(tg_chat_id=-1001, title="Test Club", locale="uk")
+        row = Club(
+            tg_chat_id=-1001, title="Test Club", locale="uk",
+            invite_code="test-invite-code",
+        )
         session.add(row)
         await session.commit()
         return row
@@ -223,10 +225,60 @@ def bearer(token: str) -> dict:
     return {"Authorization": f"Bearer {token}"}
 
 
-async def sign_in(api, user_id: int, name: str = "Ann") -> dict:
+async def make_club_user(
+    maker, club_id: int, tg_user_id: int, first_name: str = "Ann", role: str = "member"
+) -> User:
+    """A user who belongs to `club_id`, created straight in the database.
+
+    The join paths an API test can use are the invite code (needs a club row with one) and
+    club creation (gated on the flag); for tests that only need "she is a member", this is
+    the shortest honest route: the same rows the endpoints write.
+    """
+    async with maker() as session:
+        user = User(tg_user_id=tg_user_id, first_name=first_name)
+        session.add(user)
+        await session.flush()
+        session.add(ClubUser(club_id=club_id, user_id=user.id, role=role))
+        await session.commit()
+        return user
+
+
+async def make_installation(maker, tg_chat_id: int, title: str = "A Group") -> object:
+    """A chat the bot is (not) installed in, for the linking endpoints' tests."""
+    from server.db.models import ChatInstallation
+
+    async with maker() as session:
+        row = ChatInstallation(tg_chat_id=tg_chat_id, title=title)
+        session.add(row)
+        await session.commit()
+        return row
+
+
+async def sign_in(
+    api, user_id: int, name: str = "Ann", club: Club | None = None, maker=None
+) -> dict:
+    """Headers with a club-scoped token for `user_id`.
+
+    With `club` (and `maker`): she becomes a member of that club and enters it — the fixture
+    club the test's books and readings hang off. Without: she creates a fresh club through the
+    API, which is also how the create-gate tests sign in.
+    """
     raw = sign_init_data({"id": user_id, "first_name": name}, REQUIRED_ENV["BOT_TOKEN"])
-    r = await api.post("/api/session", json={"init_data": raw})
-    assert r.status_code == 200
+    if club is not None:
+        await make_club_user(maker, club.id, user_id, name)
+        chooser = await api.post("/api/session", json={"init_data": raw})
+        assert chooser.status_code == 200, chooser.text
+        assert any(c["id"] == club.id for c in chooser.json()["clubs"])
+        r = await api.post(
+            "/api/session/club", json={"init_data": raw, "club_id": club.id}
+        )
+    else:
+        r = await api.post(
+            "/api/clubs",
+            json={"init_data": raw, "title": "Test Club", "locale": "en", "timezone": "UTC"},
+        )
+        assert r.status_code == 201, r.text
+    assert r.status_code == 200, r.text
     return bearer(r.json()["token"])
 
 
@@ -254,9 +306,9 @@ async def my_member_id(maker, tg_user_id: int = ME) -> int:
         return await session.scalar(select(User.id).where(User.tg_user_id == tg_user_id))
 
 
-async def join(maker, club_id: int, reading_id: int, member_id: int) -> Participation:
+async def join(maker, club_id: int, reading_id: int, user_id: int) -> Participation:
     async with maker() as session:
-        row = Participation(club_id=club_id, reading_id=reading_id, member_id=member_id)
+        row = Participation(club_id=club_id, reading_id=reading_id, user_id=user_id)
         session.add(row)
         await session.commit()
         return row
