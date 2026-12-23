@@ -1,0 +1,37 @@
+[project]
+name = "bookclub"
+version = "0.1.0"
+description = "Telegram bot and mini app for a book club"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+    "aiogram>=3",
+    "aiohttp",  # fetching a cover from a link; also aiogram's own transport
+    "sqlalchemy[asyncio]>=2",
+    "asyncpg",
+    "alembic",
+    "apscheduler",
+    "pydantic-settings",
+    "fluent.runtime",
+    "pyjwt",
+    "pillow",
+    "python-multipart",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "pytest-asyncio",
+    "httpx2",
+]
+
+[tool.uv]
+# An application, not a distributable package: dependencies only, no build step.
+package = false
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = ["."]
+testpaths = ["tests"]

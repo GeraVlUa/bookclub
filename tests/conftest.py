@@ -1,0 +1,267 @@
+import os
+import subprocess
+import sys
+from datetime import date
+from pathlib import Path
+
+import pytest
+import sqlalchemy as sa
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
+
+from server.db.models import Book, Member, Participation, Progress, Reading
+
+WEBHOOK_SECRET = "test-webhook-secret-0123"
+
+REQUIRED_ENV = {
+    "ENV": "development",
+    "BOT_TOKEN": "123:abc",
+    "WEBHOOK_SECRET": WEBHOOK_SECRET,
+    "DATABASE_URL": "postgresql+asyncpg://u@h/d",
+    "PUBLIC_URL": "https://example.test",
+    "JWT_SECRET": "test-jwt-secret-0123456789-0123456789",
+    # Tests must never start polling or register a webhook with the real Telegram.
+    "RUN_BOT": "false",
+}
+
+
+@pytest.fixture
+def env(monkeypatch):
+    for key, value in REQUIRED_ENV.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.delenv("DEV_FAKE_USER", raising=False)
+    from server.config import get_settings
+
+    from server.auth import membership
+    from server.bot import bot as bot_module
+
+    get_settings.cache_clear()
+    bot_module.get_bot.cache_clear()
+    # The admin-rights cache is process-wide: an answer cached by one test must never be read by
+    # the next.
+    membership.clear_cache()
+    yield monkeypatch
+    # Undo patches first (a test may replace get_bot), then drop anything built from them.
+    monkeypatch.undo()
+    get_settings.cache_clear()
+    bot_module.get_bot.cache_clear()
+    membership.clear_cache()
+
+
+@pytest.fixture
+def bot_session(env):
+    """The one Bot the app sees in tests: backed by a fake session, never the network."""
+    from server.bot import bot as bot_module
+    from tests.fake_telegram import FakeSession, make_bot
+
+    session = FakeSession()
+    bot = make_bot(session)
+    env.setattr(bot_module, "get_bot", lambda: bot)
+    return session
+
+
+class FrozenTime:
+    def __init__(self):
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+    def tick(self, seconds: float) -> None:
+        self.now += seconds
+
+
+@pytest.fixture
+def frozen_time(env):
+    """The membership cache's clock, under the test's control."""
+    from server.auth import membership
+
+    clock = FrozenTime()
+    env.setattr(membership, "_clock", clock)
+    return clock
+
+
+@pytest.fixture
+def client(env, bot_session, tmp_path):
+    """The app with no front end build: the normal development state, whatever the host has."""
+    from server.config import get_settings
+    from server.main import app
+
+    env.setenv("STATIC_DIR", str(tmp_path / "no-such-dist"))
+    get_settings.cache_clear()
+
+    with TestClient(app) as c:
+        yield c
+
+
+@pytest.fixture
+def client_with_fake_dist(env, bot_session, tmp_path):
+    """The app with a stand-in for the Vite build mounted: the real one is absent under pytest."""
+    from server.config import get_settings
+
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "index.html").write_text('<!doctype html><div id="root"></div>')
+    (tmp_path / "assets" / "index-abc123.js").write_text("console.log('hi')")
+    env.setenv("STATIC_DIR", str(tmp_path))
+    get_settings.cache_clear()
+
+    from server.main import create_app
+
+    with TestClient(create_app()) as c:
+        yield c
+
+
+ROOT = Path(__file__).resolve().parent.parent
+TEST_DB = "bookclub_test"
+
+
+class MigratedDb:
+    def __init__(self, engine):
+        self.engine = engine
+
+    async def table_names(self) -> list[str]:
+        async with self.engine.connect() as conn:
+            return await conn.run_sync(lambda c: sa.inspect(c).get_table_names())
+
+
+@pytest.fixture
+async def migrated_db():
+    """A scratch database, migrated to head, dropped afterwards.
+
+    Derived from the real DATABASE_URL but with its own name, so the development
+    data in the main database is never touched.
+    """
+    dev_url = make_url(os.environ["DATABASE_URL"])
+    admin = create_async_engine(dev_url.set(database="postgres"), isolation_level="AUTOCOMMIT")
+    async with admin.connect() as conn:
+        await conn.execute(sa.text(f'DROP DATABASE IF EXISTS "{TEST_DB}" WITH (FORCE)'))
+        await conn.execute(sa.text(f'CREATE DATABASE "{TEST_DB}"'))
+
+    test_url = dev_url.set(database=TEST_DB)
+    # Alembic's env.py reads the URL from settings, so run it as a subprocess
+    # (it starts its own event loop) with the scratch URL in the environment.
+    subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", "head"],
+        cwd=ROOT,
+        env={
+            **os.environ,
+            # Migrations need only the database, but Settings validates every field; do not
+            # let the developer's own (possibly weak or stale) secrets decide whether tests run.
+            "JWT_SECRET": REQUIRED_ENV["JWT_SECRET"],
+            "WEBHOOK_SECRET": REQUIRED_ENV["WEBHOOK_SECRET"],
+            "DATABASE_URL": test_url.render_as_string(hide_password=False),
+        },
+        check=True,
+    )
+    engine = create_async_engine(test_url)
+    try:
+        yield MigratedDb(engine)
+    finally:
+        await engine.dispose()
+        async with admin.connect() as conn:
+            await conn.execute(sa.text(f'DROP DATABASE IF EXISTS "{TEST_DB}" WITH (FORCE)'))
+        await admin.dispose()
+
+
+NOW = object()
+
+
+def sign_init_data(user, bot_token: str, auth_date=NOW, **extra: str) -> str:
+    """A signed initData query string, built the way the Telegram documentation describes.
+
+    `user` is a dict (JSON-encoded), a str (used verbatim) or None (field omitted).
+    `auth_date` defaults to now; pass an int or str, or None to omit the field.
+    """
+    import hashlib
+    import hmac
+    import json
+    import time
+    from urllib.parse import urlencode
+
+    fields = dict(extra)
+    if auth_date is NOW:
+        auth_date = int(time.time())
+    if auth_date is not None:
+        fields["auth_date"] = str(auth_date)
+    if user is not None:
+        fields["user"] = (
+            user if isinstance(user, str) else json.dumps(user, separators=(",", ":"), ensure_ascii=False)
+        )
+    check = "\n".join(f"{k}={v}" for k, v in sorted(fields.items()))
+    secret = hmac.new(b"WebAppData", bot_token.encode(), hashlib.sha256).digest()
+    fields["hash"] = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
+    return urlencode(fields)
+
+
+@pytest.fixture
+async def maker(migrated_db):
+    engine = create_async_engine(migrated_db.engine.url, poolclass=NullPool)
+    yield async_sessionmaker(engine, expire_on_commit=False)
+    await engine.dispose()
+
+
+@pytest.fixture
+async def club(maker):
+    async with maker() as session:
+        from server.db.models import Club
+
+        row = Club(tg_chat_id=-1001, title="Test Club", locale="uk")
+        session.add(row)
+        await session.commit()
+        return row
+
+
+# --- helpers shared by the API tests (plain functions, not fixtures) -----------------------------
+
+ME, OLYA = 43, 101
+
+
+def bearer(token: str) -> dict:
+    return {"Authorization": f"Bearer {token}"}
+
+
+async def sign_in(api, user_id: int, name: str = "Ann") -> dict:
+    raw = sign_init_data({"id": user_id, "first_name": name}, REQUIRED_ENV["BOT_TOKEN"])
+    r = await api.post("/api/session", json={"init_data": raw})
+    assert r.status_code == 200
+    return bearer(r.json()["token"])
+
+
+async def make_book(maker, club_id: int, pages: int | None = 432, title="Твоя вина") -> Book:
+    async with maker() as session:
+        row = Book(club_id=club_id, title=title, author="М. Р.", pages=pages)
+        session.add(row)
+        await session.commit()
+        return row
+
+
+async def make_reading(maker, club_id: int, book_id: int, status="active") -> Reading:
+    async with maker() as session:
+        row = Reading(
+            club_id=club_id, book_id=book_id, status=status,
+            starts_on=date(2027, 1, 6), ends_on=date(2027, 2, 3),
+        )
+        session.add(row)
+        await session.commit()
+        return row
+
+
+async def my_member_id(maker, tg_user_id: int = ME) -> int:
+    async with maker() as session:
+        return await session.scalar(select(Member.id).where(Member.tg_user_id == tg_user_id))
+
+
+async def join(maker, club_id: int, reading_id: int, member_id: int) -> Participation:
+    async with maker() as session:
+        row = Participation(club_id=club_id, reading_id=reading_id, member_id=member_id)
+        session.add(row)
+        await session.commit()
+        return row
+
+
+async def rows(maker) -> list[Progress]:
+    async with maker() as session:
+        return list((await session.scalars(select(Progress).order_by(Progress.id))).all())

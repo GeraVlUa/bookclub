@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Home screen: light and dark — bookclub mockups</title>
+<style>
+  body {
+    margin:0; padding:44px 24px 72px; background:#F2ECEE; color:#1A1014;
+    font-family:'Onest',system-ui,-apple-system,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .sheet { max-width:1560px; margin:0 auto; }
+  .sheet > h2 { font-family:'Playfair Display',Georgia,serif; font-weight:700; }
+  .lede {
+    max-width:660px; margin:0 auto 38px; text-align:center;
+    font-size:13.5px; line-height:1.6; color:#6E5560;
+  }
+  .lede b { color:#1A1014; }
+  .phone.sel { outline:3px solid #E8457E; outline-offset:5px; }
+</style>
+</head>
+<body>
+<div class="sheet">
+<p class="lede"><b>Home screen: light and dark.</b> Both themes side by side. Light (“paper”) was chosen; dark is kept in reserve.<br>
+A brainstorming mockup, not code. The screen copy is Ukrainian because that is what the club ships.
+The system is described in <code>docs/superpowers/specs/</code>.</p>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,700;1,500;1,600;1,700&family=Caveat:wght@500;700&family=Onest:wght@400;500;600;700&display=swap');
+
+.gx-row { display:flex; gap:34px; flex-wrap:wrap; justify-content:center; align-items:flex-start; }
+.gx-col { width:380px; max-width:100%; }
+.gx-cap { margin-top:14px; }
+.gx-cap h3 { margin:0 0 4px; font-size:16px; }
+.gx-cap p { margin:0; font-size:13px; opacity:.72; line-height:1.5; }
+
+.phone { width:380px; border-radius:34px; overflow:hidden; box-shadow:0 18px 50px rgba(0,0,0,.3); cursor:pointer; }
+.phone * { box-sizing:border-box; }
+.tg-bar { display:flex; align-items:center; gap:10px; padding:12px 16px; background:#fff; color:#0f0f0f; font:500 15px/1 'Onest',system-ui,sans-serif; }
+.tg-bar .x { font-size:19px; opacity:.55; }
+.tg-pill { display:flex; align-items:center; gap:7px; background:#f1f1f3; border-radius:999px; padding:6px 13px 6px 7px; font-size:14px; }
+.tg-pill .ico { width:21px;height:21px;border-radius:50%;display:grid;place-items:center;font-size:10px;background:#F7C9D8;color:#B9215C; }
+.tg-bar .dots { margin-left:auto; opacity:.5; letter-spacing:1px; }
+
+/* ---------------- shared theme engine ---------------- */
+.g {
+  font-family:'Onest',system-ui,sans-serif;
+  background:var(--bg); color:var(--ink);
+  position:relative;
+}
+.g::before {   /* crumpled-paper wash */
+  content:''; position:absolute; inset:0; pointer-events:none; opacity:var(--grain);
+  background:
+    radial-gradient(60% 40% at 18% 12%, rgba(0,0,0,.05), transparent 60%),
+    radial-gradient(50% 35% at 82% 30%, rgba(0,0,0,.045), transparent 60%),
+    radial-gradient(55% 40% at 35% 78%, rgba(0,0,0,.05), transparent 60%),
+    radial-gradient(45% 30% at 90% 88%, rgba(0,0,0,.04), transparent 60%);
+}
+.g > * { position:relative; }
+
+.g .ph-head { display:flex; align-items:center; gap:11px; padding:16px 18px 8px; }
+.g .mark {
+  width:38px;height:38px;border-radius:50%;flex:0 0 auto;
+  background:var(--kiss); display:grid;place-items:center;
+  font:700 13px 'Caveat',cursive; color:#fff; letter-spacing:.5px;
+  border:2px solid var(--markring);
+}
+.g .wordmark { line-height:1.05; }
+.g .wordmark b {
+  display:block; font-family:'Playfair Display',serif; font-style:italic; font-weight:700;
+  font-size:19px; letter-spacing:-.01em; color:var(--ink);
+}
+.g .wordmark i {
+  display:block; font-family:'Caveat',cursive; font-style:normal; font-size:14px;
+  color:var(--kiss); margin-top:1px;
+}
+.g .faces { margin-left:auto; display:flex; }
+.g .faces span {
+  width:31px;height:31px;border-radius:50%;border:2px solid var(--bg); margin-left:-10px;
+  display:grid;place-items:center; font:700 12px 'Onest'; color:#5A1230;
+}
+.g .gear { margin-left:9px; font-size:16px; opacity:.55; }
+
+.g .body { padding:6px 16px 0; }
+
+/* hero */
+.g .hero {
+  background:var(--card); border-radius:22px; padding:19px 18px 17px;
+  border:var(--cardborder);
+}
+.g .banner {
+  font-family:'Caveat',cursive; font-size:17px; color:var(--kiss);
+  margin:0 0 11px; display:flex; align-items:center; gap:7px;
+}
+.g .banner::after { content:''; flex:1; height:1px; background:var(--hair); }
+.g .hero-top { display:flex; gap:17px; }
+.g .cover {
+  width:94px;height:136px;flex:0 0 auto;border-radius:3px 7px 7px 3px;
+  background:linear-gradient(165deg,#D62B6E,#7A1038 55%,#3C0A20);
+  box-shadow:0 9px 20px rgba(40,4,22,.3);
+  padding:13px 9px; color:#FFE3EE; position:relative;
+  font:600 11px/1.28 'Playfair Display',serif; font-style:italic;
+}
+.g .cover::before { content:''; position:absolute;left:4px;top:0;bottom:0;width:3px;background:rgba(0,0,0,.28); }
+.g .cover .kiss { position:absolute; bottom:9px; right:7px; font-size:15px; opacity:.85; }
+.g h2 {
+  margin:1px 0 3px; font-family:'Playfair Display',serif; font-style:italic; font-weight:700;
+  font-size:21px; line-height:1.13; letter-spacing:-.01em; color:var(--ink);
+}
+.g .byline { margin:0 0 13px; font-size:13px; color:var(--dim); }
+.g .pct {
+  font-family:'Playfair Display',serif; font-weight:700; font-size:37px; line-height:1;
+  letter-spacing:-.02em; color:var(--kiss);
+}
+.g .pct small { font-size:15px; }
+.g .where { margin:5px 0 0; font-size:12.5px; color:var(--dim); }
+
+.g .bigbar { margin-top:15px; height:7px; border-radius:99px; background:var(--track); position:relative; }
+.g .bigbar i { position:absolute;left:0;top:0;bottom:0;border-radius:99px;background:var(--kiss); }
+.g .bigbar b { position:absolute; top:-5px; width:2px; height:17px; background:var(--ink); border-radius:2px; }
+.g .barlabs { display:flex; margin-top:7px; font-size:11.5px; color:var(--dim); }
+.g .barlabs span:last-child { margin-left:auto; font-family:'Caveat',cursive; font-size:14px; color:var(--ink); }
+
+.g .acts { display:flex; gap:9px; margin-top:15px; }
+.g .btn { flex:1; padding:14px 0; text-align:center; font-size:14.5px; font-weight:600; border-radius:15px; }
+.g .btn.p { background:var(--kiss); color:#fff; }
+.g .btn.s { background:var(--soft); color:var(--ink); }
+
+.g .meta { margin-top:13px; font-size:12px; color:var(--dim); text-align:center; }
+.g .meta b { color:var(--ink); font-weight:600; }
+
+/* people */
+.g .sect { margin:21px 2px 10px; display:flex; align-items:baseline; }
+.g .sect h4 {
+  margin:0; font-family:'Playfair Display',serif; font-style:italic; font-weight:600;
+  font-size:16px; color:var(--ink);
+}
+.g .sect span { margin-left:auto; font-size:12.5px; color:var(--dim); }
+.g .people { background:var(--card); border-radius:20px; padding:5px 3px; border:var(--cardborder); }
+.g .person { display:flex; align-items:center; gap:10px; padding:9px 12px; }
+.g .person.me { background:var(--soft); border-radius:14px; }
+.g .av { width:31px;height:31px;border-radius:50%;flex:0 0 auto;display:grid;place-items:center;font:700 12px 'Onest';color:#5A1230; }
+.g .pname { font-size:14px; width:62px; flex:0 0 auto; color:var(--ink); }
+.g .person.me .pname { font-weight:700; }
+.g .track { flex:1; height:6px; border-radius:99px; background:var(--track); overflow:hidden; }
+.g .fill { display:block; height:100%; border-radius:99px; background:var(--kiss); }
+.g .pv { font-size:12.5px; width:40px; text-align:right; color:var(--dim); flex:0 0 auto; }
+
+/* stats */
+.g .stats { display:flex; gap:8px; margin-top:15px; }
+.g .stat { flex:1; background:var(--card); border:var(--cardborder); border-radius:18px; padding:14px 11px; }
+.g .stat b {
+  display:block; font-family:'Playfair Display',serif; font-weight:700; font-size:25px;
+  letter-spacing:-.02em; color:var(--ink);
+}
+.g .stat span { font-size:11px; color:var(--dim); line-height:1.3; display:block; margin-top:2px; }
+
+/* shelf */
+.g .shelf {
+  display:flex; gap:5px; align-items:flex-end; margin-top:11px;
+  background:var(--card); border:var(--cardborder); border-radius:18px; padding:14px 12px 11px;
+}
+.g .spine { width:17px; border-radius:2px; }
+.g .shelf .more { margin-left:auto; font-family:'Caveat',cursive; font-size:14px; color:var(--kiss); padding-bottom:2px; }
+
+/* tabs */
+.g .tabs {
+  margin-top:17px; display:flex; padding:11px 8px 16px;
+  background:var(--tabbg); border-radius:24px 24px 0 0; border-top:var(--cardborder);
+}
+.g .tab { flex:1; text-align:center; font-size:10.5px; color:var(--dim); }
+.g .tab i { display:block; font-size:16px; font-style:normal; margin-bottom:3px; opacity:.6; }
+.g .tab.on { color:var(--ink); font-weight:600; }
+.g .tab.on i {
+  opacity:1; width:44px;height:44px;margin:-13px auto 2px;border-radius:50%;
+  background:var(--kiss); color:#fff; display:grid;place-items:center;font-size:17px;
+  box-shadow:0 6px 15px var(--glow);
+}
+
+/* ---------------- variant: paper ---------------- */
+.g.paper {
+  --bg:#FDF2F4; --card:#FFFFFF; --ink:#1A1014; --dim:#9B7A86;
+  --kiss:#E8457E; --soft:#FCDCE7; --track:#F6E2E9; --hair:#F2D3DE;
+  --cardborder:1px solid #F6DFE7; --tabbg:#FFFFFF; --glow:rgba(232,69,126,.38);
+  --markring:#FBD9E3; --grain:.55;
+}
+/* ---------------- variant: noir ---------------- */
+.g.noir {
+  --bg:#120910; --card:#1E1119; --ink:#FBECF1; --dim:#9C7C8A;
+  --kiss:#F25591; --soft:#301824; --track:#3A2230; --hair:#3A2230;
+  --cardborder:1px solid #2E1A26; --tabbg:#1E1119; --glow:rgba(242,85,145,.45);
+  --markring:#3A2230; --grain:0;
+}
+.g.noir { --kiss:#F25591; --soft:#301824; }
+.g.noir .cover { background:linear-gradient(165deg,#F25591,#8E1143 55%,#4A0A24); }
+.g.noir .btn.p { color:#1A0810; }
+.g.noir .faces span { color:#2A0E1B; }
+.g.noir .av { color:#2A0E1B; }
+.g.noir .tab.on i { color:#1A0810; }
+</style>
+
+<h2>Repainted in the club's colours</h2>
+<p class="subtitle">Same screen, your palette: hot pink, blush, crumpled paper, Playfair italic for the headings and a handwritten Caveat for the asides. Finished readers get a kiss instead of a tick. Two grounds — paper and noir. Click the one you want.</p>
+
+<div class="gx-row">
+
+  <!-- ============ PAPER ============ -->
+  <div class="gx-col">
+  <div class="phone" data-choice="paper" onclick="toggleSelect(this)">
+    <div class="tg-bar"><span class="x">✕</span><span class="tg-pill"><span class="ico">XO</span> Пліткарський клуб</span><span class="dots">•••</span></div>
+    <div class="g paper">
+      <div class="ph-head">
+        <div class="mark">XOXO</div>
+        <div class="wordmark"><b>Пліткарський</b><i>книжковий клуб</i></div>
+        <div class="faces">
+          <span style="background:#F7B9CE">С</span>
+          <span style="background:#E8457E;color:#fff">Ю</span>
+          <span style="background:#FBD9E3">К</span>
+        </div>
+        <div class="gear">⚙</div>
+      </div>
+
+      <div class="body">
+        <div class="hero">
+          <p class="banner">зараз читаємо разом</p>
+          <div class="hero-top">
+            <div class="cover">Двір розколотої гармонії<span class="kiss">💋</span></div>
+            <div>
+              <h2>Двір розколотої гармонії</h2>
+              <p class="byline">Сара Дж. Маас</p>
+              <div class="pct">58<small>%</small></div>
+              <p class="where">сторінка 213 з 368</p>
+            </div>
+          </div>
+          <div class="bigbar"><i style="width:58%"></i><b style="left:66%"></b></div>
+          <div class="barlabs"><span>ти</span><span>клуб на 66%</span></div>
+          <div class="acts">
+            <div class="btn p">Я на сторінці…</div>
+            <div class="btn s">♡ Думка</div>
+          </div>
+          <p class="meta">обговорення <b>23.12 о 18:30</b> · залишилось <b>5 днів</b></p>
+        </div>
+
+        <div class="sect"><h4>Читають разом з тобою</h4><span>12 учасниць</span></div>
+        <div class="people">
+          <div class="person"><span class="av" style="background:#FBD9E3">К</span><span class="pname">Катя</span><span class="track"><span class="fill" style="width:100%"></span></span><span class="pv">💋</span></div>
+          <div class="person"><span class="av" style="background:#F7B9CE">С</span><span class="pname">Софія</span><span class="track"><span class="fill" style="width:89%"></span></span><span class="pv">89%</span></div>
+          <div class="person me"><span class="av" style="background:#E8457E;color:#fff">Я</span><span class="pname">Ти</span><span class="track"><span class="fill" style="width:58%"></span></span><span class="pv">58%</span></div>
+          <div class="person"><span class="av" style="background:#F2C6D6">Ю</span><span class="pname">Юля</span><span class="track"><span class="fill" style="width:34%"></span></span><span class="pv">34%</span></div>
+        </div>
+
+        <div class="stats">
+          <div class="stat"><b>14</b><span>книжок<br>прочитано</span></div>
+          <div class="stat"><b>23</b><span>обговорень<br>відвідано</span></div>
+          <div class="stat"><b>4 128</b><span>сторінок<br>цьогоріч</span></div>
+        </div>
+
+        <div class="sect"><h4>Твоя полиця · 2025</h4></div>
+        <div class="shelf">
+          <span class="spine" style="height:46px;background:#E8457E"></span>
+          <span class="spine" style="height:58px;background:#7A1038"></span>
+          <span class="spine" style="height:38px;background:#F7B9CE"></span>
+          <span class="spine" style="height:52px;background:#1A1014"></span>
+          <span class="spine" style="height:44px;background:#D98AA8"></span>
+          <span class="spine" style="height:62px;background:#FBD9E3"></span>
+          <span class="spine" style="height:40px;background:#B22A5C"></span>
+          <span class="more">усі 14 →</span>
+        </div>
+
+        <div class="tabs">
+          <div class="tab"><i>▦</i>Полиця</div>
+          <div class="tab"><i>☺</i>Клуб</div>
+          <div class="tab on"><i>❤</i>Читаю</div>
+          <div class="tab"><i>✎</i>Думки</div>
+          <div class="tab"><i>•••</i>Ще</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="gx-cap">
+    <h3>Paper</h3>
+    <p>Your feed's everyday look — pale pink crumpled paper, white cards, hot pink doing the work. Reads light and friendly, matches the posts people already see on Instagram.</p>
+  </div>
+  </div>
+
+  <!-- ============ NOIR ============ -->
+  <div class="gx-col">
+  <div class="phone" data-choice="noir" onclick="toggleSelect(this)">
+    <div class="tg-bar"><span class="x">✕</span><span class="tg-pill"><span class="ico">XO</span> Пліткарський клуб</span><span class="dots">•••</span></div>
+    <div class="g noir">
+      <div class="ph-head">
+        <div class="mark">XOXO</div>
+        <div class="wordmark"><b>Пліткарський</b><i>книжковий клуб</i></div>
+        <div class="faces">
+          <span style="background:#F7B9CE">С</span>
+          <span style="background:#F25591">Ю</span>
+          <span style="background:#C9728F">К</span>
+        </div>
+        <div class="gear">⚙</div>
+      </div>
+
+      <div class="body">
+        <div class="hero">
+          <p class="banner">зараз читаємо разом</p>
+          <div class="hero-top">
+            <div class="cover">Двір розколотої гармонії<span class="kiss">💋</span></div>
+            <div>
+              <h2>Двір розколотої гармонії</h2>
+              <p class="byline">Сара Дж. Маас</p>
+              <div class="pct">58<small>%</small></div>
+              <p class="where">сторінка 213 з 368</p>
+            </div>
+          </div>
+          <div class="bigbar"><i style="width:58%"></i><b style="left:66%;background:#FBECF1"></b></div>
+          <div class="barlabs"><span>ти</span><span>клуб на 66%</span></div>
+          <div class="acts">
+            <div class="btn p">Я на сторінці…</div>
+            <div class="btn s">♡ Думка</div>
+          </div>
+          <p class="meta">обговорення <b>23.12 о 18:30</b> · залишилось <b>5 днів</b></p>
+        </div>
+
+        <div class="sect"><h4>Читають разом з тобою</h4><span>12 учасниць</span></div>
+        <div class="people">
+          <div class="person"><span class="av" style="background:#C9728F">К</span><span class="pname">Катя</span><span class="track"><span class="fill" style="width:100%"></span></span><span class="pv">💋</span></div>
+          <div class="person"><span class="av" style="background:#F7B9CE">С</span><span class="pname">Софія</span><span class="track"><span class="fill" style="width:89%"></span></span><span class="pv">89%</span></div>
+          <div class="person me"><span class="av" style="background:#F25591">Я</span><span class="pname">Ти</span><span class="track"><span class="fill" style="width:58%"></span></span><span class="pv">58%</span></div>
+          <div class="person"><span class="av" style="background:#9C5A72">Ю</span><span class="pname">Юля</span><span class="track"><span class="fill" style="width:34%"></span></span><span class="pv">34%</span></div>
+        </div>
+
+        <div class="stats">
+          <div class="stat"><b>14</b><span>книжок<br>прочитано</span></div>
+          <div class="stat"><b>23</b><span>обговорень<br>відвідано</span></div>
+          <div class="stat"><b>4 128</b><span>сторінок<br>цьогоріч</span></div>
+        </div>
+
+        <div class="sect"><h4>Твоя полиця · 2025</h4></div>
+        <div class="shelf">
+          <span class="spine" style="height:46px;background:#F25591"></span>
+          <span class="spine" style="height:58px;background:#8E1143"></span>
+          <span class="spine" style="height:38px;background:#F7B9CE"></span>
+          <span class="spine" style="height:52px;background:#FBECF1"></span>
+          <span class="spine" style="height:44px;background:#C9728F"></span>
+          <span class="spine" style="height:62px;background:#4A0A24"></span>
+          <span class="spine" style="height:40px;background:#E0A8BE"></span>
+          <span class="more">усі 14 →</span>
+        </div>
+
+        <div class="tabs">
+          <div class="tab"><i>▦</i>Полиця</div>
+          <div class="tab"><i>☺</i>Клуб</div>
+          <div class="tab on"><i>❤</i>Читаю</div>
+          <div class="tab"><i>✎</i>Думки</div>
+          <div class="tab"><i>•••</i>Ще</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="gx-cap">
+    <h3>Noir</h3>
+    <p>The dramatic side of your grid — the bingo posts, the dark covers. Pink glows instead of sitting flat, and it matches Telegram's dark theme, which is what most of the club will open it in.</p>
+  </div>
+  </div>
+
+</div>
+
+</div>
+<script>
+  /* In the brainstorming server this click recorded a choice.
+     Here it only highlights, so clicking does not break the page. */
+  function toggleSelect(el) { el.classList.toggle('sel'); }
+</script>
+</body>
+</html>

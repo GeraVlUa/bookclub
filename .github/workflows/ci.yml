@@ -1,0 +1,72 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: bookclub
+          POSTGRES_PASSWORD: bookclub
+          POSTGRES_DB: bookclub
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U bookclub -d bookclub"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # What tests/conftest.py reads. The migrated_db fixture derives the scratch
+      # bookclub_test database from DATABASE_URL, so the role must be allowed to create databases.
+      ENV: development
+      BOT_TOKEN: "123:abc"
+      WEBHOOK_SECRET: ci-webhook-secret-0123
+      JWT_SECRET: ci-jwt-secret-0123456789-0123456789
+      PUBLIC_URL: https://example.test
+      DATABASE_URL: postgresql+asyncpg://bookclub:bookclub@localhost:5432/bookclub
+      RUN_BOT: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --frozen
+      - run: uv run pytest
+
+  app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+        working-directory: app
+      - run: npm test
+        working-directory: app
+      - run: npx tsc --noEmit
+        working-directory: app
+      - run: npm run build
+        working-directory: app
+
+  types:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: uv sync --frozen
+      - run: npm ci
+        working-directory: app
+      # CI=true makes the script run python on the runner instead of in the compose container.
+      - run: ./scripts/generate-types.sh
