@@ -76,7 +76,7 @@ async def announce_reading(club: Club, book: Book, reading: Reading) -> int:
     username = (await bot.me()).username
     settings = get_settings()
     link = f"https://t.me/{username}/{settings.mini_app_name}?startapp=reading_{reading.id}"
-    locale = resolve_locale(None, club.locale)
+    locale = resolve_locale(club_locale=club.locale)
     message = await bot.send_message(
         club.tg_chat_id,
         announcement_text(locale, club, book, reading),

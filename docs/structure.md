@@ -20,7 +20,7 @@ bookclub/
 ├── server/                     Python: FastAPI + aiogram + APScheduler, one ASGI app
 │   ├── main.py                 the app, routes in order, lifespan, static mount
 │   ├── config.py               settings from the environment
-│   ├── i18n.py                 Fluent bundles, club_users → club → en
+│   ├── i18n.py                 Fluent bundles, user setting → Telegram → club → en
 │   ├── schemas/                Pydantic — the source of the OpenAPI schema
 │   │   ├── reading.py
 │   │   ├── progress.py
@@ -33,6 +33,8 @@ bookclub/
 │   │   └── dev_user.py         fake user, development only   ← needs a test
 │   ├── api/
 │   │   ├── session.py          initData → chooser; club-scoped JWT
+│   │   ├── timezones.py        GET /api/timezones dictionary
+│   │   ├── users.py            profiles and GET/PATCH /api/users/me/settings
 │   │   ├── clubs.py            create, join by invite, settings, link/unlink group
 │   │   ├── readings.py         join, progress, finish
 │   │   ├── notes.py            the spoiler filter            ← needs a test
@@ -50,7 +52,8 @@ bookclub/
 │   │   ├── models.py           SQLAlchemy
 │   │   ├── session.py
 │   │   ├── migrations/         Alembic
-│   │   └── queries/            clubs.py, installations.py, users.py, readings.py, progress.py
+│   │   └── queries/            clubs.py, installations.py, users.py, settings.py,
+│   │                             readings.py, progress.py
 │   └── cron/reminders.py       APScheduler jobs
 │
 └── app/                        TypeScript: React + Vite, its own package.json
@@ -65,9 +68,10 @@ bookclub/
         │   ├── types.ts        GENERATED from OpenAPI — never edit by hand
         │   └── client.ts       typed fetch built on those types
         ├── onboarding/         Chooser (clubs + create), ClubCreate
-        ├── tabs/               Reading, Shelf, Club, Notes, More
+        ├── tabs/               Reading, Club (header + admin entry), More, UserSettings
         ├── admin/              rendered only for admins; ClubSettings, ClubLinkGroup
-        └── ui/                 progress bar with the pace tick, cover, rating, SessionGate
+        └── ui/                 progress bar with the pace tick, cover, rating, SessionGate,
+                                ClubSwitcher, useTimezones
 ```
 
 ## The seam between the two languages

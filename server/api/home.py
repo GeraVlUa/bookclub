@@ -26,6 +26,7 @@ from server.api.deps import current_user
 from server.db.models import Book, Club, User
 from server.db.queries.progress import current_positions_by_reading, participants
 from server.db.queries.readings import home_readings
+from server.db.queries.settings import display_name_overrides
 from server.db.session import get_session
 from server.progress import to_page
 from server.schemas.book import BookOut
@@ -57,6 +58,7 @@ async def home(
     reading_ids = [reading.id for reading, _book, _cover in rows]
     people = await participants(session, club.id, reading_ids)
     positions = await current_positions_by_reading(session, club.id, reading_ids)
+    names = await display_name_overrides(session, list({member.id for _rid, member in people}))
 
     # Only for readings she joined: nothing about another group's people is looked at.
     joined_ids = {rid for rid, member in people if member.id == me.id}
@@ -95,6 +97,7 @@ async def home(
                     MemberProgress(
                         id=m.id,
                         first_name=m.first_name,
+                        display_name=names.get(m.id, m.first_name),
                         username=m.username,
                         photo_url=m.photo_url,
                         progress=_progress(here.get(m.id), book),

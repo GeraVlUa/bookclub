@@ -1,4 +1,8 @@
-from server.bot.bot import dispatcher
+import logging
+
+from aiogram.methods import SetMyCommands
+
+from server.bot.bot import COMMAND_LOCALES, configure_bot_ui, dispatcher
 from server.config import get_settings
 from server.i18n import t
 from tests.fake_telegram import FakeSession, make_bot, private_message_update
@@ -31,3 +35,20 @@ async def test_start_in_a_group_gets_no_reply(env):
     update = private_message_update("/start", chat_type="supergroup")
     await dispatcher.feed_update(make_bot(session), update)
     assert session.sent_messages == []
+
+
+async def test_every_bot_command_has_a_description_in_each_locale(env, caplog):
+    session = FakeSession()
+    with caplog.at_level(logging.WARNING, logger="server.bot.bot"):
+        await configure_bot_ui(make_bot(session))
+
+    warnings = [r for r in caplog.records if r.levelno >= logging.WARNING]
+    assert warnings == []
+    calls = [c for c in session.calls if isinstance(c, SetMyCommands)]
+    assert len(calls) == len(COMMAND_LOCALES)
+    for locale, call in zip(COMMAND_LOCALES, calls):
+        assert call.language_code == (None if locale == "en" else locale)
+        assert {c.command: c.description for c in call.commands} == {
+            "start": t(locale, "bot-command-start"),
+            "help": t(locale, "bot-command-help"),
+        }

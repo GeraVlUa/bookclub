@@ -22,12 +22,31 @@ def test_users_are_global_not_club_scoped():
     assert table.c.tg_user_id.unique
     # The club-creation gate lives on the global user.
     assert "is_club_creator" in table.c
+    assert "language_code" in table.c
 
 
 def test_club_users_membership_key_and_role():
     table = Base.metadata.tables["club_users"]
     assert tuple(c.name for c in table.primary_key.columns) == ("club_id", "user_id")
     assert "role" in table.c
+    # The app language moved to the user's own settings; the club keeps its locale for
+    # announcements and as a fallback.
+    assert "locale" not in table.c
+
+
+def test_timezones_are_a_small_dictionary():
+    table = Base.metadata.tables["timezones"]
+    assert tuple(c.name for c in table.primary_key.columns) == ("name",)
+
+
+def test_user_settings_are_a_global_key_value_table():
+    table = Base.metadata.tables["user_settings"]
+    assert "club_id" not in table.c
+    assert {"id", "user_id", "key", "value"} <= set(table.c.keys())
+    uniques = {tuple(sorted(c.columns.keys()))
+               for c in table.constraints
+               if isinstance(c, UniqueConstraint)}
+    assert ("key", "user_id") in uniques
 
 
 def test_participation_unique_per_reading_and_user():
@@ -67,6 +86,7 @@ async def test_migration_creates_every_table(migrated_db):
     names = await migrated_db.table_names()
     assert set(CLUB_SCOPED) <= set(names)
     assert {"clubs", "users", "club_users", "chat_installations"} <= set(names)
+    assert {"timezones", "user_settings"} <= set(names)
 
 
 async def test_migrated_schema_enforces_constraints(migrated_db):
@@ -88,6 +108,8 @@ async def test_migrated_schema_enforces_constraints(migrated_db):
             "INSERT INTO readings (id, club_id, book_id) VALUES (1, 1, 1)"))
         await conn.execute(sa.text(
             "INSERT INTO participations (id, club_id, reading_id, user_id) VALUES (1, 1, 1, 1)"))
+        await conn.execute(sa.text(
+            "INSERT INTO user_settings (user_id, key, value) VALUES (1, 'locale', to_jsonb('uk'::text))"))
 
     async def fails(sql):
         try:
@@ -111,6 +133,17 @@ async def test_migrated_schema_enforces_constraints(migrated_db):
     assert await fails(
         "INSERT INTO progress (club_id, participation_id, pct, raw_value, raw_unit) "
         "VALUES (1, 1, 100.01, 1, 'page')")
+    # One value per user and key.
+    assert await fails(
+        "INSERT INTO user_settings (user_id, key, value) VALUES (1, 'locale', to_jsonb('en'::text))")
+
+
+async def test_migration_seeds_the_supported_timezones(migrated_db):
+    import sqlalchemy as sa
+
+    async with migrated_db.engine.connect() as conn:
+        names = (await conn.execute(sa.text("SELECT name FROM timezones"))).scalars().all()
+    assert set(names) == {"UTC", "Europe/Kyiv", "Europe/Berlin"}
 
 
 async def test_migration_matches_models(migrated_db):

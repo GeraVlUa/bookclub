@@ -178,18 +178,26 @@ rather than a rewrite. Everything else is written for one club.
 clubs          (id, tg_chat_id, title, invite_code, locale, timezone, created_at)
                 -- tg_chat_id: null until an admin links a group; unique: one chat ↔ one club
                 -- invite_code: bearer capability behind startapp=join_<code>, unique
-                -- locale: 'en' by default, chosen when the club is created
-                -- timezone: IANA name, chosen when the club is created
+                -- locale: 'en' by default, chosen when the club is created; drives bot
+                --   announcements and is the last fallback for the app UI language
+                -- timezone: a row in `timezones`; the server reads a typed discussion
+                --   wall-clock time in this zone
 users          (id, tg_user_id, first_name, username, photo_url, role,
-                is_club_creator, created_at)
+                is_club_creator, language_code, created_at)
                 -- global per Telegram account, not per club
                 -- is_club_creator: gate on POST /api/clubs, default true (revoke per user)
-club_users     (club_id, user_id, role, locale, dm_allowed, first_seen_at, last_seen_at)
+                -- language_code: Telegram's language_code, kept as a locale fallback
+club_users     (club_id, user_id, role, dm_allowed, first_seen_at, last_seen_at)
                 -- access to a club is this row (invite link or creation); group membership
                 --   is not required
-                -- locale: null means "follow the club"
                 -- role: 'admin' decides rights only for a club with no linked group; for a
                 --   linked club Telegram getChatMember decides
+timezones      (name)
+                -- dictionary of selectable zones, seeded with UTC, Europe/Kyiv,
+                --   Europe/Berlin; every time zone a club or user saves must be in it
+user_settings  (id, user_id, key, value)
+                -- global per user, not per club; value is JSONB, unique (user_id, key)
+                -- known keys: locale, timezone, display_name; absent means "use fallback"
 chat_installations (id, tg_chat_id, title, installed_at, removed_at)
                 -- the bot's presence registry; no club_id (the link lives on clubs)
                 -- removed_at keeps the row so re-adding is silent and the club link stays
@@ -282,6 +290,7 @@ DevTools cannot reveal a spoiler.
 ### 7.5 API
 
 ```
+GET    /api/timezones                    public dictionary: list of supported IANA zones
 POST   /api/session                      initData → chooser: user, clubs, can_create
 POST   /api/session/club                 initData + club_id → club-scoped session JWT
 POST   /api/clubs                        create a club (gated on is_club_creator)
@@ -289,6 +298,8 @@ POST   /api/clubs/join                   join by invite code (idempotent)
 GET    /api/clubs/linkable-chats         active installations the caller administers
 GET    /api/clubs/current                admin view: settings, invite link, linked group
 PATCH  /api/clubs/current                change title, locale, timezone
+GET    /api/users/me/settings            the caller's effective locale, timezone, display_name
+PATCH  /api/users/me/settings            change display_name, locale, timezone (null clears)
 PATCH  /api/clubs/current/link           link a group, or unlink with null
 GET    /api/home                         active readings, my progress, everyone else's
 POST   /api/readings/:id/join            join a reading
@@ -380,7 +391,7 @@ shipped UI copy.
 | **▦ Полиця** | Year, a Read / Reading / Want filter, a grid of covers with 💋 ratings, "year in numbers" with a share-to-stories button. |
 | **☺ Клуб** | The next discussion ("Буду 💋" / "Нагадати"), both active readings with their group averages, **the year's book ranking by club rating**. |
 | **✎ Думки** | Page-anchored notes, your own private note, the locked spoiler block. |
-| **••• Ще** | Profile, bingo / wishlist / book gifting, settings, an **admins-only block** (new reading, members, statistics), donations. |
+| **••• Ще** | Profile, bingo / wishlist / book gifting, Profile and settings, an **admins-only block** (new reading, members, statistics), donations. |
 
 The admin section is not a separate app but a block inside "Ще" that simply does not render for
 non-admins — backed by the server-side check.
@@ -398,17 +409,21 @@ off `participation_id` rather than off the book, and it is deliberate.
 English is the default. The language is a property of the **club**, chosen when the club is
 created in the mini app, not a property of the installation. English and Ukrainian ship first.
 
-**How the locale is resolved.** `club_users.locale ?? clubs.locale ?? 'en'`. The club's choice
-wins by default, and a member can override it for herself in settings. Telegram's own
-`language_code` (or the phone's language before the session is known) is used only as a hint to
-preselect the right option when creating a club — it never silently overrides anything. The
-reason: a club shares one chat and one set of announcements, so two members seeing different
-wording with no explanation is more confusing than useful. The override exists for the person
-who genuinely wants it, and she has to ask.
+**How the app locale is resolved.** `user_settings.locale ?? users.language_code ??
+clubs.locale ?? 'en'`. The user's own language (chosen in Profile and settings) wins; otherwise
+Telegram's `language_code` picks the closest supported language; otherwise the club's language,
+then English. The app UI language is therefore a user setting, global across clubs.
 
 **Bot messages follow the club locale, always**, even for a member who overrode her own. A
 message in the group is read by everyone, so it can only be in one language, and that language
-is the club's.
+is the club's. The club's locale is chosen when the club is created and is the fallback for
+members who have no language of their own yet.
+
+**Time zones.** `clubs.timezone` is the club's wall clock: the server interprets a discussion
+time typed in the admin form in this zone. A user's own `user_settings.timezone` only changes
+what the app displays for her; the session response carries the effective display zone (user
+zone when set, else the club's), while admin forms state the club's zone explicitly. Both must
+be one of the rows in `timezones` (`UTC`, `Europe/Kyiv`, `Europe/Berlin`).
 
 **Tooling.** Fluent `.ftl` files in a top-level `locales/`, read by both sides: `fluent.runtime`
 on the server, `@fluent/react` in the app. Fluent is worth the small learning curve for one
@@ -428,7 +443,8 @@ the bot's handful of strings, with the front end keeping Fluent. Decide that at 
 later.
 
 Dates, times and numbers go through `Intl` with the resolved locale. Discussion times are
-stored as `timestamptz` and rendered in `clubs.timezone`.
+stored as `timestamptz` and rendered in the session's display time zone (the user's own when
+set, else `clubs.timezone`); admin forms always say they are entering the club's zone.
 
 **What is translated and what is not.** Interface strings are translated. Everything a person
 typed — book titles, authors, notes, group labels, the club's own name — is content and is
@@ -591,6 +607,24 @@ Listed so they can be argued with while reading:
     by Telegram's admin answer for the caller.
 29. **A club's language and time zone are chosen at creation** in the mini app, not by a bot
     message when the bot joins a group.
+30. **Time zones are a fixed dictionary of three** — `UTC`, `Europe/Kyiv`, `Europe/Berlin` —
+    served by `GET /api/timezones` and validated on the server. Adding a zone is a migration
+    row, not a free-text field.
+31. **User preferences are a global key-value table** (`user_settings`, JSONB values) rather
+    than columns on `users` or `club_users`: settings like locale, timezone and display name
+    are per person across all her clubs, and new settings need no migration.
+32. **The app UI language is a user setting; the club language stays for announcements.** The
+    old per-club member override (`club_users.locale`) moved into `user_settings.locale` and
+    was dropped.
+33. **The user's time zone is for display only.** Scheduling and announcement times use the
+    club's time zone; the user's zone overrides only what she sees.
+34. **The Club tab starts as a header and the admin settings entry.** The full mockup screen
+    (next discussion, active readings, yearly ranking) needs APIs that do not exist yet, so it
+    arrives later. Club settings moved there from More; More keeps the new-reading entry and
+    gains Profile and settings for everyone.
+35. **The club switcher is a header pill opening a bottom sheet** (clubs + Create a club), and
+    Profile and settings also has a way back to the chooser. Switching resets to the Reading
+    tab.
 
 ### The 💋 rating
 

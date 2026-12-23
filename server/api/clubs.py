@@ -23,6 +23,7 @@ from server.config import Settings, get_settings
 from server.db.models import ChatInstallation, Club, ClubUser, User
 from server.db.queries.clubs import get_by_invite_code, get_club_by_chat
 from server.db.queries.installations import active_installations
+from server.db.queries.settings import timezone_exists
 from server.db.queries.users import get_club_user, upsert_club_user, upsert_user
 from server.db.session import get_session
 from server.schemas.user import (
@@ -49,6 +50,12 @@ INVITE_CODE_BYTES = 12
 
 def _new_invite_code() -> str:
     return secrets.token_urlsafe(INVITE_CODE_BYTES)
+
+
+async def _ensure_timezone(session: AsyncSession, value: str) -> None:
+    """Refuse a zone that is not in the timezones dictionary, before anything is written."""
+    if not await timezone_exists(session, value):
+        raise HTTPException(status_code=422, detail="unknown time zone")
 
 
 async def _invite_link(invite_code: str | None) -> str | None:
@@ -97,6 +104,7 @@ async def create_club(
 ) -> SessionResponse:
     """Create a club. Gated on `users.is_club_creator`; the creator enters as its admin."""
     identity = resolve_identity(body.init_data, settings)
+    await _ensure_timezone(session, body.timezone)
     user = await upsert_user(session, identity)
     if not user.is_club_creator:
         # The gate exists and is closed for her: refuse before writing anything.
@@ -116,7 +124,7 @@ async def create_club(
     # to ask Telegram about until one is linked.
     club_user = await upsert_club_user(session, club.id, user.id, role="admin")
     await session.commit()
-    return await session_payload(settings, user, club, club_user)
+    return await session_payload(settings, user, club, club_user, session)
 
 
 @router.post("/clubs/join", response_model=JoinResponse)
@@ -182,6 +190,8 @@ async def update_current_club(
     session: AsyncSession = Depends(get_session),
 ) -> ClubSettingsOut:
     _user, club = caller
+    if body.timezone is not None:
+        await _ensure_timezone(session, body.timezone)
     if body.title is not None:
         club.title = body.title
     if body.locale is not None:

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useT } from "../i18n";
-import { useSession, type SessionValue } from "../session";
+import type { SessionValue } from "../session";
 import { ClubCreate } from "./ClubCreate";
 
 type ChooserSession = Extract<SessionValue, { status: "chooser" }>;
@@ -12,7 +12,7 @@ type ChooserSession = Extract<SessionValue, { status: "chooser" }>;
  */
 export function Chooser({ session }: { session: ChooserSession }) {
   const t = useT();
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(session.startCreating);
 
   if (creating) {
     return <ClubCreate createClub={session.createClub} onBack={() => setCreating(false)} />;

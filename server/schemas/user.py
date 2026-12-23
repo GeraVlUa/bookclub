@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -8,8 +8,21 @@ class UserOut(BaseModel):
 
     id: int
     first_name: str
+    # The name shown in the app: the user's own choice, else Telegram's first_name.
+    display_name: str
     username: str | None
     photo_url: str | None
+
+
+def user_out(user: Any, display_name: str | None = None) -> UserOut:
+    """A user with her chosen display name, falling back to Telegram's first_name."""
+    return UserOut(
+        id=user.id,
+        first_name=user.first_name,
+        display_name=display_name or user.first_name,
+        username=user.username,
+        photo_url=user.photo_url,
+    )
 
 
 class ClubOut(BaseModel):
@@ -49,22 +62,23 @@ class SelectClubRequest(SessionRequest):
 class SessionResponse(BaseModel):
     user: UserOut
     club: ClubOut
+    # Every club she belongs to and whether she may add another: the switcher needs both
+    # without re-posting initData.
+    clubs: list[ClubBrief]
+    can_create: bool
     is_admin: bool
     locale: str
-    # The club's IANA zone, for display only: the server turns a typed wall-clock time into an
-    # instant, so nothing on the client computes with this.
+    # The user's own zone when she chose one, else the club's, for display only: the server
+    # turns a typed wall-clock time into an instant on the club's zone, so nothing on the
+    # client computes with this.
     timezone: str
     token: str
 
 
-def _valid_timezone(value: str) -> str:
-    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
-
+def _clean_timezone(value: str) -> str:
     value = value.strip()
-    try:
-        ZoneInfo(value)
-    except (ZoneInfoNotFoundError, ValueError, OSError):
-        raise ValueError("unknown time zone") from None
+    if not value:
+        raise ValueError("empty time zone")
     return value
 
 
@@ -84,7 +98,7 @@ class CreateClubRequest(SessionRequest):
     @field_validator("timezone")
     @classmethod
     def _timezone(cls, value: str) -> str:
-        return _valid_timezone(value)
+        return _clean_timezone(value)
 
 
 class JoinClubRequest(SessionRequest):
@@ -114,7 +128,7 @@ class ClubPatch(BaseModel):
     @field_validator("timezone")
     @classmethod
     def _timezone(cls, value: str | None) -> str | None:
-        return value if value is None else _valid_timezone(value)
+        return value if value is None else _clean_timezone(value)
 
 
 class ClubSettingsOut(BaseModel):
@@ -145,3 +159,29 @@ class LinkableChat(BaseModel):
 
     tg_chat_id: int
     title: str
+
+
+class UserSettingsOut(BaseModel):
+    """The caller's effective preferences, with fallbacks already applied."""
+
+    locale: str
+    timezone: str
+    display_name: str
+
+
+class UserSettingsPatch(BaseModel):
+    locale: Literal["en", "uk"] | None = None
+    timezone: str | None = Field(default=None, min_length=1, max_length=64)
+    display_name: str | None = Field(default=None, max_length=100)
+
+    @field_validator("timezone")
+    @classmethod
+    def _timezone(cls, value: str | None) -> str | None:
+        return value if value is None else _clean_timezone(value)
+
+    @field_validator("display_name")
+    @classmethod
+    def _display_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return value.strip()

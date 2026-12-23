@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../api/client";
 import type { components } from "../api/types";
 import { useT } from "../i18n";
+import { useTimezones } from "../ui/useTimezones";
 import { ClubLinkGroup, linkErrorMessageId } from "./ClubLinkGroup";
 
 type ClubSettingsData = components["schemas"]["ClubSettingsOut"];
@@ -19,6 +20,7 @@ function saveErrorMessageId(status: number | undefined): string {
  */
 export function ClubSettings({ onBack }: { onBack: () => void }) {
   const t = useT();
+  const zones = useTimezones();
   const [settings, setSettings] = useState<ClubSettingsData | null>(null);
   const [failed, setFailed] = useState(false);
   const [reload, setReload] = useState(0);
@@ -76,7 +78,8 @@ export function ClubSettings({ onBack }: { onBack: () => void }) {
     );
   }
 
-  const canSave = !saving && title.trim() !== "" && timezone.trim() !== "";
+  const options = timezone && !zones.includes(timezone) ? [timezone, ...zones] : zones;
+  const canSave = !saving && title.trim() !== "" && timezone !== "";
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -86,7 +89,7 @@ export function ClubSettings({ onBack }: { onBack: () => void }) {
     setSaveError(null);
     try {
       const { data, response } = await api.patch("/api/clubs/current", {
-        body: { title: title.trim(), locale: clubLocale, timezone: timezone.trim() },
+        body: { title: title.trim(), locale: clubLocale, timezone },
       });
       if (!data) {
         setSaveError(t(saveErrorMessageId(response.status)));
@@ -198,17 +201,20 @@ export function ClubSettings({ onBack }: { onBack: () => void }) {
                 </div>
                 <label className="stack group-label">
                   <span className="visually-hidden">{t("club-settings-timezone")}</span>
-                  <input
+                  <select
                     className="field"
                     value={timezone}
                     onChange={(event) => {
                       setTimezone(event.target.value);
                       setSaved(false);
                     }}
-                    placeholder={t("club-settings-timezone")}
-                    autoComplete="off"
-                    spellCheck={false}
-                  />
+                  >
+                    {options.map((zone) => (
+                      <option key={zone} value={zone}>
+                        {zone}
+                      </option>
+                    ))}
+                  </select>
                 </label>
                 {saveError && (
                   <p className="hint problem" role="alert">

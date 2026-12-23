@@ -23,6 +23,7 @@ from server.auth.membership import is_admin_of
 from server.config import Settings, get_settings
 from server.db.models import Club, ClubUser, User
 from server.db.queries.clubs import clubs_for_user, get_club_by_chat
+from server.db.queries.settings import get_user_settings
 from server.db.queries.users import get_club_user, upsert_club_user, upsert_user
 from server.db.session import get_session
 from server.i18n import resolve_locale
@@ -33,6 +34,7 @@ from server.schemas.user import (
     SessionRequest,
     SessionResponse,
     UserOut,
+    user_out,
 )
 
 logger = logging.getLogger(__name__)
@@ -71,17 +73,23 @@ def resolve_identity(init_data: str, settings: Settings) -> TelegramUser:
 
 
 async def session_payload(
-    settings: Settings, user: User, club: Club, club_user: ClubUser
+    settings: Settings, user: User, club: Club, club_user: ClubUser, session: AsyncSession
 ) -> SessionResponse:
     """The club-scoped session every entry point returns: token, resolved locale, admin flag."""
+    preferences = await get_user_settings(session, user.id)
+    clubs = await clubs_for_user(session, user.id)
     return SessionResponse(
-        user=UserOut.model_validate(user),
+        user=user_out(user, preferences.get("display_name")),
         club=ClubBrief.model_validate(club),
+        clubs=[ClubBrief.model_validate(row) for row in clubs],
+        can_create=user.is_club_creator,
         # Telegram for a linked club (the fake user gets no special treatment: it is an admin
         # only if Telegram says its id is one); the stored role for a club with no linked group.
         is_admin=await is_admin_of(club, club_user, user.tg_user_id),
-        locale=resolve_locale(club_user.locale, club.locale),
-        timezone=club.timezone,
+        locale=resolve_locale(
+            preferences.get("locale"), user.language_code, club.locale
+        ),
+        timezone=preferences.get("timezone") or club.timezone,
         token=issue_token(settings, user, club.id),
     )
 
@@ -97,8 +105,9 @@ async def open_session(
     user = await upsert_user(session, identity)
     await session.commit()
     clubs = await clubs_for_user(session, user.id)
+    preferences = await get_user_settings(session, user.id)
     return ChooserResponse(
-        user=UserOut.model_validate(user),
+        user=user_out(user, preferences.get("display_name")),
         clubs=[ClubBrief.model_validate(club) for club in clubs],
         can_create=user.is_club_creator,
     )
@@ -126,4 +135,4 @@ async def select_club(
     # Opening refreshes last_seen_at, and nothing else: locale and role are the member's own.
     club_user = await upsert_club_user(session, club.id, user.id)
     await session.commit()
-    return await session_payload(settings, user, club, club_user)
+    return await session_payload(settings, user, club, club_user, session)

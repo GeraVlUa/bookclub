@@ -122,6 +122,11 @@ reset-db:
 
 # --- mini app over HTTPS -------------------------------------------------------
 
+ngrok-tunnel:  ## Expose the mini app over HTTPS so Telegram can load it
+	@command -v ngrok >/dev/null || (echo "ngrok is not installed. Install it with 'brew install ngrok', then run 'ngrok config add-authtoken <token>' once." && exit 1)
+	#ngrok http 5173
+	ngrok http 5173 --url https://fumarolic-unfatty-lisha.ngrok-free.dev
+
 tunnel:  ## Expose the mini app over HTTPS so Telegram can load it
 	@command -v cloudflared >/dev/null || (echo "cloudflared is not installed. Either 'brew install cloudflared' or run 'ngrok http 5173' instead." && exit 1)
 	cloudflared tunnel --url http://localhost:5173

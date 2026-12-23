@@ -8,6 +8,8 @@ books-count = { $count ->
 
 start-greeting = Welcome to the book club! Open the app to see what we are reading and how far everyone has got.
 start-open-app = Open the app
+bot-command-start = Open the app
+bot-command-help = How the app works
 
 app-title = Book club
 
@@ -38,7 +40,7 @@ club-create-name = Club name
 club-create-name-placeholder = Book club
 club-create-language = Language
 club-create-timezone = Time zone
-club-create-timezone-hint = IANA name, for example Europe/Kyiv
+club-create-timezone-hint = Choose one of the supported time zones.
 club-create-submit = Create club
 club-create-submitting = Creating…
 club-create-error-forbidden = You cannot create clubs.
@@ -46,12 +48,13 @@ club-create-error-invalid = Check the name and time zone and try again.
 club-create-error-generic = Could not create the club. Check your connection and try again.
 
 more-title = More
+more-settings-label = settings
+more-user-settings = Profile and settings
+more-user-settings-hint = name, language and time zone
 more-admin-label = for admins
 more-admin-badge = only for you
 more-new-reading = New reading
 more-new-reading-hint = add a book and set the dates
-more-club-settings = Club settings
-more-club-settings-hint = invite link, group, language and time zone
 
 club-settings-title = Club settings
 club-settings-back = Back
@@ -142,7 +145,33 @@ new-reading-pages-invalid = The page count must be a whole number, 1 or more.
 new-reading-cover-too-large = That picture is too large. The limit is { $limit } MB.
 
 tab-reading = Reading
+tab-club = Club
 tab-more = More
+
+club-tab-settings = Club settings
+club-tab-settings-hint = invite link, group, language and time zone
+club-tab-empty-title = Club life is coming soon
+club-tab-empty-body = The club's discussions and books will show up here later.
+
+club-switcher-open = Switch club
+club-switcher-title = Your clubs
+club-switcher-close = Close
+club-switcher-error = Could not switch clubs. Try again.
+
+user-settings-title = Profile and settings
+user-settings-back = Back
+user-settings-display-name = Display name
+user-settings-display-name-hint = Leave empty to use your Telegram name.
+user-settings-language = Language
+user-settings-timezone = Time zone
+user-settings-save = Save changes
+user-settings-saving = Saving…
+user-settings-saved = Saved
+user-settings-save-invalid = Check the name and time zone and try again.
+user-settings-save-generic = Could not save. Check your connection and try again.
+user-settings-club = club
+user-settings-change-club = Choose another club
+user-settings-change-club-hint = Go back to the list of your clubs or create a new one.
 
 reading-title = Reading
 reading-loading = Loading…

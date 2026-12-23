@@ -28,11 +28,11 @@ def _open_app_keyboard(locale: str) -> InlineKeyboardMarkup:
 @router.message(CommandStart(), F.chat.type == "private")
 async def start(message: Message) -> None:
     # No member or club is known yet at this point, hence the default locale.
-    locale = resolve_locale(None, None)
+    locale = resolve_locale()
     await message.answer(t(locale, "start-greeting"), reply_markup=_open_app_keyboard(locale))
 
 
 @router.message(Command("help"), F.chat.type == "private")
 async def help_command(message: Message) -> None:
-    locale = resolve_locale(None, None)
+    locale = resolve_locale()
     await message.answer(t(locale, "help-message"), reply_markup=_open_app_keyboard(locale))

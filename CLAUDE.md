@@ -16,8 +16,11 @@ whoever has not got there yet.
 **The app works end to end through stage 3, on the new onboarding flow.** Backend and frontend
 are implemented and tested: `initData` session, chooser, club creation (gated on
 `is_club_creator`), invite links, club settings, linking a Telegram group, readings, progress,
-notes with the server-side spoiler rule, and covers. Stages 4–7 (announcements in the chat,
-reminders, the shelf/club statistics screens, polish) remain.
+notes with the server-side spoiler rule, and covers. The app shell has a fixed bottom tab bar
+(Reading, Club, More), a header club switcher, Profile and settings (display name, language,
+time zone) for every user, and a time zone dictionary (`UTC`, `Europe/Kyiv`, `Europe/Berlin`).
+The Club tab holds only its header and the admin settings entry so far. Stages 4–7
+(announcements in the chat, reminders, the shelf/club statistics screens, polish) remain.
 
 Onboarding, settled 2026-12-22: the bot is standalone — adding it to a group only records the
 install silently, and removing it only marks the installation removed (the club keeps its
@@ -70,16 +73,21 @@ first, then ask the owner.
    linked.
 2. **Spoiler filtering happens on the server.** Hidden text must never reach the client at all.
    Hiding it in the interface is not filtering.
-3. **Every table carries `club_id`**, even with one club. It is preparation for several.
+3. **Every club-scoped table carries `club_id`**, even with one club. It is preparation for
+   several. The deliberately global exceptions are `users`, `timezones`, `user_settings` and
+   `chat_installations`.
 4. **Progress is stored as a percentage** but entered and displayed as pages. Because of audio
    and e-book editions.
 5. **Groups are isolated from each other**, even when reading the same book.
 6. **Covers live in Postgres**, not in separate storage.
 7. **The app theme is always light**, regardless of the Telegram theme.
 8. **The app is not a reader.** There is no book text; progress is typed by hand.
-9. **English is the default locale, and the locale belongs to the club**, not to the
-   installation or to the phone. Resolution is `club_users.locale ?? clubs.locale ?? 'en'`. Bot
-   messages always use the club locale, because a group message is read by everyone.
+9. **English is the default locale.** The app UI language is a user setting, global across
+   clubs: `user_settings.locale ?? users.language_code ?? clubs.locale ?? 'en'`. The club
+   keeps its own locale for bot messages, because a group message is read by everyone, and as
+   the fallback. User preferences (`locale`, `timezone`, `display_name`) live in the key-value
+   `user_settings` table. The user's time zone is for display only; the club's time zone is
+   what the server uses for scheduling and announcements.
 10. **Every user-visible string goes through the translation function**, from the first screen
     written. Retrofitting i18n means touching the whole project.
 11. **The development fake user exists only in `development`.** Gated by two conditions at once
@@ -96,15 +104,12 @@ first, then ask the owner.
 - The appearance of the bot's messages in a chat **cannot be customized**. Branding in the chat
   is carried by images. Inside the mini app the opposite is true: everything is customizable.
 
-## Pushing commits
+## Committing and pushing
 
-**Push after every commit, unless the branch is `main` or `dev`.** Work here happens on
-feature and release branches (`release/0.0.1` and the like), and a commit that exists only on
-this machine is work nobody else can see, review or recover — the owner has had to ask for a
-push more than once because commits piled up locally.
+**Commit only. Do not push unless the owner explicitly asks to push in that turn.**
 
-- After each commit on any branch other than `main` or `dev`: `git push origin <branch>`.
-- Never push to `main` or `dev` without the owner asking in that turn.
+- When the owner says to commit, run `git commit` and stop there — no `git push`.
+- Push only when asked to push (or when a request explicitly includes pushing).
 - The branch history is shared once pushed, so no rebasing, squashing, amending or
   force-pushing unless the owner asks for it.
 - Merging stays the owner's: never merge, and never enable auto-merge.

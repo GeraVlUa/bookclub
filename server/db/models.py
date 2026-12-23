@@ -22,6 +22,7 @@ from sqlalchemy import (
     func,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 RAW_UNITS = ("page", "percent", "minutes")
@@ -94,7 +95,30 @@ class User(Base):
     # May this user create clubs in the mini app? Defaults to true: the gate exists but is open
     # to everyone for now; revoke per user by setting this false.
     is_club_creator: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    # Telegram's language_code, the first fallback for the app UI language.
+    language_code: Mapped[str | None] = mapped_column(String)
     created_at: Mapped[datetime] = _created_at()
+
+
+class Timezone(Base):
+    """The time zones a club or a user may choose. Seeded with the three we support."""
+
+    __tablename__ = "timezones"
+
+    name: Mapped[str] = mapped_column(String(64), primary_key=True)
+
+
+class UserSetting(Base):
+    """A user's own preferences, global across clubs. Values are JSON so a future setting
+    can hold more than a string. Known keys: locale, timezone, display_name."""
+
+    __tablename__ = "user_settings"
+    __table_args__ = (UniqueConstraint("user_id", "key"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    key: Mapped[str] = mapped_column(String)
+    value: Mapped[object] = mapped_column(JSONB)
 
 
 class ClubUser(Base):
@@ -109,8 +133,6 @@ class ClubUser(Base):
     # no Telegram source of rights, so `role = 'admin'` decides — the only place the stored role
     # influences auth. The creator gets 'admin' at club creation.
     role: Mapped[str] = mapped_column(String, server_default="member")
-    # Null means "follow the club".
-    locale: Mapped[str | None] = mapped_column(String)
     dm_allowed: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     first_seen_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()

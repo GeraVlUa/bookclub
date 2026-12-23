@@ -1,24 +1,58 @@
-import { StrictMode, useState } from "react";
+import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { L10nProvider, useT } from "./i18n";
 import { SessionProvider, useSession } from "./session";
+import { Club } from "./tabs/Club";
 import { More } from "./tabs/More";
 import { Reading } from "./tabs/Reading";
+import { ClubSwitcher } from "./ui/ClubSwitcher";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { SessionGate } from "./ui/Gate";
 import "./ui/theme.css";
 
-// Two tabs exist so far; the others arrive in stage 4, and then the bar grows.
+// Reading and More exist from earlier stages; Club starts with its header and admin settings.
+// The remaining mockup tabs arrive later, and then the bar grows.
+type Tab = "reading" | "club" | "more";
+
 function Tabs() {
   const t = useT();
-  const [tab, setTab] = useState<"reading" | "more">("reading");
-  const tabs = [
+  const session = useSession();
+  const [tab, setTab] = useState<Tab>("reading");
+  const [switcher, setSwitcher] = useState(false);
+  const clubId = session.status === "ready" ? session.club.id : null;
+
+  // A different club is a different app context: start at the top of Reading again.
+  useEffect(() => {
+    setTab("reading");
+    setSwitcher(false);
+  }, [clubId]);
+
+  if (session.status !== "ready") return null;
+
+  const tabs: { id: Tab; icon: string; label: string }[] = [
     { id: "reading", icon: "❤", label: t("tab-reading") },
+    { id: "club", icon: "☺", label: t("tab-club") },
     { id: "more", icon: "•••", label: t("tab-more") },
-  ] as const;
+  ];
+
   return (
-    <>
-      {tab === "reading" ? <Reading /> : <More />}
+    <div className="app-shell">
+      <header className="club-bar">
+        <button
+          type="button"
+          className="club-switch"
+          onClick={() => setSwitcher(true)}
+          aria-label={t("club-switcher-open")}
+        >
+          <span className="club-switch-name">{session.club.title}</span>
+          <span aria-hidden="true">▾</span>
+        </button>
+      </header>
+      <div className="tab-content">
+        {tab === "reading" && <Reading />}
+        {tab === "club" && <Club />}
+        {tab === "more" && <More />}
+      </div>
       <nav className="tabbar">
         {tabs.map(({ id, icon, label }) => (
           <button
@@ -33,12 +67,14 @@ function Tabs() {
           </button>
         ))}
       </nav>
-    </>
+      {switcher && <ClubSwitcher onClose={() => setSwitcher(false)} />}
+    </div>
   );
 }
 
 function App() {
-  // The locale is the member's own or the club's, once the server has said; until then the phone's.
+  // The app language is the member's own setting (or a fallback), once the server has said;
+  // until then the phone's.
   const { locale } = useSession();
   return (
     <L10nProvider locale={locale}>
