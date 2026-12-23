@@ -8,6 +8,8 @@ books-count = { $count ->
 
 start-greeting = Welcome to the book club! Open the app to see what we are reading and how far everyone has got.
 start-open-app = Open the app
+bot-command-start = Open the app
+bot-command-help = How the app works
 
 app-title = Book club
 
