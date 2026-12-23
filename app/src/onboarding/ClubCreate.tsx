@@ -36,7 +36,7 @@ export function ClubCreate({
   const { locale } = useSession();
   const zones = useTimezones();
   const [title, setTitle] = useState("");
-  const [clubLocale, setClubLocale] = useState<"en" | "uk">(locale === "uk" ? "uk" : "en");
+  const [clubLocale, setClubLocale] = useState<"en" | "ua">(locale === "ua" ? "ua" : "en");
   const [timezone, setTimezone] = useState(() => defaultTimezone(zones));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -94,15 +94,15 @@ export function ClubCreate({
             />
             {t("language-en")}
           </label>
-          <label className={clubLocale === "uk" ? "on" : ""}>
+          <label className={clubLocale === "ua" ? "on" : ""}>
             <input
               type="radio"
               name="club-locale"
               className="visually-hidden"
-              checked={clubLocale === "uk"}
-              onChange={() => setClubLocale("uk")}
+              checked={clubLocale === "ua"}
+              onChange={() => setClubLocale("ua")}
             />
-            {t("language-uk")}
+            {t("language-ua")}
           </label>
         </div>
 

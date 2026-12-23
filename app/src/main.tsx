@@ -12,7 +12,7 @@ import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { SessionGate } from "./ui/Gate";
 import "./ui/theme.css";
 
-// The five mockup tabs, in the mockup's order. Thoughts is only a heading for now.
+// The five mockup tabs, in the mockup's order.
 type Tab = "shelf" | "club" | "reading" | "notes" | "more";
 
 export function Tabs() {

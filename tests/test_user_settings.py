@@ -81,17 +81,17 @@ async def test_timezones_dictionary_is_public_and_limited(api):
 
 async def test_session_locale_prefers_user_setting_then_telegram_then_club(api):
     # Club is Ukrainian; Telegram says English; no user setting yet.
-    created = await create_club(api, locale="uk", language_code="en")
+    created = await create_club(api, locale="ua", language_code="en")
     assert created["locale"] == "en"
     assert created["user"]["display_name"] == "Ann"
     headers = bearer(created["token"])
 
-    patched = await api.patch("/api/users/me/settings", json={"locale": "uk"}, headers=headers)
+    patched = await api.patch("/api/users/me/settings", json={"locale": "ua"}, headers=headers)
     assert patched.status_code == 200
-    assert patched.json()["locale"] == "uk"
+    assert patched.json()["locale"] == "ua"
 
     entered = await enter(api, ADMIN, created["club"]["id"], language_code="en")
-    assert entered.json()["locale"] == "uk"
+    assert entered.json()["locale"] == "ua"
 
     # Clearing the user's setting falls back to Telegram's language, not the club's.
     cleared = await api.patch("/api/users/me/settings", json={"locale": None}, headers=headers)
@@ -100,15 +100,15 @@ async def test_session_locale_prefers_user_setting_then_telegram_then_club(api):
 
 async def test_telegram_language_code_is_stored_and_used_without_a_user_setting(api, maker):
     created = await create_club(api, locale="en", language_code="uk-UA")
-    assert created["locale"] == "uk"
+    assert created["locale"] == "ua"
     async with maker() as session:
         user = await session.scalar(select(User).where(User.tg_user_id == ADMIN))
         assert user.language_code == "uk-UA"
 
 
 async def test_club_locale_is_the_fallback_when_telegram_says_nothing(api):
-    created = await create_club(api, locale="uk")
-    assert created["locale"] == "uk"
+    created = await create_club(api, locale="ua")
+    assert created["locale"] == "ua"
 
 
 async def test_session_payload_carries_clubs_and_can_create(api, maker):
@@ -167,7 +167,7 @@ async def test_invalid_locale_is_refused(api):
 
 
 async def test_display_name_defaults_to_telegram_name_and_can_be_changed_and_cleared(api, maker):
-    created = await create_club(api, user_id=ADMIN, language_code="uk")
+    created = await create_club(api, user_id=ADMIN, language_code="ua")
     headers = bearer(created["token"])
     assert created["user"]["first_name"] == "Ann"
     assert created["user"]["display_name"] == "Ann"
@@ -182,7 +182,7 @@ async def test_display_name_defaults_to_telegram_name_and_can_be_changed_and_cle
     assert entered.json()["user"]["display_name"] == "Наталя"
 
     chooser = await api.post(
-        "/api/session", json={"init_data": init_data(ADMIN, language_code="uk")}
+        "/api/session", json={"init_data": init_data(ADMIN, language_code="ua")}
     )
     assert chooser.json()["user"]["display_name"] == "Наталя"
 
@@ -229,7 +229,7 @@ async def test_display_name_shows_in_home_participants(api, maker):
 
 async def test_settings_endpoints_require_a_session(api):
     assert (await api.get("/api/users/me/settings")).status_code == 401
-    assert (await api.patch("/api/users/me/settings", json={"locale": "uk"})).status_code == 401
+    assert (await api.patch("/api/users/me/settings", json={"locale": "ua"})).status_code == 401
 
 
 async def test_club_settings_accept_only_the_dictionary_timezones(api):

@@ -8,7 +8,7 @@ export type User = components["schemas"]["UserOut"];
 export type Club = components["schemas"]["ClubOut"];
 export type SessionResponse = components["schemas"]["SessionResponse"];
 export type ChooserResponse = components["schemas"]["ChooserResponse"];
-export type CreateClubInput = { title: string; locale: "en" | "uk"; timezone: string };
+export type CreateClubInput = { title: string; locale: "en" | "ua"; timezone: string };
 export type UserSettingsData = { locale: string; timezone: string; display_name: string };
 
 /** Why the session could not be opened. Each kind has its own explanation on screen. */

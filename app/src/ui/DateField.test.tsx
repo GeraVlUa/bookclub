@@ -143,7 +143,7 @@ it("closes on Escape and on a backdrop click", () => {
 });
 
 it("renders the calendar and its controls in Ukrainian", () => {
-  renderWithProviders(<DateHarness />, "uk");
+  renderWithProviders(<DateHarness />, "ua");
   fireEvent.click(screen.getByRole("button", { name: "When" }));
   const dialog = screen.getByRole("dialog", { name: "When" });
   expect(within(dialog).getByRole("button", { name: "Попередній місяць" })).toBeInTheDocument();

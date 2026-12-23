@@ -14,7 +14,7 @@ function renderWithSession(
   ui: ReactNode,
   {
     isAdmin = true,
-    locale = "uk",
+    locale = "ua",
     timezone = "Europe/Kyiv",
   }: { isAdmin?: boolean; locale?: string; timezone?: string } = {},
 ) {

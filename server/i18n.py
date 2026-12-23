@@ -9,7 +9,12 @@ from pathlib import Path
 
 from fluent.runtime import FluentBundle, FluentResource
 
-SUPPORTED = ("en", "uk")
+SUPPORTED = ("en", "ua")
+# Telegram and ISO 639-1 send Ukrainian as `uk`; our shipped bundle code is `ua`.
+ALIASES = {"uk": "ua"}
+# Fluent's plural rules and number formatting need a valid BCP 47 tag for Ukrainian, so the
+# bundle is built with `uk` while our locale code stays `ua` at the API and database edges.
+RUNTIME_LOCALES = {"en": "en", "ua": "uk"}
 DEFAULT_LOCALE = "en"
 LOCALES_DIR = Path(__file__).resolve().parent.parent / "locales"
 
@@ -19,6 +24,7 @@ def normalize_locale(code: str | None) -> str | None:
     if not code:
         return None
     base = code.replace("_", "-").split("-")[0].lower()
+    base = ALIASES.get(base, base)
     return base if base in SUPPORTED else None
 
 
@@ -41,7 +47,7 @@ def _bundle(locale: str) -> FluentBundle:
         raise KeyError(f"unsupported locale: {locale!r}")
     # use_isolating=False: no invisible bidi marks around interpolated values,
     # which would leak into Telegram messages and string comparisons.
-    bundle = FluentBundle([locale], use_isolating=False)
+    bundle = FluentBundle([RUNTIME_LOCALES[locale]], use_isolating=False)
     bundle.add_resource(
         FluentResource((LOCALES_DIR / f"{locale}.ftl").read_text(encoding="utf-8"))
     )

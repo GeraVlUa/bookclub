@@ -776,7 +776,7 @@ async def test_the_mini_app_name_in_the_link_is_configurable(club, bot_session, 
 
 
 async def test_the_announcement_speaks_the_clubs_language(club, bot_session):
-    assert club.locale == "uk"  # premise; no member locale is even passed in
+    assert club.locale == "ua"  # premise; no member locale is even passed in
     await announce_reading(*an_announcement(club))
     [sent] = bot_session.sent_messages
     assert "Нове читання" in sent.text and "New reading" not in sent.text

@@ -153,16 +153,16 @@ async def test_can_create_follows_the_users_flag(api, maker):
 
 
 async def test_creating_a_club_returns_a_working_session_and_an_invite_code(api, maker, bot_session):
-    r = await create_club(api, title="  Gossip Club  ", locale="uk", timezone="Europe/Kyiv")
+    r = await create_club(api, title="  Gossip Club  ", locale="ua", timezone="Europe/Kyiv")
     assert r.status_code == 201, r.text
     body = r.json()
     assert body["club"]["title"] == "Gossip Club"
-    assert body["club"]["locale"] == "uk"
+    assert body["club"]["locale"] == "ua"
     assert body["club"]["timezone"] == "Europe/Kyiv"
     assert body["club"]["tg_chat_id"] is None
     # An unlinked club has no Telegram source of rights: the creator enters as stored admin.
     assert body["is_admin"] is True
-    assert body["locale"] == "uk"
+    assert body["locale"] == "ua"
     assert bot_session.get_chat_member_calls == 0
 
     headers = bearer(body["token"])
@@ -307,17 +307,17 @@ async def test_an_unlinked_clubs_creator_reads_and_updates_settings_without_tele
     original_code = (await current_settings(api, headers)).json()["invite_code"]
     r = await api.patch(
         "/api/clubs/current",
-        json={"title": "New", "locale": "uk", "timezone": "Europe/Kyiv"},
+        json={"title": "New", "locale": "ua", "timezone": "Europe/Kyiv"},
         headers=headers,
     )
     assert r.status_code == 200, r.text
     body = r.json()
-    assert (body["title"], body["locale"], body["timezone"]) == ("New", "uk", "Europe/Kyiv")
+    assert (body["title"], body["locale"], body["timezone"]) == ("New", "ua", "Europe/Kyiv")
     assert body["invite_code"] == original_code
     assert bot_session.get_chat_member_calls == before  # stored role, no Telegram call
     # A partial patch leaves the rest alone.
     partial = await api.patch("/api/clubs/current", json={"title": "Newest"}, headers=headers)
-    assert partial.json()["locale"] == "uk" and partial.json()["timezone"] == "Europe/Kyiv"
+    assert partial.json()["locale"] == "ua" and partial.json()["timezone"] == "Europe/Kyiv"
     assert (await current_settings(api, headers)).json()["title"] == "Newest"
 
 

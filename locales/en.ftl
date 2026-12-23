@@ -1,4 +1,4 @@
-# English strings. Keep the message keys identical to uk.ftl
+# English strings. Keep the message keys identical to ua.ftl
 # (tests/test_i18n.py checks this).
 
 books-count = { $count ->
@@ -24,7 +24,7 @@ session-outside-title = Open this from Telegram
 session-outside-body = This page only works inside Telegram. Open the bot and start the app from there.
 
 language-en = English
-language-uk = Українська
+language-ua = Українська
 
 chooser-title = Choose a club
 chooser-empty-title = No clubs yet
@@ -306,3 +306,76 @@ shelf-error-refused = The club could not accept this. Try again in a moment.
 shelf-pagination-prev = Previous
 shelf-pagination-next = Next
 shelf-pagination-info = Page { $page } of { $pages }
+
+notes-title = Thoughts
+notes-add = + Add
+notes-add-aria = Add a thought
+notes-loading = Loading thoughts…
+notes-load-failed = Could not load thoughts. Check your connection and try again.
+notes-retry = Retry
+notes-empty-title = No thoughts yet
+notes-empty-body = Pick a book you are reading or keep on your shelf to write the first thought.
+notes-pick-book = Pick a book
+notes-no-thoughts = No thoughts here yet.
+notes-change-book = Change book
+notes-picker-title = Choose a book
+notes-picker-close = Close
+notes-current-section = Reading now
+notes-shelf-section = On your shelf
+notes-count = { $count ->
+    [one] { $count } thought
+   *[other] { $count } thoughts
+}
+notes-scope-label = Whose thoughts to show
+notes-scope-mine = Only mine
+notes-scope-all = All thoughts
+notes-mine = You
+notes-anchor-page = p. { $page }
+notes-anchor-percent = { $pct }%
+notes-private = only for you 🔒
+notes-edit = Edit
+notes-edit-aria = Edit the thought
+notes-delete = Delete
+notes-delete-aria = Delete the thought
+notes-locked-title = Spoilers ahead 🙈
+notes-locked-pages = { $count ->
+    [one] { $count } thought from pages { $from }–{ $to } will open when you read that far
+   *[other] { $count } thoughts from pages { $from }–{ $to } will open when you read that far
+}
+notes-locked-percent = { $count ->
+    [one] { $count } thought from { $from }%–{ $to }% will open when you read that far
+   *[other] { $count } thoughts from { $from }%–{ $to }% will open when you read that far
+}
+notes-history-open = Past readings
+notes-history-title = Past readings
+notes-history-back = Back
+notes-editor-add-title = New thought
+notes-editor-edit-title = Edit thought
+notes-editor-close = Close
+notes-editor-anchor-label = Where in the book?
+notes-unit-label = Anchor unit
+notes-unit-page = Page
+notes-unit-percent = Percent
+notes-field-page = Page
+notes-field-page-placeholder = e.g. 213
+notes-field-percent = Percent
+notes-field-percent-placeholder = e.g. 66.66
+notes-field-page-invalid = Enter a whole page from 1 to { $pages }.
+notes-field-page-nopages = This book has no page count; anchor the thought by percentage.
+notes-field-percent-invalid = Enter a percentage from 0 to 100, with up to two decimals.
+notes-body-label = Thought
+notes-body-placeholder = What you are thinking…
+notes-body-invalid = Write a thought first.
+notes-private-label = Only for me
+notes-private-hint = Others will not see it, even when they reach this point.
+notes-save = Save thought
+notes-saving = Saving…
+notes-delete-confirm = Delete this thought?
+notes-delete-confirm-hint = This cannot be undone.
+notes-delete-cancel = Keep it
+notes-delete-confirm-action = Delete
+notes-deleting = Deleting…
+notes-error-generic = Could not save the thought. Check your connection and try again.
+notes-error-missing = This book or thought is no longer available.
+notes-error-invalid = Check the anchor and text, then try again.
+notes-error-no-pages = This book has no page count; switch to a percentage.

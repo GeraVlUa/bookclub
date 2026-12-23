@@ -5,7 +5,7 @@ import { SessionContext, type SessionValue } from "../session";
 import { ClubSwitcher } from "./ClubSwitcher";
 
 const CLUB = { id: 1, title: "Gossip Club", locale: "en", timezone: "Europe/Kyiv", tg_chat_id: null };
-const SECOND = { id: 2, title: "Second Club", locale: "uk", timezone: "Europe/Kyiv", tg_chat_id: null };
+const SECOND = { id: 2, title: "Second Club", locale: "ua", timezone: "Europe/Kyiv", tg_chat_id: null };
 
 function renderSwitcher({
   switchClub = vi.fn(async () => true),

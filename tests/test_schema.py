@@ -109,7 +109,7 @@ async def test_migrated_schema_enforces_constraints(migrated_db):
         await conn.execute(sa.text(
             "INSERT INTO participations (id, club_id, reading_id, user_id) VALUES (1, 1, 1, 1)"))
         await conn.execute(sa.text(
-            "INSERT INTO user_settings (user_id, key, value) VALUES (1, 'locale', to_jsonb('uk'::text))"))
+            "INSERT INTO user_settings (user_id, key, value) VALUES (1, 'locale', to_jsonb('ua'::text))"))
 
     async def fails(sql):
         try:

@@ -40,7 +40,7 @@ it("speaks the phone's language when it can: the session's locale is not known o
   setPhoneLanguage("uk-UA");
   render(
     <ErrorBoundary>
-      <L10nProvider locale="uk">
+      <L10nProvider locale="ua">
         <MissingKey />
       </L10nProvider>
     </ErrorBoundary>,
@@ -76,7 +76,7 @@ it("reloads the page from the button", () => {
 
 it("cannot fail for the very reason it was called: with the translation layer itself broken, it still shows plain English", () => {
   // The trap: a fallback built on useT would throw on the same missing key and unmount everything.
-  setPhoneLanguage("uk");
+  setPhoneLanguage("ua");
   vi.spyOn(FluentBundle.prototype, "getMessage").mockImplementation(() => {
     throw new Error("the translation layer is down");
   });
@@ -94,7 +94,7 @@ function MissingKeyWithoutProvider(): never {
 }
 
 it("safeText never throws: a missing id or an unknown locale gives the plain text it was handed", () => {
-  expect(safeText("uk", "app-crashed-title", "plain")).toBe("Щось пішло не так");
+  expect(safeText("ua", "app-crashed-title", "plain")).toBe("Щось пішло не так");
   expect(safeText("en", "app-crashed-title", "plain")).toBe("Something went wrong");
   expect(safeText("xx", "app-crashed-title", "plain")).toBe("Something went wrong");
   expect(safeText("en", "no-such-id", "plain")).toBe("plain");

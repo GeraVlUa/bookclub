@@ -15,7 +15,7 @@ bookclub/
 │
 ├── locales/                    read by BOTH sides — the only genuinely shared thing
 │   ├── en.ftl
-│   └── uk.ftl
+│   └── ua.ftl
 │
 ├── server/                     Python: FastAPI + aiogram + APScheduler, one ASGI app
 │   ├── main.py                 the app, routes in order, lifespan, static mount
@@ -55,7 +55,7 @@ bookclub/
 │   │   ├── session.py
 │   │   ├── migrations/         Alembic
 │   │   └── queries/            clubs.py, installations.py, users.py, settings.py,
-│   │                             readings.py, progress.py, shelf.py
+│   │                             readings.py, progress.py, shelf.py, notes.py
 │   └── cron/reminders.py       APScheduler jobs
 │
 └── app/                        TypeScript: React + Vite, its own package.json
@@ -70,8 +70,8 @@ bookclub/
         │   ├── types.ts        GENERATED from OpenAPI — never edit by hand
         │   └── client.ts       typed fetch built on those types
         ├── onboarding/         Chooser (clubs + create), ClubCreate
-        ├── tabs/               Shelf, Club (header + admin entry), Reading, Notes,
-                                More, UserSettings
+        ├── tabs/               Shelf, Club (header + admin entry), Reading, Notes
+                                (+ NoteEditor sheets), More, UserSettings
         ├── admin/              rendered only for admins; ClubSettings, ClubLinkGroup,
                                 NewReading, CoverPicker
         └── ui/                 progress bar with the pace tick, cover, rating, DateField /

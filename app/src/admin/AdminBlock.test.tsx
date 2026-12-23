@@ -7,7 +7,7 @@ import { More } from "../tabs/More";
 
 // Renders a screen under a chosen session, with no network. Presentation only: whether the
 // server would honour an admin request is covered by the server's own tests.
-function renderWithSession(ui: ReactNode, { isAdmin }: { isAdmin: boolean }, locale = "uk") {
+function renderWithSession(ui: ReactNode, { isAdmin }: { isAdmin: boolean }, locale = "ua") {
   const value: SessionValue = {
     status: "ready",
     user: { id: 7, first_name: "Наталя", display_name: "Наталя", username: null, photo_url: null },

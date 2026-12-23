@@ -208,10 +208,10 @@ async def maker(migrated_db):
 
 @pytest.fixture
 async def club(maker):
-    """The one club every API test works with: linked to chat -1001, uk, with an invite code."""
+    """The one club every API test works with: linked to chat -1001, ua, with an invite code."""
     async with maker() as session:
         row = Club(
-            tg_chat_id=-1001, title="Test Club", locale="uk",
+            tg_chat_id=-1001, title="Test Club", locale="ua",
             invite_code="test-invite-code",
         )
         session.add(row)

@@ -13,20 +13,26 @@ whoever has not got there yet.
 
 ## Status as of 23 December 2026
 
-**The app works end to end through stage 3, plus the personal Shelf tab and reusable date/time
-pickers.** Backend and frontend are implemented and tested: `initData` session, chooser, club
-creation (gated on `is_club_creator`), invite links, club settings, linking a Telegram group,
-readings, progress, notes with the server-side spoiler rule, covers, and the private shelf
-(`/api/books`: statuses `read / reading / own`, search/filter, list and cover views,
-add/edit/remove, club-reading sync and backfill, and "year in numbers" stats; its year
-selector defaults to the current year and adds years that have finished books). The new-reading
-form and shelf editor use bottom-sheet `DateField`/`TimeField`/`DateTimeField` pickers instead
-of plain date/time inputs. The app shell has a fixed five-tab bar in mockup order (Shelf, Club,
-Reading, Thoughts, More), a header club switcher, Profile and settings (display name, language,
-time zone) for every user, and a time zone dictionary (`UTC`, `Europe/Kyiv`, `Europe/Berlin`).
-The Club tab holds only its header and the admin settings entry, and Thoughts is a heading-only
-placeholder. Stages 4, 5, 7 and the remaining stage 6 club screens (book ranking, share-to-story
-deliberately omitted for now) remain.
+**The app works end to end through stage 3 and stage 5, plus the personal Shelf tab and reusable
+date/time pickers.** Backend and frontend are implemented and tested: `initData` session,
+chooser, club creation (gated on `is_club_creator`), invite links, club settings, linking a
+Telegram group, readings, progress, covers, the private shelf (`/api/books`: statuses
+`read / reading / own`, search/filter, list and cover views, add/edit/remove, club-reading
+sync and backfill, and "year in numbers" stats; its year selector defaults to the current year
+and adds years that have finished books), and Thoughts (`/api/notes/contexts`,
+`/api/books/{book_id}/notes` visible with `scope=mine|all`, `/notes/locked` summary with no
+text/authors/ids, POST/PATCH/DELETE; thoughts keyed by `(user_id, book_id)` across clubs with
+effective progress from all non-cancelled readings plus shelf `read`; page/percent anchors,
+private thoughts, book picker, shelf picker, and history of past readings with thoughts).
+The new-reading form and shelf editor use bottom-sheet
+`DateField`/`TimeField`/`DateTimeField` pickers instead of plain date/time inputs. The app
+shell has a fixed five-tab bar in mockup order (Shelf, Club, Reading, Thoughts, More), a header
+club switcher, Profile and settings (display name, language, time zone) for every user, and a
+time zone dictionary (`UTC`, `Europe/Kyiv`, `Europe/Berlin`). The Club tab holds only its
+header and the admin settings entry. Stages 4 and 7, and the remaining stage 6 club screens
+(book ranking, share-to-story deliberately omitted for now) remain. The Ukrainian locale code
+is `ua` everywhere (`locales/ua.ftl`, API, database; migration 0008 rewrote stored `uk`), with
+`uk`/`uk-UA` inputs aliased to `ua` and mapped to BCP 47 `uk` only at Fluent/`Intl` edges.
 
 Onboarding, settled 2026-12-22: the bot is standalone — adding it to a group only records the
 install silently, and removing it only marks the installation removed (the club keeps its
@@ -54,7 +60,7 @@ Decisions recorded earlier:
   `/api/shelf`; shelf-only covers are private to their owner and club-reading members. No
   share-to-stories card for now.
 - **Date and time entry** — **decided: bottom-sheet pickers** (2026-12-23). `DateField`,
-  `TimeField` and `DateTimeField` use `react-day-picker` + `date-fns` with en/uk locales and
+  `TimeField` and `DateTimeField` use `react-day-picker` + `date-fns` with en/ua locales and
   return plain `YYYY-MM-DD` / `HH:MM` wall-clock strings with no timezone conversion. All
   date/time fields and date labels use this one date stack (`app/src/ui/DateField.tsx` and
   `app/src/ui/date.ts`); do not add another picker library or native date/time inputs.
@@ -62,6 +68,18 @@ Decisions recorded earlier:
   `/api/books` returns `years` (distinct `finished_on` years of the caller's `read` entries),
   and the selector always includes the current year as default even when it has no data, so an
   empty year's statistics can still be checked.
+- **Thoughts** — **decided: keyed by `(user_id, book_id)`, split visible/locked endpoints,
+  server-filtered** (2026-12-23). `notes` moved off `participation_id` (migration 0009);
+  `club_id` is origin only. Visible notes come from `/api/books/{book_id}/notes`
+  (`scope=mine` default or `all`), hidden summaries from `/notes/locked` (count + range, never
+  text, authors or ids). Access needs a joined non-cancelled reading or shelf entry in the
+  current club; effective progress is the max latest progress across non-cancelled readings in
+  all clubs, 100 on finish or shelf `read`. Private thoughts of others are never returned or
+  counted.
+- **Locale code `ua`** — **decided: `ua` everywhere, `uk` aliased at input** (2026-12-23).
+  Files, API values and stored values use `ua`; migration 0008 rewrote existing `uk` rows.
+  Fluent and `Intl`/`date-fns` still receive BCP 47 `uk` internally (`server.i18n` and
+  `app/src/i18n.ts` map it).
 
 When the status changes, update this section first — it is the most important one here.
 

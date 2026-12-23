@@ -51,7 +51,7 @@ beforeEach(() => {
 
 it("saves the display name, language and time zone and applies them to the session", async () => {
   vi.mocked(api.patch).mockResolvedValue({
-    data: { locale: "uk", timezone: "Europe/Berlin", display_name: "Nat" },
+    data: { locale: "ua", timezone: "Europe/Berlin", display_name: "Nat" },
     response: { status: 200 },
   } as never);
   const { applySettings } = renderSettings();
@@ -64,10 +64,10 @@ it("saves the display name, language and time zone and applies them to the sessi
 
   expect(await screen.findByRole("status")).toHaveTextContent("Saved");
   expect(api.patch).toHaveBeenCalledWith("/api/users/me/settings", {
-    body: { display_name: "Nat", locale: "uk", timezone: "Europe/Berlin" },
+    body: { display_name: "Nat", locale: "ua", timezone: "Europe/Berlin" },
   });
   expect(applySettings).toHaveBeenCalledWith({
-    locale: "uk",
+    locale: "ua",
     timezone: "Europe/Berlin",
     display_name: "Nat",
   });

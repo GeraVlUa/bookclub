@@ -26,7 +26,7 @@ export function ClubSettings({ onBack }: { onBack: () => void }) {
   const [reload, setReload] = useState(0);
 
   const [title, setTitle] = useState("");
-  const [clubLocale, setClubLocale] = useState<"en" | "uk">("en");
+  const [clubLocale, setClubLocale] = useState<"en" | "ua">("en");
   const [timezone, setTimezone] = useState("");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -40,7 +40,7 @@ export function ClubSettings({ onBack }: { onBack: () => void }) {
   function apply(data: ClubSettingsData) {
     setSettings(data);
     setTitle(data.title);
-    setClubLocale(data.locale === "uk" ? "uk" : "en");
+    setClubLocale(data.locale === "ua" ? "ua" : "en");
     setTimezone(data.timezone);
   }
 
@@ -185,18 +185,18 @@ export function ClubSettings({ onBack }: { onBack: () => void }) {
                     />
                     {t("language-en")}
                   </label>
-                  <label className={clubLocale === "uk" ? "on" : ""}>
+                  <label className={clubLocale === "ua" ? "on" : ""}>
                     <input
                       type="radio"
                       name="settings-locale"
                       className="visually-hidden"
-                      checked={clubLocale === "uk"}
+                      checked={clubLocale === "ua"}
                       onChange={() => {
-                        setClubLocale("uk");
+                        setClubLocale("ua");
                         setSaved(false);
                       }}
                     />
-                    {t("language-uk")}
+                    {t("language-ua")}
                   </label>
                 </div>
                 <label className="stack group-label">

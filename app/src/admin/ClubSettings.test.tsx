@@ -99,7 +99,7 @@ it("says so when the clipboard is not available", async () => {
 });
 
 it("saves the club's name, language and time zone", async () => {
-  const updated = { ...SETTINGS, title: "New Club", locale: "uk", timezone: "UTC" };
+  const updated = { ...SETTINGS, title: "New Club", locale: "ua", timezone: "UTC" };
   patch.mockResolvedValue({ data: updated, response: { status: 200 } });
   renderSettings();
   const name = await screen.findByLabelText("Club name");
@@ -110,7 +110,7 @@ it("saves the club's name, language and time zone", async () => {
 
   expect(await screen.findByRole("status")).toHaveTextContent("Saved");
   expect(patch).toHaveBeenCalledWith("/api/clubs/current", {
-    body: { title: "New Club", locale: "uk", timezone: "UTC" },
+    body: { title: "New Club", locale: "ua", timezone: "UTC" },
   });
 });
 

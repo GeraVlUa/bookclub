@@ -129,6 +129,6 @@ def test_rejects_a_signed_payload_without_a_valid_user():
 
 def test_optional_user_fields_are_parsed():
     user = {"id": 7, "first_name": "A", "username": "a_b", "photo_url": "https://x/y.jpg",
-            "language_code": "uk", "is_premium": True}
+            "language_code": "ua", "is_premium": True}
     parsed = parse_init_data(sign_init_data(user, BOT_TOKEN), BOT_TOKEN)
-    assert (parsed.username, parsed.language_code) == ("a_b", "uk")
+    assert (parsed.username, parsed.language_code) == ("a_b", "ua")

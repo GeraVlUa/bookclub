@@ -3,7 +3,7 @@ import { api } from "../api/client";
 import type { components } from "../api/types";
 import { useT } from "../i18n";
 import { useSession } from "../session";
-import { formatMonthName, formatPlainDay } from "../ui/date";
+import { formatMonthName, formatNumber, formatPlainDay } from "../ui/date";
 import { Cover } from "../ui/Cover";
 import { ShelfEditor } from "./ShelfEditor";
 
@@ -20,10 +20,6 @@ const STATUS_LABEL: Record<ShelfStatus, string> = {
   reading: "shelf-status-reading",
   own: "shelf-status-own",
 };
-function formatNumber(locale: string, value: number): string {
-  return new Intl.NumberFormat(locale).format(value);
-}
-
 export function Shelf() {
   const t = useT();
   const { locale } = useSession();

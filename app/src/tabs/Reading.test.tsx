@@ -169,7 +169,7 @@ it("does not announce a planned reading as being read now", async () => {
 });
 
 it("says «починаємо» in Ukrainian for a planned reading", async () => {
-  renderReading([reading({ status: "planned" })], "uk");
+  renderReading([reading({ status: "planned" })], "ua");
   expect(await screen.findByText(/^починаємо /)).toBeInTheDocument();
   expect(screen.queryByText("зараз читаємо разом")).not.toBeInTheDocument();
 });
@@ -184,7 +184,7 @@ it("shows her own row when she is the only one who has joined", async () => {
 });
 
 it("gives her own avatar a letter, like everyone else's", async () => {
-  renderReading([reading({ others: CLUB })], "uk");
+  renderReading([reading({ others: CLUB })], "ua");
   const mine = (await screen.findAllByRole("listitem")).find((r) => r.textContent?.includes("Ти"))!;
   expect(mine).toHaveTextContent("Я");
 });
@@ -247,7 +247,7 @@ it("joins, then shows the reading as hers", async () => {
 });
 
 it("records progress in two taps and fires haptic feedback", async () => {
-  renderReading([reading({ others: CLUB })], "uk");
+  renderReading([reading({ others: CLUB })], "ua");
   fireEvent.click(await screen.findByRole("button", { name: /сторінці/i }));
   fireEvent.click(screen.getByRole("button", { name: /^223$/ })); // 213 + 10
   await waitFor(() =>
@@ -378,7 +378,7 @@ it("fetches the cover through the API client when the book has one", async () =>
 
 it("shows content exactly as entered, in either language, and translates only the interface", async () => {
   const long = "Дуже довга назва групи, яка не вміщається в один рядок і все одно має бути видно повністю";
-  renderReading([reading({ group: long, joined: false, mine: null, pace: null })], "uk");
+  renderReading([reading({ group: long, joined: false, mine: null, pace: null })], "ua");
   expect(await screen.findByText(`група «${long}»`)).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Двір розколотої гармонії" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Долучитись" })).toBeInTheDocument();

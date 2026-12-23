@@ -7,13 +7,13 @@ from server.i18n import LOCALES_DIR, message_ids, resolve_locale, t
 @pytest.mark.parametrize(
     "user_locale,telegram,club,expected",
     [
-        ("uk", "en", "en", "uk"),  # the user's own setting wins
-        (None, "uk", "en", "uk"),  # otherwise Telegram's language
-        (None, "uk-UA", "en", "uk"),  # Telegram may send a region suffix
-        (None, None, "uk", "uk"),  # otherwise the club
+        ("ua", "en", "en", "ua"),  # the user's own setting wins
+        (None, "ua", "en", "ua"),  # otherwise Telegram's language
+        (None, "uk-UA", "en", "ua"),  # Telegram may send a region suffix
+        (None, None, "ua", "ua"),  # otherwise the club
         (None, None, None, "en"),  # otherwise English
-        ("de", "uk", "en", "uk"),  # unsupported settings fall through
-        (None, "de", "uk", "uk"),
+        ("de", "ua", "en", "ua"),  # unsupported settings fall through
+        (None, "de", "ua", "ua"),
         (None, "de", "fr", "en"),
     ],
 )
@@ -26,8 +26,8 @@ def test_unknown_locale_falls_back_to_english():
 
 
 def test_unsupported_user_locale_falls_through_to_telegram_then_club():
-    assert resolve_locale("de", "uk", "en") == "uk"
-    assert resolve_locale("de", "fr", "uk") == "uk"
+    assert resolve_locale("de", "ua", "en") == "ua"
+    assert resolve_locale("de", "fr", "ua") == "ua"
 
 
 @pytest.mark.parametrize(
@@ -45,7 +45,7 @@ def test_unsupported_user_locale_falls_through_to_telegram_then_club():
     ],
 )
 def test_ukrainian_plural_categories(n, expected):
-    assert t("uk", "books-count", count=n) == expected
+    assert t("ua", "books-count", count=n) == expected
 
 
 def test_english_plural():
@@ -64,12 +64,12 @@ def test_unsupported_locale_raises():
 
 
 def test_both_locales_carry_the_same_keys():
-    assert message_ids("en") == message_ids("uk")
+    assert message_ids("en") == message_ids("ua")
 
 
 def test_message_called_without_its_argument_raises():
     with pytest.raises(ValueError):
-        t("uk", "books-count")
+        t("ua", "books-count")
 
 
 def _selectors(resource):
@@ -93,9 +93,9 @@ def _selectors(resource):
 
 
 def test_every_ukrainian_plural_selector_has_all_four_categories():
-    resource = FluentParser().parse((LOCALES_DIR / "uk.ftl").read_text(encoding="utf-8"))
+    resource = FluentParser().parse((LOCALES_DIR / "ua.ftl").read_text(encoding="utf-8"))
     junk = [e for e in resource.body if isinstance(e, ast.Junk)]
-    assert not junk, f"uk.ftl has unparsable entries: {[j.content for j in junk]}"
+    assert not junk, f"ua.ftl has unparsable entries: {[j.content for j in junk]}"
 
     required = {"one", "few", "many", "other"}
     # `other` is also the default of non-plural switches (gender, ...), so a select

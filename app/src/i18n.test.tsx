@@ -9,7 +9,7 @@ function BooksCount({ n }: { n: number }) {
 
 it("renders Ukrainian plural categories", () => {
   render(
-    <L10nProvider locale="uk">
+    <L10nProvider locale="ua">
       <BooksCount n={5} />
     </L10nProvider>,
   );
@@ -21,9 +21,9 @@ it.each([
   [3, "3 книжки"],
   [21, "21 книжка"],
   [0, "0 книжок"],
-])("uk: %i -> %s", (n, expected) => {
+])("ua: %i -> %s", (n, expected) => {
   render(
-    <L10nProvider locale="uk">
+    <L10nProvider locale="ua">
       <BooksCount n={n} />
     </L10nProvider>,
   );

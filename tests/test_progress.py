@@ -515,8 +515,11 @@ async def test_the_database_holds_positions_to_0_through_100(maker, joined, pct,
             with pytest.raises(IntegrityError, match="progress_pct_range"):
                 await session.commit()
     async with maker() as session:
-        part_id = await session.scalar(select(Participation.id).where(Participation.reading_id == joined.id))
-        session.add(Note(club_id=joined.club_id, participation_id=part_id, pct=Decimal(pct), body="x"))
+        part = await session.scalar(select(Participation).where(Participation.reading_id == joined.id))
+        session.add(
+            Note(club_id=joined.club_id, user_id=part.user_id, book_id=joined.book_id,
+                 pct=Decimal(pct), raw_value=Decimal(pct), raw_unit="percent", body="x")
+        )
         if ok:
             await session.commit()
         else:

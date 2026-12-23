@@ -20,8 +20,8 @@ export function UserSettings({ onBack }: { onBack: () => void }) {
   const user = session.status === "ready" ? session.user : null;
   const club = session.status === "ready" ? session.club : null;
   const [displayName, setDisplayName] = useState(user?.display_name ?? user?.first_name ?? "");
-  const [locale, setLocale] = useState<"en" | "uk">(
-    session.status === "ready" && session.locale === "uk" ? "uk" : "en",
+  const [locale, setLocale] = useState<"en" | "ua">(
+    session.status === "ready" && session.locale === "ua" ? "ua" : "en",
   );
   const [timezone, setTimezone] = useState(
     session.status === "ready" ? session.timezone : "UTC",
@@ -98,18 +98,18 @@ export function UserSettings({ onBack }: { onBack: () => void }) {
               />
               {t("language-en")}
             </label>
-            <label className={locale === "uk" ? "on" : ""}>
+            <label className={locale === "ua" ? "on" : ""}>
               <input
                 type="radio"
                 name="user-locale"
                 className="visually-hidden"
-                checked={locale === "uk"}
+                checked={locale === "ua"}
                 onChange={() => {
-                  setLocale("uk");
+                  setLocale("ua");
                   setSaved(false);
                 }}
               />
-              {t("language-uk")}
+              {t("language-ua")}
             </label>
           </div>
 

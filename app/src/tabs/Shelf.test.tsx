@@ -484,7 +484,7 @@ it("closes the editor on Escape and on its close button", async () => {
 });
 
 it("speaks Ukrainian in the Ukrainian club", async () => {
-  renderShelf("uk");
+  renderShelf("ua");
   expect(screen.getByRole("heading", { name: "Твоя полиця" })).toBeInTheDocument();
   expect(await screen.findByRole("radio", { name: /Прочитано 1/ })).toBeChecked();
   expect(screen.getByRole("radio", { name: /Читаю 0/ })).toBeInTheDocument();

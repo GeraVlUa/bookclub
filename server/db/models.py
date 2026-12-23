@@ -27,6 +27,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 RAW_UNITS = ("page", "percent", "minutes")
+NOTE_UNITS = ("page", "percent")
 READING_STATUSES = ("planned", "active", "finished", "cancelled")
 ATTENDANCE_STATES = ("going", "maybe", "no")
 SHELF_STATUSES = ("read", "reading", "own")
@@ -210,18 +211,42 @@ class Progress(Base):
 
 
 class Note(Base):
+    """A thought anchored to a position in a book, written by one member.
+
+    Notes belong to `(user_id, book_id)`, not to one participation: the same book's thoughts
+    follow her across parallel readings, both clubs (once a book is shared by id) and her
+    private shelf. `club_id` records where it was written; visibility is decided by the book
+    and her progress, never by the origin club. `pct` is the canonical position for the
+    spoiler rule; `raw_value`/`raw_unit` keep what she actually typed (a page or a percent).
+    """
+
     __tablename__ = "notes"
-    __table_args__ = (CheckConstraint("pct BETWEEN 0 AND 100", name="notes_pct_range"),)
+    __table_args__ = (
+        CheckConstraint("pct BETWEEN 0 AND 100", name="notes_pct_range"),
+        CheckConstraint("raw_value >= 0", name="notes_raw_value_nonnegative"),
+        Index("ix_notes_book_pct", "book_id", "pct"),
+        Index("ix_notes_user_book", "user_id", "book_id"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    # Where it was written, for attribution and the club-scoped table rule.
     club_id: Mapped[int] = mapped_column(ForeignKey("clubs.id"))
-    participation_id: Mapped[int] = mapped_column(ForeignKey("participations.id"))
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    book_id: Mapped[int] = mapped_column(
+        ForeignKey("books.id", ondelete="CASCADE")
+    )
     # Position in the book the note is anchored to; the spoiler rule compares against it.
     pct: Mapped[Decimal] = mapped_column(Numeric(5, 2))
+    # What she actually typed: a page number or a percentage (up to two decimals).
+    raw_value: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    raw_unit: Mapped[str] = mapped_column(Enum(*NOTE_UNITS, name="note_unit"))
     body: Mapped[str] = mapped_column(Text)
     # A note to self, visible only to its author.
     is_private: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     created_at: Mapped[datetime] = _created_at()
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
 
 
 class Attendance(Base):

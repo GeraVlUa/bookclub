@@ -28,7 +28,7 @@ session-outside-title = Відкрийте це з Telegram
 session-outside-body = Ця сторінка працює лише всередині Telegram. Відкрийте бота і запустіть застосунок звідти.
 
 language-en = English
-language-uk = Українська
+language-ua = Українська
 
 chooser-title = Обери клуб
 chooser-empty-title = Ще немає клубів
@@ -320,3 +320,82 @@ shelf-error-refused = Клуб не зміг це прийняти. Спробу
 shelf-pagination-prev = Назад
 shelf-pagination-next = Далі
 shelf-pagination-info = Сторінка { $page } з { $pages }
+
+notes-title = Думки
+notes-add = + Додати
+notes-add-aria = Додати думку
+notes-loading = Завантажуємо думки…
+notes-load-failed = Не вдалося завантажити думки. Перевір з'єднання й спробуй ще раз.
+notes-retry = Спробувати ще раз
+notes-empty-title = Ще немає думок
+notes-empty-body = Обери книжку, яку читаєш або тримаєш на полиці, щоб написати першу думку.
+notes-pick-book = Обери книжку
+notes-no-thoughts = Тут ще немає думок.
+notes-change-book = Змінити книжку
+notes-picker-title = Обери книжку
+notes-picker-close = Закрити
+notes-current-section = Зараз читаємо
+notes-shelf-section = На твоїй полиці
+notes-count = { $count ->
+    [one] { $count } думка
+    [few] { $count } думки
+    [many] { $count } думок
+   *[other] { $count } думки
+}
+notes-scope-label = Чиї думки показувати
+notes-scope-mine = Тільки мої
+notes-scope-all = Усі думки
+notes-mine = Ти
+notes-anchor-page = стор. { $page }
+notes-anchor-percent = { $pct }%
+notes-private = лише для тебе 🔒
+notes-edit = Редагувати
+notes-edit-aria = Редагувати думку
+notes-delete = Видалити
+notes-delete-aria = Видалити думку
+notes-locked-title = Далі — спойлери 🙈
+notes-locked-pages = { $count ->
+    [one] { $count } думка зі сторінок { $from }–{ $to } відкриється, коли ти до них дочитаєш
+    [few] { $count } думки зі сторінок { $from }–{ $to } відкриються, коли ти до них дочитаєш
+    [many] { $count } думок зі сторінок { $from }–{ $to } відкриються, коли ти до них дочитаєш
+   *[other] { $count } думки зі сторінок { $from }–{ $to } відкриються, коли ти до них дочитаєш
+}
+notes-locked-percent = { $count ->
+    [one] { $count } думка з { $from }%–{ $to }% відкриється, коли ти до неї дочитаєш
+    [few] { $count } думки з { $from }%–{ $to }% відкриються, коли ти до них дочитаєш
+    [many] { $count } думок з { $from }%–{ $to }% відкриються, коли ти до них дочитаєш
+   *[other] { $count } думки з { $from }%–{ $to }% відкриються, коли ти до них дочитаєш
+}
+notes-history-open = Минулі читання
+notes-history-title = Минулі читання
+notes-history-back = Назад
+notes-editor-add-title = Нова думка
+notes-editor-edit-title = Редагувати думку
+notes-editor-close = Закрити
+notes-editor-anchor-label = Де саме в книжці?
+notes-unit-label = Одиниця позиції
+notes-unit-page = Сторінка
+notes-unit-percent = Відсоток
+notes-field-page = Сторінка
+notes-field-page-placeholder = напр. 213
+notes-field-percent = Відсоток
+notes-field-percent-placeholder = напр. 66.66
+notes-field-page-invalid = Введи цілу сторінку від 1 до { $pages }.
+notes-field-page-nopages = У цієї книжки немає кількості сторінок; прив'яжи думку до відсотка.
+notes-field-percent-invalid = Введи відсоток від 0 до 100, до двох знаків після коми.
+notes-body-label = Думка
+notes-body-placeholder = Що ти думаєш…
+notes-body-invalid = Спершу напиши думку.
+notes-private-label = Лише для мене
+notes-private-hint = Інші її не побачать, навіть коли дійдуть до цього місця.
+notes-save = Зберегти думку
+notes-saving = Зберігаємо…
+notes-delete-confirm = Видалити цю думку?
+notes-delete-confirm-hint = Цю дію не можна скасувати.
+notes-delete-cancel = Залишити
+notes-delete-confirm-action = Видалити
+notes-deleting = Видаляємо…
+notes-error-generic = Не вдалося зберегти думку. Перевір з'єднання й спробуй ще раз.
+notes-error-missing = Цієї книжки або думки більше немає.
+notes-error-invalid = Перевір позицію й текст і спробуй ще раз.
+notes-error-no-pages = У цієї книжки немає кількості сторінок; перемкни на відсоток.

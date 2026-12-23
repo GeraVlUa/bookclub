@@ -4,17 +4,24 @@ import { createElement, useMemo, type ReactNode } from "react";
 
 // The same top-level files the server reads, not a copy.
 import en from "../../locales/en.ftl?raw";
-import uk from "../../locales/uk.ftl?raw";
+import ua from "../../locales/ua.ftl?raw";
 
-const SOURCES: Record<string, string> = { en, uk };
+const SOURCES: Record<string, string> = { en, ua };
 const DEFAULT_LOCALE = "en";
+// @fluent/bundle needs a valid BCP 47 tag for Ukrainian plural rules and number formatting;
+// our own locale code stays `ua` everywhere else.
+const RUNTIME_LOCALES: Record<string, string> = { en: "en", ua: "uk" };
 
-function makeLocalization(locale: string): ReactLocalization {
+function bundleFor(locale: string): FluentBundle {
   const code = locale in SOURCES ? locale : DEFAULT_LOCALE;
   // useIsolating off: no invisible bidi marks around interpolated values.
-  const bundle = new FluentBundle(code, { useIsolating: false });
+  const bundle = new FluentBundle(RUNTIME_LOCALES[code], { useIsolating: false });
   bundle.addResource(new FluentResource(SOURCES[code]));
-  return new ReactLocalization([bundle]);
+  return bundle;
+}
+
+function makeLocalization(locale: string): ReactLocalization {
+  return new ReactLocalization([bundleFor(locale)]);
 }
 
 export function L10nProvider({ locale, children }: { locale: string; children: ReactNode }) {
@@ -39,7 +46,7 @@ export function useT(): (id: string, args?: Args) => string {
 
 /** Before anyone has said otherwise, the best guess at the person's language is the phone's. */
 export function phoneLocale(): string {
-  return navigator.language.toLowerCase().startsWith("uk") ? "uk" : "en";
+  return navigator.language.toLowerCase().startsWith("uk") ? "ua" : "en";
 }
 
 /**
@@ -50,9 +57,7 @@ export function phoneLocale(): string {
  */
 export function safeText(locale: string, id: string, fallback: string): string {
   try {
-    const code = locale in SOURCES ? locale : DEFAULT_LOCALE;
-    const bundle = new FluentBundle(code, { useIsolating: false });
-    bundle.addResource(new FluentResource(SOURCES[code]));
+    const bundle = bundleFor(locale);
     const message = bundle.getMessage(id);
     return message?.value ? bundle.formatPattern(message.value) : fallback;
   } catch {

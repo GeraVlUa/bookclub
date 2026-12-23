@@ -28,7 +28,7 @@ dispatcher.include_router(router)
 
 # Telegram's command descriptions can be localized per language_code. English is the default
 # (no language_code), Ukrainian overrides it for Ukrainian clients.
-COMMAND_LOCALES = ("en", "uk")
+COMMAND_LOCALES = ("en", "ua")
 
 
 @lru_cache

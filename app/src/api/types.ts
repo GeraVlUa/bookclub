@@ -241,6 +241,100 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/notes/contexts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Contexts
+         * @description Books for the Thoughts tab: joined active/planned readings, the shelf, and finished
+         *     readings that have thoughts she can see.
+         */
+        get: operations["contexts_api_notes_contexts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/{book_id}/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Notes
+         * @description Notes this caller may see on the book, ordered by anchor position then creation.
+         *
+         *     `scope=mine` is the default and returns only her own thoughts (private ones included).
+         *     `scope=all` adds other members' public notes she has reached: at or behind her effective
+         *     progress in any reading of the book. Hidden notes never enter this response.
+         */
+        get: operations["notes_api_books__book_id__notes_get"];
+        put?: never;
+        /**
+         * Add Note
+         * @description Write a thought anchored to a page or a percentage on a book she can open.
+         */
+        post: operations["add_note_api_books__book_id__notes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/{book_id}/notes/locked": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Locked
+         * @description How many other members' public thoughts are still ahead of her progress, and the
+         *     approximate pages they span. Never their text, authors or ids.
+         */
+        get: operations["locked_api_books__book_id__notes_locked_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notes/{note_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Note
+         * @description Delete her own thought. Someone else's is indistinguishable from one that does not exist.
+         */
+        delete: operations["remove_note_api_notes__note_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Change Note
+         * @description Edit her own thought: text, privacy, or its anchor (unit and value together).
+         */
+        patch: operations["change_note_api_notes__note_id__patch"];
+        trace?: never;
+    };
     "/api/books/{book_id}/cover": {
         parameters: {
             query?: never;
@@ -647,7 +741,7 @@ export interface components {
             /** Title */
             title?: string | null;
             /** Locale */
-            locale?: ("en" | "uk") | null;
+            locale?: ("en" | "ua") | null;
             /** Timezone */
             timezone?: string | null;
         };
@@ -683,9 +777,14 @@ export interface components {
              * Locale
              * @enum {string}
              */
-            locale: "en" | "uk";
+            locale: "en" | "ua";
             /** Timezone */
             timezone: string;
+        };
+        /** CurrentNoteContext */
+        CurrentNoteContext: {
+            reading: components["schemas"]["ReadingOut"];
+            book: components["schemas"]["BookOut"];
         };
         /**
          * ErrorOut
@@ -754,6 +853,22 @@ export interface components {
             /** Title */
             title: string;
         };
+        /**
+         * LockedNotesOut
+         * @description The spoiler placeholder: how many others are ahead, and where — never their text.
+         */
+        LockedNotesOut: {
+            /** Count */
+            count: number;
+            /** From Pct */
+            from_pct?: string | null;
+            /** To Pct */
+            to_pct?: string | null;
+            /** From Page */
+            from_page?: number | null;
+            /** To Page */
+            to_page?: number | null;
+        };
         /** MemberProgress */
         MemberProgress: {
             /** Id */
@@ -767,6 +882,103 @@ export interface components {
             /** Photo Url */
             photo_url: string | null;
             progress: components["schemas"]["ProgressOut"] | null;
+        };
+        /** NoteAnchorOut */
+        NoteAnchorOut: {
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "page" | "percent";
+            /** Value */
+            value: string;
+            /** Pct */
+            pct: string;
+            /** Page */
+            page: number | null;
+        };
+        /** NoteAuthorOut */
+        NoteAuthorOut: {
+            /** Id */
+            id: number;
+            /** Display Name */
+            display_name: string;
+            /** Photo Url */
+            photo_url: string | null;
+        };
+        /**
+         * NoteCreate
+         * @description One new thought: its position, text and whether it is only for herself.
+         */
+        NoteCreate: {
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "page" | "percent";
+            /** Value */
+            value: number | string;
+            /** Body */
+            body: string;
+            /**
+             * Is Private
+             * @default false
+             */
+            is_private: boolean;
+        };
+        /** NoteOut */
+        NoteOut: {
+            /** Id */
+            id: number;
+            author: components["schemas"]["NoteAuthorOut"];
+            anchor: components["schemas"]["NoteAnchorOut"];
+            /** Body */
+            body: string;
+            /** Is Private */
+            is_private: boolean;
+            /** Is Mine */
+            is_mine: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * NotePatch
+         * @description What she changed. The anchor moves only when both `unit` and `value` are sent.
+         */
+        NotePatch: {
+            /** Body */
+            body?: string | null;
+            /** Is Private */
+            is_private?: boolean | null;
+            /** Unit */
+            unit?: ("page" | "percent") | null;
+            /** Value */
+            value?: number | string | null;
+        };
+        /** NotesContextsOut */
+        NotesContextsOut: {
+            /** Current */
+            current: components["schemas"]["CurrentNoteContext"][];
+            /** Shelf */
+            shelf: components["schemas"]["ShelfNoteContext"][];
+            /** History */
+            history: components["schemas"]["CurrentNoteContext"][];
+        };
+        /**
+         * NotesOut
+         * @description Only notes this caller may see; hidden notes are never part of this response.
+         */
+        NotesOut: {
+            /** Items */
+            items: components["schemas"]["NoteOut"][];
         };
         /**
          * ParticipationOut
@@ -939,6 +1151,15 @@ export interface components {
             /** Can Edit */
             can_edit: boolean;
         };
+        /** ShelfNoteContext */
+        ShelfNoteContext: {
+            book: components["schemas"]["BookOut"];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "read" | "reading" | "own";
+        };
         /** ShelfPage */
         ShelfPage: {
             /** Items */
@@ -996,7 +1217,7 @@ export interface components {
         /** UserSettingsPatch */
         UserSettingsPatch: {
             /** Locale */
-            locale?: ("en" | "uk") | null;
+            locale?: ("en" | "ua") | null;
             /** Timezone */
             timezone?: string | null;
             /** Display Name */
@@ -1447,6 +1668,210 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    contexts_api_notes_contexts_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotesContextsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    notes_api_books__book_id__notes_get: {
+        parameters: {
+            query?: {
+                scope?: "mine" | "all";
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                book_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotesOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_note_api_books__book_id__notes_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                book_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoteCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    locked_api_books__book_id__notes_locked_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                book_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LockedNotesOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_note_api_notes__note_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                note_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_note_api_notes__note_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                note_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteOut"];
                 };
             };
             /** @description Validation Error */

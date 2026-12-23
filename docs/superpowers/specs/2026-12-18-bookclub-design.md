@@ -209,7 +209,14 @@ participations (id, club_id, reading_id, user_id, joined_at, finished_at, rating
 progress       (id, club_id, participation_id, pct, raw_value, raw_unit, created_at)
                 -- append-only; pct numeric(5,2) — canonical position 0..100
                 -- raw_unit: page | percent | minutes (what the person actually typed)
-notes          (id, club_id, participation_id, pct, body, is_private, created_at)
+notes          (id, club_id, user_id, book_id, raw_value, raw_unit, pct, body,
+                is_private, created_at, updated_at)
+                -- a thought belongs to (user_id, book_id), not to one reading: the same book
+                --   keeps one conversation across clubs and parallel readings
+                -- club_id records where it was written (audit/origin only)
+                -- raw_unit: page | percent; raw_value keeps what she typed; pct is canonical
+                --   page anchors are whole pages within books.pages (when the book has one);
+                --   percent anchors allow two decimals; 0 <= pct <= 100
 attendance     (club_id, reading_id, user_id, state, attended)
                 -- state: going | maybe | no (said in advance)
                 -- attended: boolean, set by an admin after the discussion
@@ -239,6 +246,12 @@ Decisions inside the schema:
   need subgroup membership, the label exists only to tell the readings apart in the interface.
 - **`notes.is_private`** is a note to self, visible only to its author. Every other note falls
   under the spoiler rule.
+- **Thoughts are keyed by `(user_id, book_id)`, not by participation.** A book read in two
+  clubs, or in two parallel groups, has one set of thoughts; `club_id` is only the origin of
+  the row. Access to a book in the current club is still required (a joined non-cancelled
+  reading or a shelf entry), and the spoiler rule uses her effective progress across every
+  non-cancelled reading of that book plus her shelf (`read` unlocks, a finished participation
+  unlocks).
 - **`attendance.attended` is separate from `state`.** "Said she would come" and "came" are
   different facts, and the yearly statistics promise the second one. After the discussion an
   admin marks who was there on a single screen. Rankings count `attended`, not the RSVP.
@@ -283,14 +296,21 @@ cleanly with `NotLinkedError` when the club has no linked group.
 
 ### 7.4 The spoiler rule
 
-A note left at position `N%` is visible to a member if her own progress is `>= N%`. Your own
-notes are always visible. Hidden ones appear as a placeholder: "12 thoughts from pages
-214–368" — you can see something is there, but not what.
+A note anchored at position `N%` is visible to a member if her effective progress in the book
+is `>= N%`. Her own notes are always visible, including private ones. Effective progress is the
+maximum of the latest position in each non-cancelled reading of that book across all her clubs;
+finishing any participation, or marking the book `read` on any shelf, counts as 100. Private
+notes of other members are never returned or counted.
 
-The interface always says pages, never percentages: "a thought from page 214" reads like
-human speech, "from the 61% mark" does not. The displayed page is computed from `books.pages`.
-The percentage stays internal.
+Two separate responses keep the interface honest. The visible-notes response carries only
+thoughts she may read, ordered by position then creation. The locked-summary response carries
+only a count and the approximate page/percent range: no bodies, authors or ids. When the book
+has pages, the interface says "12 thoughts from pages 214–368"; without a page count it falls
+back to percentages. Percent anchors accept up to two decimals (`66.66`); page anchors require
+a whole page within the book's page count, and are refused with 400 when the book has none.
 
+Access is per book in the current club: joined non-cancelled readings and the member's shelf
+both open a book; a shelf-only book exposes only her own thoughts and an empty locked summary.
 Filtering happens **on the server**: hidden text is never sent to the client at all. Opening
 DevTools cannot reveal a spoiler.
 
@@ -312,8 +332,12 @@ GET    /api/home                         active readings, my progress, everyone 
 POST   /api/readings/:id/join            join a reading
 POST   /api/readings/:id/progress        { value, unit }  → pct
 POST   /api/readings/:id/finish          { rating }
-GET    /api/readings/:id/notes           already filtered against my progress
-POST   /api/readings/:id/notes           { page, body, is_private }
+GET    /api/notes/contexts                books for Thoughts: current readings, shelf, history with thoughts
+GET    /api/books/:bookId/notes           visible thoughts (scope=mine default | all), server-filtered
+GET    /api/books/:bookId/notes/locked    locked summary: count + range only, no text/authors/ids
+POST   /api/books/:bookId/notes           { unit: page|percent, value, body, is_private }
+PATCH  /api/notes/:noteId                 edit own thought: body, privacy, or anchor pair
+DELETE /api/notes/:noteId                 delete own thought (204)
 POST   /api/readings/:id/attendance      { state }
 GET    /api/books                        my private shelf: filter by status/search/year, paged counts, year list
 GET    /api/books/stats                  my "year in numbers": finished books, pages, discussions, busiest month
@@ -423,7 +447,9 @@ created in the mini app, not a property of the installation. English and Ukraini
 **How the app locale is resolved.** `user_settings.locale ?? users.language_code ??
 clubs.locale ?? 'en'`. The user's own language (chosen in Profile and settings) wins; otherwise
 Telegram's `language_code` picks the closest supported language; otherwise the club's language,
-then English. The app UI language is therefore a user setting, global across clubs.
+then English. The app UI language is therefore a user setting, global across clubs. The
+supported codes are `en` and `ua`; a Telegram/ISO `uk` or `uk-UA` input aliases to `ua`, while
+the Fluent runtime is loaded under its BCP 47 tag `uk` internally (decision 43).
 
 **Bot messages follow the club locale, always**, even for a member who overrode her own. A
 message in the group is read by everyone, so it can only be in one language, and that language
@@ -508,9 +534,12 @@ club's linked group, the "Читаю 💋" button straight from the chat, the co
 `startapp` links. *Done when: an announcement is in the group and someone joined without opening
 the app.*
 
-**Stage 5. Thoughts with spoiler protection.** Page-anchored notes, server-side filtering, the
-placeholder, private notes. *Done when: a note from page 300 is invisible to someone on page
-100, both in the interface and in the API response.*
+**Stage 5. Thoughts with spoiler protection.** Page- and percent-anchored thoughts keyed by
+`(user_id, book_id)`, server-side visible/locked split, the locked placeholder, private
+thoughts, edit and delete, the book picker with current readings and shelf, and the history of
+past readings with thoughts. Landed on 2026-12-23. *Done when: a note from page 300 is
+invisible to someone on page 100, both in the interface and in the API response — with tests
+proving no hidden text reaches the client.*
 
 **Stage 6. Shelf and history.** Finishing a reading with a rating, the shelf by year, "year in
 numbers", the book ranking, `shareToStory`. Every screen here must look right for readings with
@@ -657,18 +686,32 @@ Listed so they can be argued with while reading:
     month navigation, Today/Clear, Escape to close, and plain `YYYY-MM-DD` / `HH:MM` wall-clock
     strings — no timezone conversion in the browser. The new-reading form and the shelf editor
     use them instead of plain date/time inputs.
-39. **Tabs follow the mockup order and count:** Shelf, Club, Reading, Thoughts, More. Thoughts
-    starts as a heading-only placeholder until the notes stage; switching clubs still resets to
-    Reading.
+39. **Tabs follow the mockup order and count:** Shelf, Club, Reading, Thoughts, More. The
+    Thoughts tab landed on 2026-12-23 with a book switcher, `Only mine / All thoughts`
+    (default mine), server-filtered cards, the locked spoiler block, add/edit/delete sheets,
+    the shelf picker, and the history of past readings with thoughts; switching clubs still
+    resets to Reading.
 40. **The Shelf year selector offers the current year (default) plus years with finished books.**
     `GET /api/books` returns `years`: the distinct `finished_on` years of the caller's `read`
     entries, newest first. The current year is always included even with no data, so a year
     with no finished books can still be selected and its zero statistics shown.
 41. **One date/time stack for every UI field.** Every date/time input uses the shared
     bottom-sheet `DateField`, `TimeField` and `DateTimeField` built on `react-day-picker` and
-    `date-fns` (decision 38), with the shared en/uk locale helper in `app/src/ui/date.ts`.
+    `date-fns` (decision 38), with the shared en/ua locale helper in `app/src/ui/date.ts`.
     Do not add another picker library or fall back to native date/time inputs; plain date
     labels use the same `date-fns` setup.
+42. **Thoughts belong to `(user_id, book_id)` with server-side visible/locked responses.**
+    `notes` stores `club_id` as origin, `raw_value`/`raw_unit` (`page` or `percent`) and the
+    canonical `pct`; migration 0009 moved it off `participation_id`. Access to a book in the
+    current club is via a joined non-cancelled reading or a shelf entry; the spoiler rule uses
+    effective progress across all clubs (max latest progress, 100 on finish or shelf `read`).
+    Hidden thoughts never appear in any response, not even as ids or authors; `/notes/locked`
+    returns only count and range.
+43. **The Ukrainian locale code is `ua`, not `uk`.** Fluent bundles stay `en.ftl` and
+    `ua.ftl`; stored values (`clubs.locale`, `user_settings.locale`) and API values use `ua`
+    (migration 0008 rewrote existing `uk` rows). Telegram/ISO inputs that send `uk` or
+    `uk-UA` are aliased to `ua`; the Fluent runtime and `Intl`/`date-fns` under the hood still
+    receive the BCP 47 form `uk` where their libraries require it.
 
 ### The 💋 rating
 

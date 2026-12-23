@@ -84,7 +84,7 @@ def _clean_timezone(value: str) -> str:
 
 class CreateClubRequest(SessionRequest):
     title: str = Field(min_length=1, max_length=100)
-    locale: Literal["en", "uk"]
+    locale: Literal["en", "ua"]
     timezone: str = Field(min_length=1, max_length=64)
 
     @field_validator("title")
@@ -112,7 +112,7 @@ class JoinResponse(BaseModel):
 
 class ClubPatch(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=100)
-    locale: Literal["en", "uk"] | None = None
+    locale: Literal["en", "ua"] | None = None
     timezone: str | None = Field(default=None, min_length=1, max_length=64)
 
     @field_validator("title")
@@ -170,7 +170,7 @@ class UserSettingsOut(BaseModel):
 
 
 class UserSettingsPatch(BaseModel):
-    locale: Literal["en", "uk"] | None = None
+    locale: Literal["en", "ua"] | None = None
     timezone: str | None = Field(default=None, min_length=1, max_length=64)
     display_name: str | None = Field(default=None, max_length=100)
 

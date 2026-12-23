@@ -63,7 +63,7 @@ function Actions() {
       <button
         type="button"
         onClick={() =>
-          session.applySettings({ locale: "uk", timezone: "Europe/Berlin", display_name: "Nat" })
+          session.applySettings({ locale: "ua", timezone: "Europe/Berlin", display_name: "Nat" })
         }
       >
         apply
@@ -153,7 +153,7 @@ it("does not store the token anywhere in the browser", async () => {
 });
 
 it("exposes the club's timezone and the server's locale from the session", async () => {
-  const ukSession = { ...SESSION, locale: "uk", timezone: "Europe/Kyiv" };
+  const ukSession = { ...SESSION, locale: "ua", timezone: "Europe/Kyiv" };
   post.mockImplementation(async (path: string) =>
     path === "/api/session" ? answer(200, { ...CHOOSER, clubs: [CLUB] }) : answer(200, ukSession),
   );
@@ -161,7 +161,7 @@ it("exposes the club's timezone and the server's locale from the session", async
   fireEvent.click(await screen.findByRole("button", { name: /Gossip Club/ }));
   await screen.findByText("ready:Natalia:Gossip Club:admin");
   expect(screen.getByTestId("zone")).toHaveTextContent("Europe/Kyiv");
-  expect(screen.getByTestId("locale")).toHaveTextContent("uk");
+  expect(screen.getByTestId("locale")).toHaveTextContent("ua");
   expect(screen.getByTestId("word")).toHaveTextContent("Ще");
 });
 
@@ -176,8 +176,8 @@ it("hides the create button when the user may not create clubs", async () => {
 it("creates a club from the chooser and opens the new session on it", async () => {
   const created = {
     ...SESSION,
-    club: { ...CLUB, id: 2, title: "Новий клуб", locale: "uk" },
-    locale: "uk",
+    club: { ...CLUB, id: 2, title: "Новий клуб", locale: "ua" },
+    locale: "ua",
     token: "created.jwt",
   };
   post.mockImplementation(async (path: string) =>
@@ -197,7 +197,7 @@ it("creates a club from the chooser and opens the new session on it", async () =
     body: {
       init_data: "signed-init-data",
       title: "Новий клуб",
-      locale: "uk",
+      locale: "ua",
       timezone: "Europe/Kyiv",
     },
   });
@@ -404,11 +404,11 @@ function renderWithActions() {
 }
 
 it("switches clubs with the same initData and opens the new club's session", async () => {
-  const second = { ...CLUB, id: 2, title: "Second Club", locale: "uk" };
+  const second = { ...CLUB, id: 2, title: "Second Club", locale: "ua" };
   post.mockImplementation(async (path: string, options?: { body?: { club_id?: number } }) => {
     if (path === "/api/session") return answer(200, { ...CHOOSER, clubs: [CLUB, second] });
     if (options?.body?.club_id === 2) {
-      return answer(200, { ...SESSION, club: second, clubs: [CLUB, second], locale: "uk" });
+      return answer(200, { ...SESSION, club: second, clubs: [CLUB, second], locale: "ua" });
     }
     return answer(200, { ...SESSION, clubs: [CLUB, second] });
   });
@@ -447,7 +447,7 @@ it("applies the saved profile settings to the session without another request", 
   fireEvent.click(await screen.findByRole("button", { name: /Gossip Club/ }));
   await screen.findByText("ready:Natalia:Gossip Club:admin");
   fireEvent.click(screen.getByRole("button", { name: "apply" }));
-  expect(await screen.findByText("uk")).toBeInTheDocument();
+  expect(await screen.findByText("ua")).toBeInTheDocument();
   expect(screen.getByTestId("display-name")).toHaveTextContent("Nat");
   expect(post).toHaveBeenCalledTimes(2);
 });
