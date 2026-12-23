@@ -8,6 +8,8 @@ export type User = components["schemas"]["UserOut"];
 export type Club = components["schemas"]["ClubOut"];
 export type SessionResponse = components["schemas"]["SessionResponse"];
 export type ChooserResponse = components["schemas"]["ChooserResponse"];
+export type CreateClubInput = { title: string; locale: "en" | "uk"; timezone: string };
+export type UserSettingsData = { locale: string; timezone: string; display_name: string };
 
 /** Why the session could not be opened. Each kind has its own explanation on screen. */
 export type SessionError =
@@ -23,21 +25,25 @@ export type SessionValue =
     status: "loading";
     user: null;
     club: null;
+    clubs: [];
+    canCreate: false;
     isAdmin: false;
     locale: string;
     timezone: null;
     error: null;
-    retry: () => void
+    retry: () => void;
 }
     | {
     status: "error";
     user: null;
     club: null;
+    clubs: [];
+    canCreate: false;
     isAdmin: false;
     locale: string;
     timezone: null;
     error: SessionError;
-    retry: () => void
+    retry: () => void;
 }
     | {
     status: "chooser";
@@ -47,40 +53,36 @@ export type SessionValue =
     canCreate: boolean;
     /** An invite link opened the app, but its code was not recognised. */
     joinError: boolean;
+    /** Open the chooser straight on the create-club form (from the club switcher). */
+    startCreating: boolean;
     isAdmin: false;
     locale: string;
     timezone: null;
     error: null;
     retry: () => void;
     enterClub: (clubId: number) => Promise<boolean>;
-    createClub: (input: { title: string; locale: "en" | "uk"; timezone: string }) => Promise<CreateClubResult>;
+    createClub: (input: CreateClubInput) => Promise<CreateClubResult>;
+    openChooser: (startCreating?: boolean) => void;
 }
     | {
     status: "ready";
     user: User;
     club: Club;
+    clubs: Club[];
+    canCreate: boolean;
     isAdmin: boolean;
     locale: string;
     timezone: string;
     error: null;
     retry: () => void;
+    switchClub: (clubId: number) => Promise<boolean>;
+    openChooser: (startCreating?: boolean) => void;
+    createClub: (input: CreateClubInput) => Promise<CreateClubResult>;
+    applySettings: (settings: UserSettingsData) => void;
 };
 
 /** Exported so tests can render a screen under a chosen session without a network. */
 export const SessionContext = createContext<SessionValue | null>(null);
-
-function readyValue(data: SessionResponse, retry: () => void): SessionValue {
-    return {
-        status: "ready",
-        user: data.user,
-        club: data.club,
-        isAdmin: data.is_admin,
-        locale: data.locale,
-        timezone: data.timezone,
-        error: null,
-        retry,
-    };
-}
 
 /**
  * Opens the app once per launch: posts the signed initData, shows the chooser of the clubs she
@@ -93,6 +95,8 @@ export function SessionProvider({children}: { children: ReactNode }) {
         status: "loading",
         user: null,
         club: null,
+        clubs: [],
+        canCreate: false,
         isAdmin: false,
         locale: phoneLocale(),
         timezone: null,
@@ -105,6 +109,52 @@ export function SessionProvider({children}: { children: ReactNode }) {
     // StrictMode runs effects twice in development; a ref survives that, so initData is posted once.
     const inFlight = useRef(false);
     const initDataRef = useRef("");
+
+    function readyValue(data: SessionResponse, retry: () => void): SessionValue {
+        return {
+            status: "ready",
+            user: data.user,
+            club: data.club,
+            clubs: data.clubs,
+            canCreate: data.can_create,
+            isAdmin: data.is_admin,
+            locale: data.locale,
+            timezone: data.timezone,
+            error: null,
+            retry,
+            switchClub,
+            openChooser,
+            createClub,
+            applySettings,
+        };
+    }
+
+    function chooserValue(
+        user: User,
+        clubs: Club[],
+        canCreate: boolean,
+        locale: string,
+        joinError: boolean,
+        startCreating: boolean,
+    ): SessionValue {
+        return {
+            status: "chooser",
+            user,
+            club: null,
+            clubs,
+            canCreate,
+            joinError,
+            startCreating,
+            isAdmin: false,
+            locale,
+            timezone: null,
+            error: null,
+            retry: open,
+            enterClub,
+            createClub,
+            openChooser,
+        };
+    }
 
     async function enterClub(clubId: number): Promise<boolean> {
         try {
@@ -124,11 +174,21 @@ export function SessionProvider({children}: { children: ReactNode }) {
         }
     }
 
-    async function createClub(input: {
-        title: string;
-        locale: "en" | "uk";
-        timezone: string;
-    }): Promise<CreateClubResult> {
+    async function switchClub(clubId: number): Promise<boolean> {
+        try {
+            const {data} = await api.post("/api/session/club", {
+                body: {init_data: initDataRef.current, club_id: clubId},
+            });
+            if (!data) return false;
+            setSessionToken(data.token);
+            setValue(readyValue(data, open));
+            return true;
+        } catch {
+            return false;
+        }
+    }
+
+    async function createClub(input: CreateClubInput): Promise<CreateClubResult> {
         try {
             const {data, response} = await api.post("/api/clubs", {
                 body: {init_data: initDataRef.current, ...input},
@@ -142,11 +202,45 @@ export function SessionProvider({children}: { children: ReactNode }) {
         }
     }
 
+    function applySettings(settings: UserSettingsData) {
+        setValue((current) => {
+            if (current.status !== "ready") return current;
+            return {
+                ...current,
+                locale: settings.locale,
+                timezone: settings.timezone,
+                user: {...current.user, display_name: settings.display_name},
+            };
+        });
+    }
+
+    /** Go back to the chooser with the clubs already known; no initData is posted again. */
+    function openChooser(startCreating = false) {
+        const current = latest.current;
+        if (current.status === "ready") {
+            setSessionToken(null);
+            setValue(
+                chooserValue(
+                    current.user,
+                    current.clubs,
+                    current.canCreate,
+                    current.locale,
+                    false,
+                    startCreating,
+                ),
+            );
+        } else if (current.status === "chooser") {
+            setValue({...current, startCreating});
+        }
+    }
+
     function errorValue(error: SessionError, locale: string, retry: () => void): SessionValue {
         return {
             status: "error",
             user: null,
             club: null,
+            clubs: [],
+            canCreate: false,
             isAdmin: false,
             locale,
             timezone: null,
@@ -165,27 +259,24 @@ export function SessionProvider({children}: { children: ReactNode }) {
         };
         const showChooser = (data: ChooserResponse, joinError: boolean) => {
             setSessionToken(null);
-            setValue({
-                status: "chooser",
-                user: data.user,
-                club: null,
-                clubs: data.clubs,
-                canCreate: data.can_create,
-                joinError,
-                isAdmin: false,
-                locale: fallback,
-                timezone: null,
-                error: null,
-                retry: open,
-                enterClub,
-                createClub,
-            });
+            setValue(
+                chooserValue(
+                    data.user,
+                    data.clubs,
+                    data.can_create,
+                    fallback,
+                    joinError,
+                    false,
+                ),
+            );
         };
 
         setValue({
             status: "loading",
             user: null,
             club: null,
+            clubs: [],
+            canCreate: false,
             isAdmin: false,
             locale: fallback,
             timezone: null,

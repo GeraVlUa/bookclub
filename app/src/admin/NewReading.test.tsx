@@ -20,13 +20,19 @@ function renderWithSession(
 ) {
   const value: SessionValue = {
     status: "ready",
-    user: { id: 7, first_name: "Наталя", username: null, photo_url: null },
+    user: { id: 7, first_name: "Наталя", display_name: "Наталя", username: null, photo_url: null },
     club: { id: 1, title: "Gossip Club", locale, timezone, tg_chat_id: null },
     isAdmin,
     locale,
     timezone,
     error: null,
     retry: () => {},
+    clubs: [],
+    canCreate: true,
+    switchClub: async () => false,
+    openChooser: () => {},
+    createClub: async () => ({ ok: false }),
+    applySettings: () => {},
   };
   return render(
     <L10nProvider locale={locale}>

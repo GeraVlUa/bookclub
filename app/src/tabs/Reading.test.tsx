@@ -64,13 +64,19 @@ function renderReading(readings: ReturnType<typeof reading>[], locale = "en") {
   state.home = { readings };
   const value: SessionValue = {
     status: "ready",
-    user: { id: 7, first_name: "Наталя", username: null, photo_url: null },
+    user: { id: 7, first_name: "Наталя", display_name: "Наталя", username: null, photo_url: null },
     club: { id: 1, title: "Gossip Club", locale, timezone: "Europe/Kyiv", tg_chat_id: null },
     isAdmin: false,
     locale,
     timezone: "Europe/Kyiv",
     error: null,
     retry: () => {},
+    clubs: [],
+    canCreate: true,
+    switchClub: async () => false,
+    openChooser: () => {},
+    createClub: async () => ({ ok: false }),
+    applySettings: () => {},
   };
   return render(
     <L10nProvider locale={locale}>

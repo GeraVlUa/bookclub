@@ -14,12 +14,14 @@ vi.mock("./api/client", () => ({
 
 const post = vi.mocked(api.post) as unknown as ReturnType<typeof vi.fn>;
 
-const USER = { id: 7, first_name: "Natalia", username: null, photo_url: null };
+const USER = { id: 7, first_name: "Natalia", display_name: "Natalia", username: null, photo_url: null };
 const CLUB = { id: 1, title: "Gossip Club", locale: "en", timezone: "UTC", tg_chat_id: null };
 const CHOOSER = { user: USER, clubs: [], can_create: true };
 const SESSION = {
   user: USER,
   club: CLUB,
+  clubs: [CLUB],
+  can_create: true,
   is_admin: true,
   locale: "en",
   timezone: "UTC",
@@ -41,6 +43,31 @@ function Probe() {
       <p data-testid="word">{t("more-title")}</p>
       <p data-testid="zone">{timezone ?? "no zone yet"}</p>
       <p data-testid="locale">{locale}</p>
+      <p data-testid="display-name">{user?.display_name ?? "nobody"}</p>
+    </>
+  );
+}
+
+function Actions() {
+  const session = useSession();
+  if (session.status !== "ready") return null;
+  const second = { ...CLUB, id: 2, title: "Second Club" };
+  return (
+    <>
+      <button type="button" onClick={() => void session.switchClub(second.id)}>
+        switch
+      </button>
+      <button type="button" onClick={() => session.openChooser()}>
+        chooser
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          session.applySettings({ locale: "uk", timezone: "Europe/Berlin", display_name: "Nat" })
+        }
+      >
+        apply
+      </button>
     </>
   );
 }
@@ -361,4 +388,66 @@ it("ignores a loss reported before the session opened", async () => {
   await screen.findByText("Loading…");
   act(() => lostHandler()(401));
   expect(screen.getByText("Loading…")).toBeInTheDocument();
+});
+
+function renderWithActions() {
+  return render(
+    <SessionProvider>
+      <L10nProvider locale="en">
+        <SessionGate>
+          <Probe />
+          <Actions />
+        </SessionGate>
+      </L10nProvider>
+    </SessionProvider>,
+  );
+}
+
+it("switches clubs with the same initData and opens the new club's session", async () => {
+  const second = { ...CLUB, id: 2, title: "Second Club", locale: "uk" };
+  post.mockImplementation(async (path: string, options?: { body?: { club_id?: number } }) => {
+    if (path === "/api/session") return answer(200, { ...CHOOSER, clubs: [CLUB, second] });
+    if (options?.body?.club_id === 2) {
+      return answer(200, { ...SESSION, club: second, clubs: [CLUB, second], locale: "uk" });
+    }
+    return answer(200, { ...SESSION, clubs: [CLUB, second] });
+  });
+  renderWithActions();
+  fireEvent.click(await screen.findByRole("button", { name: /Gossip Club/ }));
+  await screen.findByText("ready:Natalia:Gossip Club:admin");
+  fireEvent.click(screen.getByRole("button", { name: "switch" }));
+  expect(await screen.findByText("ready:Natalia:Second Club:admin")).toBeInTheDocument();
+  expect(post).toHaveBeenLastCalledWith("/api/session/club", {
+    body: { init_data: "signed-init-data", club_id: 2 },
+  });
+});
+
+it("goes back to the chooser with the known clubs and no new initData post", async () => {
+  const second = { ...CLUB, id: 2, title: "Second Club" };
+  post.mockImplementation(async (path: string) =>
+    path === "/api/session"
+      ? answer(200, { ...CHOOSER, clubs: [CLUB, second] })
+      : answer(200, { ...SESSION, clubs: [CLUB, second] }),
+  );
+  renderWithActions();
+  fireEvent.click(await screen.findByRole("button", { name: /Gossip Club/ }));
+  await screen.findByText("ready:Natalia:Gossip Club:admin");
+  fireEvent.click(screen.getByRole("button", { name: "chooser" }));
+  expect(await screen.findByRole("heading", { name: "Choose a club" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /Second Club/ })).toBeInTheDocument();
+  expect(post).toHaveBeenCalledTimes(2); // initData chooser + entering the club only
+  expect(setSessionToken).toHaveBeenLastCalledWith(null);
+});
+
+it("applies the saved profile settings to the session without another request", async () => {
+  post.mockImplementation(async (path: string) =>
+    path === "/api/session" ? answer(200, { ...CHOOSER, clubs: [CLUB] }) : answer(200, SESSION),
+  );
+  renderWithActions();
+  fireEvent.click(await screen.findByRole("button", { name: /Gossip Club/ }));
+  await screen.findByText("ready:Natalia:Gossip Club:admin");
+  fireEvent.click(screen.getByRole("button", { name: "apply" }));
+  expect(await screen.findByText("uk")).toBeInTheDocument();
+  expect(screen.getByTestId("display-name")).toHaveTextContent("Nat");
+  expect(post).toHaveBeenCalledTimes(2);
 });

@@ -26,6 +26,7 @@ class ProgressOut(BaseModel):
 class MemberProgress(BaseModel):
     id: int
     first_name: str
+    display_name: str
     username: str | None
     photo_url: str | None
     # Null for someone who joined and has not logged anything yet.

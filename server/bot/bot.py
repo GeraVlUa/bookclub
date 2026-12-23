@@ -51,7 +51,7 @@ async def configure_bot_ui(bot: Bot) -> None:
         await bot.delete_my_commands()
         await bot.delete_my_commands(scope=BotCommandScopeAllGroupChats())
         for language_code in COMMAND_LOCALES:
-            locale = resolve_locale(language_code, None)
+            locale = resolve_locale(telegram_language_code=language_code)
             commands = [
                 BotCommand(command=name, description=t(locale, f"bot-command-{name}"))
                 for name in ("start", "help")
@@ -68,7 +68,7 @@ async def configure_bot_ui(bot: Bot) -> None:
         )
 
     try:
-        locale = resolve_locale(None, None)
+        locale = resolve_locale()
         await bot.set_chat_menu_button(
             menu_button=MenuButtonWebApp(
                 text=t(locale, "start-open-app"),

@@ -5,23 +5,29 @@ from server.i18n import LOCALES_DIR, message_ids, resolve_locale, t
 
 
 @pytest.mark.parametrize(
-    "member,club,expected",
+    "user_locale,telegram,club,expected",
     [
-        ("uk", "en", "uk"),  # the member's override wins
-        (None, "uk", "uk"),  # otherwise the club
-        (None, None, "en"),  # otherwise English
+        ("uk", "en", "en", "uk"),  # the user's own setting wins
+        (None, "uk", "en", "uk"),  # otherwise Telegram's language
+        (None, "uk-UA", "en", "uk"),  # Telegram may send a region suffix
+        (None, None, "uk", "uk"),  # otherwise the club
+        (None, None, None, "en"),  # otherwise English
+        ("de", "uk", "en", "uk"),  # unsupported settings fall through
+        (None, "de", "uk", "uk"),
+        (None, "de", "fr", "en"),
     ],
 )
-def test_locale_resolution_order(member, club, expected):
-    assert resolve_locale(member, club) == expected
+def test_locale_resolution_order(user_locale, telegram, club, expected):
+    assert resolve_locale(user_locale, telegram, club) == expected
 
 
 def test_unknown_locale_falls_back_to_english():
-    assert resolve_locale("de", None) == "en"
+    assert resolve_locale("de", None, None) == "en"
 
 
-def test_unsupported_member_locale_falls_through_to_the_club():
-    assert resolve_locale("de", "uk") == "uk"
+def test_unsupported_user_locale_falls_through_to_telegram_then_club():
+    assert resolve_locale("de", "uk", "en") == "uk"
+    assert resolve_locale("de", "fr", "uk") == "uk"
 
 
 @pytest.mark.parametrize(

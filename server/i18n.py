@@ -14,11 +14,24 @@ DEFAULT_LOCALE = "en"
 LOCALES_DIR = Path(__file__).resolve().parent.parent / "locales"
 
 
-def resolve_locale(member_locale: str | None, club_locale: str | None) -> str:
-    """members.locale ?? clubs.locale ?? 'en', skipping unsupported values."""
-    for candidate in (member_locale, club_locale):
-        if candidate in SUPPORTED:
-            return candidate
+def normalize_locale(code: str | None) -> str | None:
+    """Reduce a locale or Telegram language_code to one we ship, or None."""
+    if not code:
+        return None
+    base = code.replace("_", "-").split("-")[0].lower()
+    return base if base in SUPPORTED else None
+
+
+def resolve_locale(
+    user_locale: str | None = None,
+    telegram_language_code: str | None = None,
+    club_locale: str | None = None,
+) -> str:
+    """user setting ?? Telegram language_code ?? club locale ?? 'en'."""
+    for candidate in (user_locale, telegram_language_code, club_locale):
+        normalized = normalize_locale(candidate)
+        if normalized is not None:
+            return normalized
     return DEFAULT_LOCALE
 
 
