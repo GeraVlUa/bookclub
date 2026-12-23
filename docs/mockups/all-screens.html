@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>All app screens — bookclub mockups</title>
+<style>
+  body {
+    margin:0; padding:44px 24px 72px; background:#F2ECEE; color:#1A1014;
+    font-family:'Onest',system-ui,-apple-system,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .sheet { max-width:1560px; margin:0 auto; }
+  .sheet > h2 { font-family:'Playfair Display',Georgia,serif; font-weight:700; }
+  .lede {
+    max-width:660px; margin:0 auto 38px; text-align:center;
+    font-size:13.5px; line-height:1.6; color:#6E5560;
+  }
+  .lede b { color:#1A1014; }
+  .phone.sel { outline:3px solid #E8457E; outline-offset:5px; }
+</style>
+</head>
+<body>
+<div class="sheet">
+<p class="lede"><b>All app screens.</b> The five mini app tabs plus the admin screen. This is the approved “paper” direction.<br>
+A brainstorming mockup, not code. The screen copy is Ukrainian because that is what the club ships.
+The system is described in <code>docs/superpowers/specs/</code>.</p>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,500;1,600;1,700&family=Caveat:wght@500;700&family=Onest:wght@400;500;600;700&display=swap');
+
+.s-row { display:flex; gap:30px; flex-wrap:wrap; justify-content:center; align-items:flex-start; }
+.s-col { width:380px; max-width:100%; }
+.s-cap { margin-top:13px; }
+.s-cap h3 { margin:0 0 4px; font-size:15.5px; }
+.s-cap p { margin:0; font-size:12.5px; opacity:.72; line-height:1.5; }
+
+.phone { width:380px; border-radius:30px; overflow:hidden; box-shadow:0 16px 42px rgba(0,0,0,.28); cursor:pointer; }
+.phone * { box-sizing:border-box; }
+.tg-bar { display:flex; align-items:center; gap:9px; padding:11px 15px; background:#fff; color:#0f0f0f; font:500 14px/1 'Onest',system-ui,sans-serif; }
+.tg-bar .x { font-size:18px; opacity:.5; }
+.tg-pill { display:flex; align-items:center; gap:6px; background:#f1f1f3; border-radius:999px; padding:5px 12px 5px 6px; font-size:13px; }
+.tg-pill .ico { width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font:700 8px 'Caveat';background:#F7C9D8;color:#B9215C; }
+.tg-bar .dots { margin-left:auto; opacity:.45; letter-spacing:1px; }
+
+/* ================= theme ================= */
+.p {
+  --bg:#FDF2F4; --card:#FFFFFF; --ink:#1A1014; --dim:#9B7A86;
+  --kiss:#E8457E; --soft:#FCDCE7; --hair:#F6DFE7; --track:#F6E2E9;
+  background:var(--bg); color:var(--ink); font-family:'Onest',system-ui,sans-serif;
+  position:relative;
+}
+.p::before {
+  content:''; position:absolute; inset:0; pointer-events:none; opacity:.5;
+  background:
+    radial-gradient(60% 40% at 18% 12%, rgba(0,0,0,.05), transparent 60%),
+    radial-gradient(50% 35% at 82% 32%, rgba(0,0,0,.04), transparent 60%),
+    radial-gradient(55% 40% at 35% 76%, rgba(0,0,0,.05), transparent 60%);
+}
+.p > * { position:relative; }
+
+.p .ph-head { display:flex; align-items:center; gap:10px; padding:15px 17px 6px; }
+.p .mark { width:36px;height:36px;border-radius:50%;flex:0 0 auto;background:var(--kiss);display:grid;place-items:center;font:700 12px 'Caveat',cursive;color:#fff;border:2px solid #FBD9E3; }
+.p .wordmark b { display:block; font-family:'Playfair Display',serif; font-style:italic; font-weight:700; font-size:18px; }
+.p .wordmark i { display:block; font-family:'Caveat',cursive; font-style:normal; font-size:13px; color:var(--kiss); }
+.p .faces { margin-left:auto; display:flex; }
+.p .faces span { width:29px;height:29px;border-radius:50%;border:2px solid var(--bg);margin-left:-9px;display:grid;place-items:center;font:700 11px 'Onest';color:#5A1230; }
+.p .gear { margin-left:8px; font-size:15px; opacity:.5; }
+
+.p .nav { display:flex; align-items:center; gap:11px; padding:15px 17px 6px; }
+.p .nav h1 { margin:0; font-family:'Playfair Display',serif; font-style:italic; font-weight:700; font-size:21px; }
+.p .nav .right { margin-left:auto; font-size:13px; color:var(--kiss); font-weight:600; }
+.p .nav .back { font-size:18px; color:var(--dim); }
+
+.p .body { padding:6px 15px 0; }
+.p .label { font-family:'Caveat',cursive; font-size:15.5px; color:var(--kiss); margin:16px 2px 7px; display:block; }
+.p .sect { margin:18px 2px 9px; display:flex; align-items:baseline; }
+.p .sect h4 { margin:0; font-family:'Playfair Display',serif; font-style:italic; font-weight:600; font-size:15.5px; }
+.p .sect span { margin-left:auto; font-size:12px; color:var(--dim); }
+.p .card { background:var(--card); border:1px solid var(--hair); border-radius:19px; }
+
+.p .cover {
+  border-radius:3px 6px 6px 3px; position:relative; flex:0 0 auto;
+  box-shadow:0 7px 16px rgba(40,4,22,.26); color:#FFE3EE;
+  font:italic 600 10px/1.25 'Playfair Display',serif; padding:10px 8px;
+}
+.p .cover::before { content:''; position:absolute;left:3px;top:0;bottom:0;width:2px;background:rgba(0,0,0,.26); }
+
+.p .track { flex:1; height:6px; border-radius:99px; background:var(--track); overflow:hidden; }
+.p .fill { display:block; height:100%; border-radius:99px; background:var(--kiss); }
+
+.p .btn { border-radius:15px; padding:13px 0; text-align:center; font-size:14.5px; font-weight:600; }
+.p .btn.pr { background:var(--kiss); color:#fff; }
+.p .btn.sc { background:var(--soft); color:#8A1C47; }
+
+.p .seg { display:flex; background:#fff; border:1px solid var(--hair); border-radius:14px; padding:4px; gap:3px; }
+.p .seg div { flex:1; text-align:center; padding:8px 0; font-size:12.5px; border-radius:11px; color:var(--dim); }
+.p .seg div.on { background:var(--kiss); color:#fff; font-weight:600; }
+
+.p .row { display:flex; align-items:center; gap:11px; padding:11px 13px; }
+.p .av { width:30px;height:30px;border-radius:50%;flex:0 0 auto;display:grid;place-items:center;font:700 11.5px 'Onest';color:#5A1230; }
+.p .nm { font-size:13.5px; }
+.p .vv { margin-left:auto; font-size:12.5px; color:var(--dim); }
+
+/* tabs */
+.p .tabs { margin-top:16px; display:flex; padding:10px 7px 15px; background:#fff; border-radius:23px 23px 0 0; border-top:1px solid var(--hair); }
+.p .tab { flex:1; text-align:center; font-size:10px; color:var(--dim); }
+.p .tab i { display:block; font-size:15px; font-style:normal; margin-bottom:3px; opacity:.55; }
+.p .tab.on { color:var(--ink); font-weight:600; }
+.p .tab.on i { opacity:1; width:42px;height:42px;margin:-12px auto 2px;border-radius:50%;background:var(--kiss);color:#fff;display:grid;place-items:center;font-size:16px;box-shadow:0 5px 13px rgba(232,69,126,.4); }
+
+/* shelf grid */
+.p .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:11px; }
+.p .gitem .cv { width:100%; aspect-ratio:2/3; border-radius:3px 6px 6px 3px; box-shadow:0 6px 14px rgba(40,4,22,.22); padding:9px 7px; color:#FFE3EE; font:italic 600 9.5px/1.22 'Playfair Display',serif; position:relative; }
+.p .gitem .cv::before { content:''; position:absolute;left:3px;top:0;bottom:0;width:2px;background:rgba(0,0,0,.26); }
+.p .gitem small { display:block; margin-top:5px; font-size:10.5px; color:var(--dim); text-align:center; }
+
+/* big numbers */
+.p .nums { display:flex; gap:8px; }
+.p .num { flex:1; background:#fff; border:1px solid var(--hair); border-radius:17px; padding:13px 10px; }
+.p .num b { display:block; font-family:'Playfair Display',serif; font-weight:700; font-size:24px; letter-spacing:-.02em; }
+.p .num span { font-size:10.5px; color:var(--dim); line-height:1.3; display:block; margin-top:2px; }
+
+/* notes */
+.p .note { background:#fff; border:1px solid var(--hair); border-radius:17px; padding:13px 14px; margin-bottom:9px; }
+.p .note .nh { display:flex; align-items:center; gap:8px; margin-bottom:7px; }
+.p .note .pg { margin-left:auto; font-size:11px; color:var(--kiss); font-family:'Caveat',cursive; font-size:14px; }
+.p .note p { margin:0; font-size:13px; line-height:1.5; color:#3A2A30; }
+.p .note .rx { margin-top:9px; display:flex; gap:6px; }
+.p .note .rx span { background:var(--soft); border-radius:99px; padding:4px 9px; font-size:11.5px; color:#8A1C47; }
+.p .locked { background:repeating-linear-gradient(135deg,#FCE9EF,#FCE9EF 9px,#FBDFE8 9px,#FBDFE8 18px); border:1px dashed #EFBED0; border-radius:17px; padding:17px 14px; text-align:center; }
+.p .locked b { display:block; font-size:13px; margin-bottom:3px; }
+.p .locked small { font-size:11.5px; color:var(--dim); line-height:1.45; }
+
+/* list rows (more) */
+.p .lrow { display:flex; align-items:center; gap:12px; padding:14px 14px; border-bottom:1px solid var(--hair); }
+.p .lrow:last-child { border-bottom:none; }
+.p .lrow .ic { width:34px;height:34px;border-radius:11px;background:var(--soft);display:grid;place-items:center;font-size:16px;flex:0 0 auto; }
+.p .lrow b { font-size:14px; font-weight:500; }
+.p .lrow small { display:block; font-size:11px; color:var(--dim); margin-top:1px; }
+.p .lrow .ch { margin-left:auto; color:#D8B4C2; font-size:17px; }
+.p .adminbadge { font-family:'Caveat',cursive; font-size:14px; color:var(--kiss); }
+
+.p .banner { font-family:'Caveat',cursive; font-size:16px; color:var(--kiss); margin:0 0 10px; display:flex; align-items:center; gap:7px; }
+.p .banner::after { content:''; flex:1; height:1px; background:var(--hair); }
+.p .pct { font-family:'Playfair Display',serif; font-weight:700; font-size:35px; line-height:1; color:var(--kiss); }
+.p .pct small { font-size:14px; }
+.p .meta { font-size:11.5px; color:var(--dim); }
+.p .meta b { color:var(--ink); font-weight:600; }
+.p .bigbar { height:7px; border-radius:99px; background:var(--track); position:relative; }
+.p .bigbar i { position:absolute;left:0;top:0;bottom:0;border-radius:99px;background:var(--kiss); }
+.p .bigbar b { position:absolute;top:-5px;width:2px;height:17px;background:var(--ink);border-radius:2px; }
+
+.p .field { background:#fff; border:1px solid var(--hair); border-radius:13px; padding:12px 13px; font-size:13.5px; }
+.p .field.dimtxt { color:var(--dim); }
+.p .two { display:flex; gap:8px; }
+.p .two > * { flex:1; }
+.p .drop { border:2px dashed #F0C3D4; border-radius:18px; background:#fff; padding:20px 16px; text-align:center; }
+.p .drop .ic { font-size:26px; display:block; margin-bottom:7px; }
+.p .drop b { display:block; font-size:13.5px; margin-bottom:2px; }
+.p .drop small { font-size:11px; color:var(--dim); }
+.p .ways { display:flex; gap:7px; margin-top:12px; }
+.p .way { flex:1; background:var(--soft); border-radius:11px; padding:9px 4px; font-size:11.5px; font-weight:600; text-align:center; color:#8A1C47; }
+.p .way i { display:block; font-style:normal; font-size:14px; margin-bottom:3px; }
+.p .toggle { display:flex; align-items:center; gap:11px; background:#fff; border:1px solid var(--hair); border-radius:15px; padding:12px 13px; }
+.p .toggle .t { flex:1; }
+.p .toggle b { display:block; font-size:13.5px; font-weight:600; }
+.p .toggle small { font-size:11px; color:var(--dim); }
+.p .sw { width:42px;height:25px;border-radius:99px;background:var(--kiss);position:relative;flex:0 0 auto; }
+.p .sw::after { content:'';position:absolute;top:3px;right:3px;width:19px;height:19px;border-radius:50%;background:#fff; }
+</style>
+
+<h2>Усі екрани застосунку</h2>
+<p class="subtitle">П'ять вкладок знизу + екран адміністраторки. Клікни той екран, про який хочеш поговорити — можна кілька.</p>
+
+<div class="s-row" data-multiselect>
+
+<!-- ========================= 1. ЧИТАЮ ========================= -->
+<div class="s-col">
+<div class="phone" data-choice="reading" onclick="toggleSelect(this)">
+  <div class="tg-bar"><span class="x">✕</span><span class="tg-pill"><span class="ico">XO</span> Пліткарський клуб</span><span class="dots">•••</span></div>
+  <div class="p">
+    <div class="ph-head">
+      <div class="mark">XOXO</div>
+      <div class="wordmark"><b>Пліткарський</b><i>книжковий клуб</i></div>
+      <div class="faces"><span style="background:#F7B9CE">С</span><span style="background:#E8457E;color:#fff">Ю</span><span style="background:#FBD9E3">К</span></div>
+      <div class="gear">⚙</div>
+    </div>
+    <div class="body">
+      <div class="card" style="padding:17px 16px 15px">
+        <p class="banner">зараз читаємо разом</p>
+        <div style="display:flex;gap:15px">
+          <div class="cover" style="width:88px;height:128px;background:linear-gradient(165deg,#D62B6E,#7A1038 55%,#3C0A20)">Двір розколотої гармонії</div>
+          <div>
+            <h2 style="margin:0 0 3px;font-family:'Playfair Display',serif;font-style:italic;font-size:19px;line-height:1.14">Двір розколотої гармонії</h2>
+            <p style="margin:0 0 11px;font-size:12.5px;color:#9B7A86">Сара Дж. Маас</p>
+            <div class="pct">58<small>%</small></div>
+            <p style="margin:4px 0 0;font-size:12px;color:#9B7A86">сторінка 213 з 368</p>
+          </div>
+        </div>
+        <div class="bigbar" style="margin-top:14px"><i style="width:58%"></i><b style="left:66%"></b></div>
+        <div style="display:flex;margin-top:6px;font-size:11px;color:#9B7A86"><span>ти</span><span style="margin-left:auto;font-family:'Caveat',cursive;font-size:13.5px;color:#1A1014">клуб на 66%</span></div>
+        <div style="display:flex;gap:8px;margin-top:13px">
+          <div class="btn pr" style="flex:1">Я на сторінці…</div>
+          <div class="btn sc" style="flex:1">♡ Думка</div>
+        </div>
+        <p class="meta" style="text-align:center;margin:11px 0 0">обговорення <b>23.12 о 18:30</b> · залишилось <b>5 днів</b></p>
+      </div>
+
+      <div class="sect"><h4>Читають разом з тобою</h4><span>12 з 30</span></div>
+      <div class="card" style="padding:4px 2px">
+        <div class="row"><span class="av" style="background:#FBD9E3">К</span><span class="nm">Катя</span><span class="track"><span class="fill" style="width:100%"></span></span><span class="vv" style="width:34px;text-align:right">💋</span></div>
+        <div class="row"><span class="av" style="background:#F7B9CE">С</span><span class="nm">Софія</span><span class="track"><span class="fill" style="width:89%"></span></span><span class="vv" style="width:34px;text-align:right">89%</span></div>
+        <div class="row" style="background:#FCDCE7;border-radius:13px"><span class="av" style="background:#E8457E;color:#fff">Я</span><span class="nm" style="font-weight:700">Ти</span><span class="track"><span class="fill" style="width:58%"></span></span><span class="vv" style="width:34px;text-align:right">58%</span></div>
+        <div class="row"><span class="av" style="background:#F2C6D6">Ю</span><span class="nm">Юля</span><span class="track"><span class="fill" style="width:34%"></span></span><span class="vv" style="width:34px;text-align:right">34%</span></div>
+        <div class="row"><span class="vv" style="margin:0 auto;font-family:'Caveat',cursive;font-size:14px;color:#E8457E">ще 8 →</span></div>
+      </div>
+
+      <div class="sect"><h4>Паралельне читання</h4><span>група «фентезі»</span></div>
+      <div class="card" style="padding:12px 13px;display:flex;gap:12px;align-items:center">
+        <div class="cover" style="width:44px;height:64px;background:linear-gradient(165deg,#7A3FA8,#2D1046);font-size:8px">Вчора</div>
+        <div style="flex:1">
+          <b style="font-size:13.5px;display:block">Вчорашня</b>
+          <span style="font-size:11.5px;color:#9B7A86">6 учасниць · ти не долучилась</span>
+        </div>
+        <div class="btn sc" style="padding:9px 14px;font-size:12.5px">Читаю</div>
+      </div>
+
+      <div class="tabs">
+        <div class="tab"><i>▦</i>Полиця</div><div class="tab"><i>☺</i>Клуб</div>
+        <div class="tab on"><i>❤</i>Читаю</div>
+        <div class="tab"><i>✎</i>Думки</div><div class="tab"><i>•••</i>Ще</div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="s-cap"><h3>❤ Читаю — головний екран</h3><p>Поточна книжка, твій відсоток проти темпу клубу, хто попереду. Унизу — друге читання, що йде паралельно для іншої групи, з кнопкою долучитись.</p></div>
+</div>
+
+<!-- ========================= 2. ПОЛИЦЯ ========================= -->
+<div class="s-col">
+<div class="phone" data-choice="shelf" onclick="toggleSelect(this)">
+  <div class="tg-bar"><span class="x">✕</span><span class="tg-pill"><span class="ico">XO</span> Пліткарський клуб</span><span class="dots">•••</span></div>
+  <div class="p">
+    <div class="nav"><h1>Твоя полиця</h1><span class="right">2025 ▾</span></div>
+    <div class="body">
+      <div class="nums">
+        <div class="num"><b>14</b><span>книжок</span></div>
+        <div class="num"><b>4 128</b><span>сторінок</span></div>
+        <div class="num"><b>11</b><span>обговорень</span></div>
+      </div>
+
+      <div class="seg" style="margin-top:13px">
+        <div class="on">Прочитано 14</div><div>Читаю 2</div><div>Хочу 23</div>
+      </div>
+
+      <div class="grid" style="margin-top:14px">
+        <div class="gitem"><div class="cv" style="background:linear-gradient(165deg,#D62B6E,#3C0A20)">Двір розколотої гармонії</div><small>💋💋💋💋💋</small></div>
+        <div class="gitem"><div class="cv" style="background:linear-gradient(165deg,#3E7D6A,#10322A)">Дім для Дома</div><small>💋💋💋💋</small></div>
+        <div class="gitem"><div class="cv" style="background:linear-gradient(165deg,#C98A3E,#4A2A0C)">Я бачу вас цікавить пітьма</div><small>💋💋💋💋💋</small></div>
+        <div class="gitem"><div class="cv" style="background:linear-gradient(165deg,#6B4C9A,#241038)">Вчорашня</div><small>💋💋💋</small></div>
+        <div class="gitem"><div class="cv" style="background:linear-gradient(165deg,#B8405A,#3A0E1C)">Амадока</div><small>💋💋💋💋</small></div>
+        <div class="gitem"><div class="cv" style="background:linear-gradient(165deg,#2E6E8E,#0D2A38)">Інтернат</div><small>💋💋💋💋💋</small></div>
+      </div>
+
+      <div class="sect"><h4>Рік у цифрах</h4><span>як у сторіс</span></div>
+      <div class="card" style="padding:15px 16px">
+        <p style="margin:0 0 10px;font-family:'Caveat',cursive;font-size:16px;color:#E8457E">твій пліткарський рік</p>
+        <div style="display:flex;gap:9px;align-items:flex-end;height:58px;margin-bottom:9px">
+          <span style="flex:1;height:40%;background:#F7B9CE;border-radius:3px"></span>
+          <span style="flex:1;height:65%;background:#F2A0BE;border-radius:3px"></span>
+          <span style="flex:1;height:30%;background:#F7B9CE;border-radius:3px"></span>
+          <span style="flex:1;height:85%;background:#E8457E;border-radius:3px"></span>
+          <span style="flex:1;height:55%;background:#F2A0BE;border-radius:3px"></span>
+          <span style="flex:1;height:100%;background:#E8457E;border-radius:3px"></span>
+        </div>
+        <p style="margin:0;font-size:12px;color:#9B7A86">Найактивніший місяць — <b style="color:#1A1014">жовтень</b>, 4 книжки</p>
+        <div class="btn sc" style="margin-top:12px">Поділитись у сторіс</div>
+      </div>
+
+      <div class="tabs">
+        <div class="tab on"><i>▦</i>Полиця</div><div class="tab"><i>☺</i>Клуб</div>
+        <div class="tab"><i>❤</i>Читаю</div><div class="tab"><i>✎</i>Думки</div><div class="tab"><i>•••</i>Ще</div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="s-cap"><h3>▦ Полиця — твоя історія</h3><p>Усе прочитане за рік, оцінки поцілунками, список «хочу прочитати». Картка «рік у цифрах» генерує готову картинку для сторіс — те, що ви й так публікуєте вручну.</p></div>
+</div>
+
+<!-- ========================= 3. КЛУБ ========================= -->
+<div class="s-col">
+<div class="phone" data-choice="club" onclick="toggleSelect(this)">
+  <div class="tg-bar"><span class="x">✕</span><span class="tg-pill"><span class="ico">XO</span> Пліткарський клуб</span><span class="dots">•••</span></div>
+  <div class="p">
+    <div class="nav"><h1>Клуб</h1><span class="right">30 учасниць</span></div>
+    <div class="body">
+      <div class="card" style="padding:14px 15px;background:linear-gradient(135deg,#E8457E,#B9215C);border:none;color:#fff">
+        <p style="margin:0 0 3px;font-family:'Caveat',cursive;font-size:16px;opacity:.9">найближче обговорення</p>
+        <b style="font-family:'Playfair Display',serif;font-style:italic;font-size:19px;display:block">Двір розколотої гармонії</b>
+        <p style="margin:5px 0 12px;font-size:12.5px;opacity:.9">23.12 о 18:30 · Google Meet · 12 йдуть</p>
+        <div style="display:flex;gap:8px">
+          <div class="btn" style="flex:1;background:#fff;color:#B9215C">Буду 💋</div>
+          <div class="btn" style="flex:1;background:rgba(255,255,255,.2);color:#fff">Нагадати</div>
+        </div>
+      </div>
+
+      <div class="sect"><h4>Що читає клуб</h4></div>
+      <div class="card" style="padding:12px 13px;margin-bottom:9px;display:flex;gap:12px;align-items:center">
+        <div class="cover" style="width:42px;height:61px;background:linear-gradient(165deg,#D62B6E,#3C0A20);font-size:7.5px">Двір</div>
+        <div style="flex:1">
+          <b style="font-size:13.5px;display:block">Двір розколотої гармонії</b>
+          <span style="font-size:11px;color:#9B7A86">12 учасниць · середнє 66%</span>
+          <div class="track" style="margin-top:6px"><span class="fill" style="width:66%"></span></div>
+        </div>
+      </div>
+      <div class="card" style="padding:12px 13px;display:flex;gap:12px;align-items:center">
+        <div class="cover" style="width:42px;height:61px;background:linear-gradient(165deg,#7A3FA8,#2D1046);font-size:7.5px">Вчора</div>
+        <div style="flex:1">
+          <b style="font-size:13.5px;display:block">Вчорашня</b>
+          <span style="font-size:11px;color:#9B7A86">6 учасниць · середнє 21%</span>
+          <div class="track" style="margin-top:6px"><span class="fill" style="width:21%"></span></div>
+        </div>
+      </div>
+
+      <div class="sect"><h4>Книжки року</h4><span>за оцінками клубу</span></div>
+      <div class="card" style="padding:4px 2px">
+        <div class="row"><span style="font-family:'Playfair Display',serif;font-style:italic;font-weight:700;color:#E8457E;width:16px">1</span><span style="width:24px;height:32px;border-radius:3px;flex:none;margin-right:9px;box-shadow:0 2px 5px rgba(232,69,126,.22);background:linear-gradient(160deg,#E8457E,#B8325C)"></span><span class="nm"><b style="font-size:12.5px;display:block;line-height:1.25">Твоя вина</b><span style="font-size:10.5px;color:#9B7A86">Мерседес Рон</span></span><span class="vv" style="text-align:right;line-height:1.3"><b style="font-size:13px;color:#1A1014">4,8 💋</b><span style="display:block;font-size:10px;color:#9B7A86">28 оцінок</span></span></div>
+        <div class="row" style="background:#FCDCE7;border-radius:13px"><span style="font-family:'Playfair Display',serif;font-style:italic;font-weight:700;color:#E8457E;width:16px">2</span><span style="width:24px;height:32px;border-radius:3px;flex:none;margin-right:9px;box-shadow:0 2px 5px rgba(232,69,126,.22);background:linear-gradient(160deg,#F7B9CE,#E8457E)"></span><span class="nm" style="font-weight:700"><b style="font-size:12.5px;display:block;line-height:1.25">Двір розколотої гармонії</b><span style="font-size:10.5px;color:#9B7A86">Сара Дж. Маас</span></span><span class="vv" style="text-align:right;line-height:1.3"><b style="font-size:13px;color:#1A1014">4,6 💋</b><span style="display:block;font-size:10px;color:#9B7A86">31 оцінка</span></span></div>
+        <div class="row"><span style="font-family:'Playfair Display',serif;font-style:italic;font-weight:700;color:#E8457E;width:16px">3</span><span style="width:24px;height:32px;border-radius:3px;flex:none;margin-right:9px;box-shadow:0 2px 5px rgba(232,69,126,.22);background:linear-gradient(160deg,#C9A6B4,#8E6376)"></span><span class="nm"><b style="font-size:12.5px;display:block;line-height:1.25">Пісня Ахілла</b><span style="font-size:10.5px;color:#9B7A86">Медлін Міллер</span></span><span class="vv" style="text-align:right;line-height:1.3"><b style="font-size:13px;color:#1A1014">4,5 💋</b><span style="display:block;font-size:10px;color:#9B7A86">19 оцінок</span></span></div>
+        <div class="row"><span style="font-family:'Playfair Display',serif;font-style:italic;font-weight:700;color:#E8457E;width:16px">4</span><span style="width:24px;height:32px;border-radius:3px;flex:none;margin-right:9px;box-shadow:0 2px 5px rgba(232,69,126,.22);background:linear-gradient(160deg,#F2C6D6,#C98FA8)"></span><span class="nm"><b style="font-size:12.5px;display:block;line-height:1.25">Там, де співають раки</b><span style="font-size:10.5px;color:#9B7A86">Delia Owens</span></span><span class="vv" style="text-align:right;line-height:1.3"><b style="font-size:13px;color:#1A1014">4,1 💋</b><span style="display:block;font-size:10px;color:#9B7A86">22 оцінки</span></span></div>
+      </div>
+      <p style="margin:9px 4px 0;font-family:'Caveat',cursive;font-size:14px;color:#9B7A86;text-align:center">рожевим — та, якій ти поставила найбільше 💋</p>
+
+      <div class="tabs">
+        <div class="tab"><i>▦</i>Полиця</div><div class="tab on"><i>☺</i>Клуб</div>
+        <div class="tab"><i>❤</i>Читаю</div><div class="tab"><i>✎</i>Думки</div><div class="tab"><i>•••</i>Ще</div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="s-cap"><h3>☺ Клуб — спільне життя</h3><p>Найближче обговорення з підтвердженням участі, обидва паралельні читання з середнім темпом групи, і книжки року за оцінками клубу. Підсвічено не твоє місце серед дівчат, а книжка, яку ти оцінила найвище.</p></div>
+</div>
+
+<!-- ========================= 4. ДУМКИ ========================= -->
+<div class="s-col">
+<div class="phone" data-choice="notes" onclick="toggleSelect(this)">
+  <div class="tg-bar"><span class="x">✕</span><span class="tg-pill"><span class="ico">XO</span> Пліткарський клуб</span><span class="dots">•••</span></div>
+  <div class="p">
+    <div class="nav"><h1>Думки</h1><span class="right">+ Додати</span></div>
+    <div class="body">
+      <div class="card" style="padding:11px 12px;display:flex;gap:11px;align-items:center;margin-bottom:12px">
+        <div class="cover" style="width:38px;height:55px;background:linear-gradient(165deg,#D62B6E,#3C0A20);font-size:7px">Двір</div>
+        <div style="flex:1"><b style="font-size:13px;display:block">Двір розколотої гармонії</b><span style="font-size:11px;color:#9B7A86">ти на стор. 213 · 34 думки</span></div>
+        <span style="color:#D8B4C2;font-size:17px">▾</span>
+      </div>
+
+      <div class="seg"><div class="on">Усі думки</div><div>Тільки мої</div></div>
+
+      <div style="margin-top:13px">
+        <div class="note">
+          <div class="nh"><span class="av" style="background:#F7B9CE">С</span><b style="font-size:13px">Софія</b><span class="pg">стор. 190</span></div>
+          <p>Оцей діалог у бібліотеці — найкраще, що вона написала. Перечитала тричі 💋</p>
+          <div class="rx"><span>💋 6</span><span>😭 3</span><span>відповісти</span></div>
+        </div>
+        <div class="note" style="border-color:#E8457E">
+          <div class="nh"><span class="av" style="background:#E8457E;color:#fff">Я</span><b style="font-size:13px">Ти</b><span class="pg">стор. 207</span></div>
+          <p>Не можу позбутись відчуття, що вона знала з самого початку. Перевірю в обговоренні.</p>
+          <div class="rx"><span style="background:#F6E2E9">лише для тебе 🔒</span></div>
+        </div>
+        <div class="locked">
+          <b>Далі — спойлери 🙈</b>
+          <small>12 думок зі сторінок 214–368 відкриються,<br>коли ти до них дочитаєш</small>
+        </div>
+      </div>
+
+      <div class="tabs">
+        <div class="tab"><i>▦</i>Полиця</div><div class="tab"><i>☺</i>Клуб</div>
+        <div class="tab"><i>❤</i>Читаю</div><div class="tab on"><i>✎</i>Думки</div><div class="tab"><i>•••</i>Ще</div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="s-cap"><h3>✎ Думки — без спойлерів</h3><p>Кожна думка прив'язана до сторінки. Ти бачиш лише ті, до яких дочитала — решта під замком. Це те, чого не вміє звичайний чат, і головна причина вести обговорення тут, а не в Telegram.</p></div>
+</div>
+
+<!-- ========================= 5. ЩЕ ========================= -->
+<div class="s-col">
+<div class="phone" data-choice="more" onclick="toggleSelect(this)">
+  <div class="tg-bar"><span class="x">✕</span><span class="tg-pill"><span class="ico">XO</span> Пліткарський клуб</span><span class="dots">•••</span></div>
+  <div class="p">
+    <div class="nav"><h1>Ще</h1></div>
+    <div class="body">
+      <div class="card" style="padding:15px;display:flex;gap:13px;align-items:center">
+        <span class="av" style="width:46px;height:46px;background:#E8457E;color:#fff;font-size:16px">Я</span>
+        <div style="flex:1">
+          <b style="font-family:'Playfair Display',serif;font-style:italic;font-size:17px;display:block">Наталя</b>
+          <span style="font-size:11.5px;color:#9B7A86">з клубом від березня 2024 · 🔥 9 тижнів поспіль</span>
+        </div>
+      </div>
+
+      <span class="label">розваги клубу</span>
+      <div class="card">
+        <div class="lrow"><span class="ic">🎰</span><div><b>Бінго</b><small>«Жахливе» — закрито 7 з 25</small></div><span class="ch">›</span></div>
+        <div class="lrow"><span class="ic">🎁</span><div><b>Бажанка</b><small>5 книжок · 2 вже подарували</small></div><span class="ch">›</span></div>
+        <div class="lrow"><span class="ic">💌</span><div><b>Книгодарування</b><small>твоя пара — таємниця до 25.12</small></div><span class="ch">›</span></div>
+      </div>
+
+      <span class="label">налаштування</span>
+      <div class="card">
+        <div class="lrow"><span class="ic">🔔</span><div><b>Нагадування</b><small>щовівторка та за день до обговорення</small></div><span class="ch">›</span></div>
+        <div class="lrow"><span class="ic">🙈</span><div><b>Захист від спойлерів</b><small>увімкнено</small></div><span class="ch">›</span></div>
+        <div class="lrow"><span class="ic">🎨</span><div><b>Тема</b><small>як у Telegram</small></div><span class="ch">›</span></div>
+      </div>
+
+      <span class="label">адміністраторкам <span class="adminbadge">тільки для вас</span></span>
+      <div class="card">
+        <div class="lrow"><span class="ic">📕</span><div><b>Нове читання</b><small>додати книжку й призначити дати</small></div><span class="ch">›</span></div>
+        <div class="lrow"><span class="ic">👯</span><div><b>Учасниці</b><small>30 · запросити, призначити адмінку</small></div><span class="ch">›</span></div>
+        <div class="lrow"><span class="ic">📊</span><div><b>Статистика клубу</b><small>вивантажити рік у цифрах</small></div><span class="ch">›</span></div>
+      </div>
+
+      <div class="card" style="margin-top:13px;padding:14px 15px;text-align:center">
+        <p style="margin:0 0 9px;font-family:'Caveat',cursive;font-size:16px;color:#E8457E">підтримати клуб 🇺🇦</p>
+        <div class="btn pr">Донат</div>
+      </div>
+
+      <div class="tabs">
+        <div class="tab"><i>▦</i>Полиця</div><div class="tab"><i>☺</i>Клуб</div>
+        <div class="tab"><i>❤</i>Читаю</div><div class="tab"><i>✎</i>Думки</div><div class="tab on"><i>•••</i>Ще</div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="s-cap"><h3>••• Ще — профіль, розваги, адмінка</h3><p>Сюди переїжджає те, що ви вже робите руками: бінго, бажанки, книгодарування, донати. Адмінський блок видно лише адміністраторкам — звідси й додаються книжки.</p></div>
+</div>
+
+<!-- ========================= 6. АДМІНКА ========================= -->
+<div class="s-col">
+<div class="phone" data-choice="admin" onclick="toggleSelect(this)">
+  <div class="tg-bar"><span class="x">✕</span><span class="tg-pill"><span class="ico">XO</span> Пліткарський клуб</span><span class="dots">•••</span></div>
+  <div class="p">
+    <div class="nav"><span class="back">‹</span><h1>Нове читання</h1><span class="right" style="color:#9B7A86;font-weight:400">Чернетка</span></div>
+    <div class="body">
+      <span class="label">обкладинка</span>
+      <div class="drop">
+        <span class="ic">💋</span>
+        <b>Перетягни обкладинку сюди</b>
+        <small>JPG або PNG, бажано 600×900</small>
+        <div class="ways"><div class="way"><i>🖼</i>З галереї</div><div class="way"><i>📷</i>Камера</div><div class="way"><i>🔗</i>З посилання</div></div>
+      </div>
+      <p style="text-align:center;font-family:'Caveat',cursive;font-size:15px;color:#9B7A86;margin:11px 0 8px">або встав посилання — решту підтягну сама</p>
+      <div style="display:flex;gap:8px">
+        <div class="field dimtxt" style="flex:1">yakaboo.ua / goodreads…</div>
+        <div class="btn pr" style="padding:12px 16px">Знайти</div>
+      </div>
+
+      <span class="label">книжка</span>
+      <div class="field" style="margin-bottom:8px">Двір розколотої гармонії</div>
+      <div class="two"><div class="field">Сара Дж. Маас</div><div class="field">368 стор.</div></div>
+
+      <span class="label">коли читаємо</span>
+      <div class="two"><div class="field">14.12</div><div class="field">20.12</div></div>
+
+      <span class="label">обговорення</span>
+      <div class="two"><div class="field">23.12</div><div class="field">18:30</div></div>
+
+      <span class="label">для кого</span>
+      <div class="seg"><div class="on">Уся спільнота</div><div>Окрема група</div></div>
+
+      <div style="margin-top:9px"><div class="toggle"><div class="t"><b>Оголосити в каналі</b><small>бот запостить анонс із кнопкою «Читаю»</small></div><div class="sw"></div></div></div>
+
+      <div class="btn pr" style="margin-top:16px">Опублікувати читання</div>
+      <p style="text-align:center;font-size:11px;color:#9B7A86;margin:9px 0 18px">створювати читання можуть лише адміністраторки</p>
+    </div>
+  </div>
+</div>
+<div class="s-cap"><h3>Адмінка — додати книжку</h3><p>Обкладинка найперша: три ручні способи плюс поле з посиланням, яке саме витягує назву, автора, кількість сторінок і обкладинку. Публікація одразу кидає анонс у канал.</p></div>
+</div>
+
+</div>
+
+</div>
+<script>
+  /* In the brainstorming server this click recorded a choice.
+     Here it only highlights, so clicking does not break the page. */
+  function toggleSelect(el) { el.classList.toggle('sel'); }
+</script>
+</body>
+</html>

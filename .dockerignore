@@ -1,0 +1,19 @@
+# Keeps the build context small and stops host-built artefacts from reaching an image.
+# node_modules above all: it is ~125 MB built for the host's platform, and the Dockerfile
+# installs its own with `npm ci`.
+**/node_modules
+**/dist
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.ruff_cache
+.venv
+.superpowers
+docs/mockups
+*.md
+!README.md

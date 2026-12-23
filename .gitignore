@@ -1,0 +1,28 @@
+# macOS
+.DS_Store
+opencode.json
+
+# IDE
+.idea/
+.vscode/
+
+# Brainstorming companion — локальний інструмент, не частина проєкту.
+# Макети з нього збережені в docs/mockups/.
+.superpowers/
+
+# Node
+node_modules/
+dist/
+build/
+*.log
+
+# Секрети: токени ботів, рядок підключення до бази
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/

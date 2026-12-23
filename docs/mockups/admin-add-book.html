@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Admin: new reading — bookclub mockups</title>
+<style>
+  body {
+    margin:0; padding:44px 24px 72px; background:#F2ECEE; color:#1A1014;
+    font-family:'Onest',system-ui,-apple-system,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .sheet { max-width:1560px; margin:0 auto; }
+  .sheet > h2 { font-family:'Playfair Display',Georgia,serif; font-weight:700; }
+  .lede {
+    max-width:660px; margin:0 auto 38px; text-align:center;
+    font-size:13.5px; line-height:1.6; color:#6E5560;
+  }
+  .lede b { color:#1A1014; }
+  .phone.sel { outline:3px solid #E8457E; outline-offset:5px; }
+</style>
+</head>
+<body>
+<div class="sheet">
+<p class="lede"><b>Admin: new reading.</b> The reading creation form and what the announcement looks like in the club chat.<br>
+A brainstorming mockup, not code. The screen copy is Ukrainian because that is what the club ships.
+The system is described in <code>docs/superpowers/specs/</code>.</p>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,500;1,600;1,700&family=Caveat:wght@500;700&family=Onest:wght@400;500;600;700&display=swap');
+
+.ad-row { display:flex; gap:34px; flex-wrap:wrap; justify-content:center; align-items:flex-start; }
+.ad-col { width:380px; max-width:100%; }
+.ad-cap { margin-top:14px; }
+.ad-cap h3 { margin:0 0 4px; font-size:16px; }
+.ad-cap p { margin:0; font-size:13px; opacity:.72; line-height:1.5; }
+
+.phone { width:380px; border-radius:34px; overflow:hidden; box-shadow:0 18px 50px rgba(0,0,0,.3); cursor:pointer; }
+.phone * { box-sizing:border-box; }
+.tg-bar { display:flex; align-items:center; gap:10px; padding:12px 16px; background:#fff; color:#0f0f0f; font:500 15px/1 'Onest',system-ui,sans-serif; }
+.tg-bar .x { font-size:19px; opacity:.55; }
+.tg-pill { display:flex; align-items:center; gap:7px; background:#f1f1f3; border-radius:999px; padding:6px 13px 6px 7px; font-size:14px; }
+.tg-pill .ico { width:21px;height:21px;border-radius:50%;display:grid;place-items:center;font:700 9px 'Caveat';background:#F7C9D8;color:#B9215C; }
+.tg-bar .dots { margin-left:auto; opacity:.5; letter-spacing:1px; }
+
+.p {
+  --bg:#FDF2F4; --card:#FFFFFF; --ink:#1A1014; --dim:#9B7A86;
+  --kiss:#E8457E; --soft:#FCDCE7; --hair:#F6DFE7;
+  background:var(--bg); color:var(--ink);
+  font-family:'Onest',system-ui,sans-serif;
+}
+.p .nav { display:flex; align-items:center; padding:15px 18px 6px; gap:12px; }
+.p .nav .back { font-size:19px; color:var(--dim); }
+.p .nav h1 {
+  margin:0; font-family:'Playfair Display',serif; font-style:italic; font-weight:700; font-size:20px;
+}
+.p .nav .save { margin-left:auto; font-size:13.5px; color:var(--dim); }
+.p .body { padding:8px 16px 20px; }
+
+.p .label {
+  font-family:'Caveat',cursive; font-size:16px; color:var(--kiss);
+  margin:17px 2px 7px; display:block;
+}
+.p .label:first-child { margin-top:4px; }
+
+/* cover dropzone */
+.p .drop {
+  border:2px dashed #F0C3D4; border-radius:20px; background:#fff;
+  padding:24px 18px; text-align:center;
+}
+.p .drop .ic { font-size:30px; display:block; margin-bottom:9px; }
+.p .drop b { display:block; font-size:14.5px; font-weight:600; margin-bottom:3px; }
+.p .drop small { display:block; font-size:12px; color:var(--dim); line-height:1.45; }
+.p .ways { display:flex; gap:8px; margin-top:15px; }
+.p .way {
+  flex:1; background:var(--soft); border-radius:13px; padding:11px 6px;
+  font-size:12.5px; font-weight:600; text-align:center; color:#8A1C47;
+}
+.p .way i { display:block; font-style:normal; font-size:16px; margin-bottom:4px; }
+.p .orline { text-align:center; font-family:'Caveat',cursive; font-size:15px; color:var(--dim); margin:13px 0 9px; }
+.p .linkrow { display:flex; gap:8px; }
+.p .field {
+  flex:1; background:#fff; border:1px solid var(--hair); border-radius:13px;
+  padding:13px 14px; font-size:14px; color:var(--dim);
+}
+.p .field.filled { color:var(--ink); }
+.p .go { background:var(--kiss); color:#fff; border-radius:13px; padding:13px 17px; font-size:14px; font-weight:600; }
+
+/* filled cover */
+.p .haspic { display:flex; gap:15px; align-items:flex-start; background:#fff; border:1px solid var(--hair); border-radius:20px; padding:15px; }
+.p .cover {
+  width:84px;height:122px;flex:0 0 auto;border-radius:3px 7px 7px 3px; position:relative;
+  background:linear-gradient(165deg,#D62B6E,#7A1038 55%,#3C0A20);
+  box-shadow:0 8px 18px rgba(40,4,22,.3);
+  padding:12px 9px; color:#FFE3EE; font:italic 600 10.5px/1.28 'Playfair Display',serif;
+}
+.p .cover::before { content:''; position:absolute;left:4px;top:0;bottom:0;width:3px;background:rgba(0,0,0,.28); }
+.p .haspic .meta { padding-top:3px; }
+.p .haspic h4 { margin:0 0 3px; font-family:'Playfair Display',serif; font-style:italic; font-weight:700; font-size:17px; line-height:1.15; }
+.p .haspic p { margin:0 0 9px; font-size:12.5px; color:var(--dim); }
+.p .haspic .swap { font-size:12.5px; color:var(--kiss); font-weight:600; }
+.p .found { font-family:'Caveat',cursive; font-size:15px; color:#2E8B57; margin:9px 2px 0; }
+
+.p .two { display:flex; gap:9px; }
+.p .two > * { flex:1; }
+.p .seg { display:flex; background:#fff; border:1px solid var(--hair); border-radius:14px; padding:4px; gap:4px; }
+.p .seg div { flex:1; text-align:center; padding:9px 0; font-size:13px; border-radius:11px; color:var(--dim); }
+.p .seg div.on { background:var(--kiss); color:#fff; font-weight:600; }
+
+.p .toggle { display:flex; align-items:center; gap:12px; background:#fff; border:1px solid var(--hair); border-radius:16px; padding:14px 15px; margin-top:9px; }
+.p .toggle .t { flex:1; }
+.p .toggle b { display:block; font-size:14px; font-weight:600; }
+.p .toggle small { font-size:11.5px; color:var(--dim); }
+.p .sw { width:44px;height:26px;border-radius:99px;background:var(--kiss);position:relative;flex:0 0 auto; }
+.p .sw::after { content:''; position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;background:#fff; }
+
+.p .cta { margin-top:20px; background:var(--kiss); color:#fff; border-radius:17px; padding:16px 0; text-align:center; font-size:15.5px; font-weight:600; }
+.p .hint { text-align:center; font-size:11.5px; color:var(--dim); margin-top:9px; }
+
+/* ---------- telegram channel post ---------- */
+.tgchat { background:#0E1621; padding:18px 14px 22px; font-family:'Onest',sans-serif; }
+.tgchat .day { text-align:center; font-size:11.5px; color:#7E93A8; margin-bottom:14px; }
+.tgchat .msg { background:#182533; border-radius:16px 16px 16px 5px; overflow:hidden; max-width:330px; }
+.tgchat .pic {
+  height:150px; background:linear-gradient(140deg,#F7C9D8,#E8457E 55%,#7A1038);
+  display:flex; align-items:center; justify-content:center; gap:14px; padding:16px;
+}
+.tgchat .pic .mini {
+  width:72px;height:104px;border-radius:2px 5px 5px 2px;
+  background:linear-gradient(165deg,#D62B6E,#4A0A24);
+  box-shadow:0 7px 16px rgba(0,0,0,.35); padding:10px 8px;
+  color:#FFE3EE; font:italic 600 9px/1.25 'Playfair Display',serif;
+}
+.tgchat .pic .ttl { color:#fff; }
+.tgchat .pic .ttl b { display:block; font-family:'Playfair Display',serif; font-style:italic; font-size:16px; line-height:1.15; }
+.tgchat .pic .ttl span { display:block; font-family:'Caveat',cursive; font-size:15px; opacity:.9; margin-top:4px; }
+.tgchat .txt { padding:13px 15px 4px; color:#E9EEF3; font-size:13.5px; line-height:1.5; }
+.tgchat .txt b { color:#fff; }
+.tgchat .txt .dim { color:#8FA6BC; }
+.tgchat .btnrow { padding:10px 10px 11px; }
+.tgchat .tgbtn {
+  background:#2B5278; color:#fff; border-radius:9px; padding:11px 0; text-align:center;
+  font-size:14px; font-weight:500;
+}
+.tgchat .tgbtn.ghost { background:none; color:#6AB3F3; margin-top:2px; }
+.tgchat .stamp { padding:0 15px 11px; font-size:11px; color:#7E93A8; text-align:right; }
+.tgchat .reactions { display:flex; gap:6px; padding:0 12px 12px; }
+.tgchat .rx { background:#243447; border-radius:99px; padding:5px 10px; font-size:12px; color:#C9DCEC; }
+.tgchat .rx.hot { background:#2B5278; color:#fff; }
+</style>
+
+<h2>Adding a book, and what the club sees</h2>
+<p class="subtitle">Left: the admin screen — cover first, three ways to get one. Right: the post the bot drops in the channel the moment you publish, so joining is one tap. Click whichever you want to talk about.</p>
+
+<div class="ad-row">
+
+  <!-- ============ ADMIN FORM ============ -->
+  <div class="ad-col">
+  <div class="phone" data-choice="admin-form" onclick="toggleSelect(this)">
+    <div class="tg-bar"><span class="x">✕</span><span class="tg-pill"><span class="ico">XO</span> Пліткарський клуб</span><span class="dots">•••</span></div>
+    <div class="p">
+      <div class="nav"><span class="back">‹</span><h1>Нове читання</h1><span class="save">Чернетка</span></div>
+      <div class="body">
+
+        <span class="label">обкладинка</span>
+        <div class="drop">
+          <span class="ic">💋</span>
+          <b>Перетягни обкладинку сюди</b>
+          <small>JPG або PNG, бажано 600×900</small>
+          <div class="ways">
+            <div class="way"><i>🖼</i>З галереї</div>
+            <div class="way"><i>📷</i>Сфотографувати</div>
+            <div class="way"><i>🔗</i>З посилання</div>
+          </div>
+        </div>
+
+        <p class="orline">або встав посилання — решту підтягну сама</p>
+        <div class="linkrow">
+          <div class="field">yakaboo.ua / goodreads…</div>
+          <div class="go">Знайти</div>
+        </div>
+
+        <span class="label">книжка</span>
+        <div class="field filled" style="margin-bottom:9px">Двір розколотої гармонії</div>
+        <div class="two">
+          <div class="field filled">Сара Дж. Маас</div>
+          <div class="field filled">368 стор.</div>
+        </div>
+
+        <span class="label">коли читаємо</span>
+        <div class="two">
+          <div class="field filled">14.12</div>
+          <div class="field filled">20.12</div>
+        </div>
+
+        <span class="label">обговорення</span>
+        <div class="two">
+          <div class="field filled">23.12</div>
+          <div class="field filled">18:30</div>
+        </div>
+
+        <span class="label">для кого</span>
+        <div class="seg">
+          <div class="on">Уся спільнота</div>
+          <div>Окрема група</div>
+        </div>
+
+        <div class="toggle">
+          <div class="t"><b>Оголосити в каналі</b><small>Бот запостить анонс із кнопкою «Читаю»</small></div>
+          <div class="sw"></div>
+        </div>
+
+        <div class="cta">Опублікувати читання</div>
+        <p class="hint">Створювати читання можуть лише адміністраторки</p>
+      </div>
+    </div>
+  </div>
+  <div class="ad-cap">
+    <h3>Admin — new reading</h3>
+    <p>Cover comes first, because it's the thing people recognise. Three manual routes, plus a link field that pulls title, author, page count and cover automatically — worth building, it removes most of the typing.</p>
+  </div>
+  </div>
+
+  <!-- ============ CHANNEL POST ============ -->
+  <div class="ad-col">
+  <div class="phone" data-choice="channel-post" onclick="toggleSelect(this)">
+    <div class="tg-bar"><span class="x">‹</span><span class="tg-pill"><span class="ico">XO</span> Пліткарський клуб</span><span class="dots">•••</span></div>
+    <div class="tgchat">
+      <div class="day">сьогодні</div>
+      <div class="msg">
+        <div class="pic">
+          <div class="mini">Двір розколотої гармонії</div>
+          <div class="ttl"><b>Двір розколотої гармонії</b><span>спільне читання 14–20.12</span></div>
+        </div>
+        <div class="txt">
+          <b>Нове спільне читання 💋</b><br>
+          Сара Дж. Маас · 368 сторінок<br>
+          <span class="dim">Читаємо 14–20.12, обговорення 23.12 о 18:30</span>
+        </div>
+        <div class="btnrow">
+          <div class="tgbtn">Читаю 💋 · долучились 12</div>
+          <div class="tgbtn ghost">Відкрити клуб</div>
+        </div>
+        <div class="reactions">
+          <div class="rx hot">💋 14</div>
+          <div class="rx">🔥 8</div>
+          <div class="rx">📚 5</div>
+        </div>
+        <div class="stamp">18:04</div>
+      </div>
+    </div>
+  </div>
+  <div class="ad-cap">
+    <h3>What lands in the channel</h3>
+    <p>Publishing posts this automatically. «Читаю» adds you to the reading without leaving the chat and the counter updates live; «Відкрити клуб» launches the mini app on that book. The bot can also nudge here mid-week.</p>
+  </div>
+  </div>
+
+</div>
+
+</div>
+<script>
+  /* In the brainstorming server this click recorded a choice.
+     Here it only highlights, so clicking does not break the page. */
+  function toggleSelect(el) { el.classList.toggle('sel'); }
+</script>
+</body>
+</html>

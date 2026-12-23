@@ -1,0 +1,66 @@
+services:
+  pgsql:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: ${DB_USERNAME:-application}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-password}
+      POSTGRES_DB: ${DB_DATABASE:-application}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}" ]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  python:
+    build:
+      context: .
+      dockerfile: infrastructure/python.Dockerfile
+    env_file: .env
+    environment:
+      # Built from the same DB_* variables the database uses, so the two cannot drift apart.
+      DATABASE_URL: postgresql+asyncpg://${DB_USERNAME:-application}:${DB_PASSWORD:-password}@pgsql:5432/${DB_DATABASE:-application}
+    depends_on:
+      pgsql:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./server:/app/server
+      - ./locales:/app/locales
+      - ./tests:/app/tests
+      - ./logs:/app/logs
+    networks:
+      - application-network
+
+  node:
+    build:
+      context: .
+      dockerfile: infrastructure/node.Dockerfile
+    environment:
+      # Inside the network the API is reachable by its service name, not on localhost.
+      API_URL: http://python:8000
+    depends_on:
+      - python
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./app:/build/app
+      # Anonymous volume: keeps the image's linux node_modules, so the host's own copy
+      # (built for the host platform) does not shadow it through the bind mount above.
+      - /build/app/node_modules
+      # The app imports the server's translation files from one level up.
+      - ./locales:/build/locales
+    networks:
+      - application-network
+
+networks:
+  # Shared with other projects on this machine. Required: `make network` creates it if missing.
+  application-network:
+    external: true
+
+volumes:
+  pgdata:

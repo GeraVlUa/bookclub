@@ -1,0 +1,744 @@
+/* Lifted from docs/mockups/all-screens.html. The app is always light: no dark variant, and the
+   Telegram theme is never read. */
+:root {
+  color-scheme: light;
+
+  /* The space to keep clear at the bottom: the home indicator and Telegram's own bar. Telegram's
+     variable first (Bot API 8.0), the browser's env() when Telegram does not set it, 0 if neither
+     exists. viewport-fit=cover (index.html) is what makes the page reach under the indicator. */
+  --safe-bottom: calc(
+    var(--tg-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + var(--tg-content-safe-area-inset-bottom, 0px)
+  );
+
+  --bg: #fdf2f4; /* paper */
+  --card: #ffffff;
+  --ink: #1a1014;
+  --dim: #9b7a86;
+  --kiss: #e8457e; /* hot pink */
+  --blush: #fbd9e3;
+  --soft: #fcdce7;
+  --hair: #f6dfe7; /* hairline */
+  --track: #f6e2e9;
+
+  --font-heading: "Playfair Display", Georgia, serif; /* used in italic */
+  --font-hand: "Caveat", cursive;
+  --font-ui: "Onest", system-ui, -apple-system, sans-serif;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-heading);
+  font-style: italic;
+  font-weight: 700;
+}
+
+.handwritten {
+  font-family: var(--font-hand);
+  color: var(--kiss);
+}
+
+/* Shared pieces, lifted from the mockup's .p rules (docs/mockups/all-screens.html). */
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 15px 17px 6px;
+}
+.nav h1 {
+  margin: 0;
+  font-size: 21px;
+}
+.body {
+  padding: 6px 15px 24px;
+}
+.card {
+  background: var(--card);
+  border-radius: 18px;
+  box-shadow: 0 1px 0 var(--hair);
+  margin-bottom: 13px;
+  overflow: hidden;
+}
+.label {
+  display: block;
+  margin: 15px 4px 7px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.adminbadge {
+  font-family: var(--font-hand);
+  font-size: 14px;
+  color: var(--kiss);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.av {
+  width: 46px;
+  height: 46px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--kiss);
+  color: #fff;
+  font-size: 16px;
+  object-fit: cover;
+}
+.profile {
+  padding: 15px;
+  display: flex;
+  gap: 13px;
+  align-items: center;
+}
+.profile-name {
+  font-family: var(--font-heading);
+  font-style: italic;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+.lrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 15px;
+}
+.lrow .ic {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  border-radius: 11px;
+  background: var(--soft);
+  display: grid;
+  place-items: center;
+  font-size: 16px;
+}
+.lrow small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--dim);
+}
+.btn {
+  font: inherit;
+  font-weight: 600;
+  border: 0;
+  border-radius: 14px;
+  padding: 11px 18px;
+  background: var(--kiss);
+  color: #fff;
+}
+.notice {
+  padding: 48px 24px;
+  text-align: center;
+}
+.notice p {
+  line-height: 1.5;
+  color: var(--dim);
+}
+
+/* The new-reading form, lifted from docs/mockups/admin-add-book.html. Departures from the mockup:
+   nothing has a fixed width (rows wrap, buttons grow with their text), because the mockup was
+   drawn in Ukrainian and other languages run longer. The section labels use the handwritten
+   face here, as in that mockup, rather than the small capitals of the More tab. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.new-reading .label {
+  font-family: var(--font-hand);
+  font-size: 16px;
+  color: var(--kiss);
+  text-transform: none;
+  letter-spacing: 0;
+  margin: 17px 2px 7px;
+}
+.new-reading form,
+.new-reading .done {
+  overflow-wrap: anywhere;
+}
+.cover {
+  width: 84px;
+  min-height: 122px;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  border-radius: 3px 7px 7px 3px;
+  object-fit: cover;
+  background: linear-gradient(165deg, #d62b6e, #7a1038 55%, #3c0a20);
+  box-shadow: 0 8px 18px rgba(40, 4, 22, 0.3);
+}
+.cover-placeholder {
+  padding: 12px 9px;
+  color: #ffe3ee;
+  font: italic 600 10.5px/1.28 var(--font-heading);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.drop {
+  position: relative;
+  border: 1px solid var(--hair);
+  border-radius: 20px;
+  background: #fff;
+  padding: 20px 16px;
+  text-align: center;
+}
+.drop .ic {
+  font-size: 30px;
+  display: block;
+  margin-bottom: 9px;
+}
+.drop-preview {
+  display: block;
+  margin: 0 auto 12px;
+  min-height: 0;
+  height: 122px;
+}
+.drop small {
+  display: block;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--dim);
+  line-height: 1.45;
+}
+.way {
+  display: inline-block;
+  background: var(--soft);
+  border-radius: 13px;
+  padding: 11px 16px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #8a1c47;
+}
+.way i {
+  font-style: normal;
+  font-size: 16px;
+  margin-right: 6px;
+}
+.way:focus-within {
+  outline: 2px solid var(--kiss);
+}
+.orline {
+  font-family: var(--font-hand);
+  font-size: 15px;
+  color: var(--dim);
+  margin: 13px 0 9px;
+}
+.field {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  background: #fff;
+  border: 1px solid var(--hair);
+  border-radius: 13px;
+  padding: 13px 14px;
+}
+.stack {
+  display: block;
+  margin-bottom: 9px;
+}
+.two {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 9px;
+}
+.two > * {
+  flex: 1 1 130px;
+  min-width: 0;
+}
+.seg {
+  display: flex;
+  flex-wrap: wrap;
+  background: #fff;
+  border: 1px solid var(--hair);
+  border-radius: 14px;
+  padding: 4px;
+  gap: 4px;
+}
+.seg label {
+  position: relative;
+  flex: 1 1 auto;
+  text-align: center;
+  padding: 9px 10px;
+  font-size: 13px;
+  border-radius: 11px;
+  color: var(--dim);
+}
+.seg label.on {
+  background: var(--kiss);
+  color: #fff;
+  font-weight: 600;
+}
+.seg label:focus-within {
+  outline: 2px solid var(--ink);
+}
+.group-label {
+  margin-top: 9px;
+}
+.cta {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 20px;
+  border: 0;
+  background: var(--kiss);
+  color: #fff;
+  border-radius: 17px;
+  padding: 16px 18px;
+  font: inherit;
+  font-size: 15.5px;
+  font-weight: 600;
+}
+.cta:disabled {
+  opacity: 0.45;
+}
+.hint {
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--dim);
+  margin: 9px 0 0;
+}
+.hint.problem {
+  color: #b3203f;
+  font-size: 13px;
+}
+.done {
+  display: flex;
+  gap: 15px;
+  align-items: flex-start;
+  padding: 15px;
+}
+.done h2 {
+  margin: 0 0 4px;
+  font-size: 17px;
+}
+.nav .back {
+  font: inherit;
+  font-size: 22px;
+  line-height: 1;
+  padding: 4px 8px;
+  border: 0;
+  background: none;
+  color: var(--dim);
+}
+button.lrow {
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: 0;
+}
+.drop .problem {
+  color: #b3203f;
+  font-size: 13px;
+}
+.lrow-text b {
+  display: block;
+}
+
+/* The «Читаю» tab, lifted from the first screen of docs/mockups/all-screens.html. Departures from
+   the mockup: nothing that carries words has a fixed width (the mockup was drawn in Ukrainian, and
+   other languages run longer), so values and buttons size to their text and rows wrap. Only
+   pictures and marks (cover, avatar, track, tick) have fixed sizes. */
+.reading {
+  position: relative;
+  min-height: 100vh;
+  padding-bottom: 8px;
+}
+/* The paper: three soft shadows over the club's pink, as in the mockup. */
+.reading::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.5;
+  background:
+    radial-gradient(60% 40% at 18% 12%, rgba(0, 0, 0, 0.05), transparent 60%),
+    radial-gradient(50% 35% at 82% 32%, rgba(0, 0, 0, 0.04), transparent 60%),
+    radial-gradient(55% 40% at 35% 76%, rgba(0, 0, 0, 0.05), transparent 60%);
+}
+.reading > * {
+  position: relative;
+}
+.reading-card {
+  padding: 17px 16px 15px;
+  border: 1px solid var(--hair);
+  box-shadow: none;
+  overflow-wrap: anywhere;
+}
+.reading-banner {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 10px;
+  font-family: var(--font-hand);
+  font-size: 16px;
+  color: var(--kiss);
+}
+.reading-banner::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--hair);
+}
+.reading-top {
+  display: flex;
+  gap: 15px;
+}
+.reading-info {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.reading-info h2,
+.reading-info h3 {
+  margin: 0 0 3px;
+  font-size: 19px;
+  line-height: 1.14;
+}
+.reading-info h3 {
+  font-size: 15px;
+}
+.reading-author {
+  margin: 0 0 11px;
+  font-size: 12.5px;
+  color: var(--dim);
+}
+.reading-meta {
+  margin: 4px 0 0;
+  font-size: 11.5px;
+  color: var(--dim);
+}
+.reading-pct {
+  font-family: var(--font-heading);
+  font-weight: 700;
+  font-size: 35px;
+  line-height: 1;
+  color: var(--kiss);
+}
+.reading-bar {
+  margin-top: 14px;
+  padding-top: 5px; /* room for the tick, which stands taller than the track */
+}
+.reading-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--dim);
+}
+.reading-legend .handwritten {
+  margin-left: auto;
+  font-size: 13.5px;
+  color: var(--ink);
+}
+.reading-cta,
+.reading-join {
+  display: block;
+  box-sizing: border-box;
+  font: inherit;
+  font-weight: 600;
+  text-align: center;
+  border: 0;
+  border-radius: 15px;
+  background: var(--kiss);
+  color: #fff;
+}
+.reading-cta {
+  width: 100%;
+  margin-top: 13px;
+  padding: 13px 14px;
+  font-size: 14.5px;
+}
+.reading-card .reading-meta:last-of-type {
+  margin-bottom: 0;
+}
+.reading-card > .reading-meta {
+  margin-top: 11px;
+  text-align: center;
+}
+.reading-card > .reading-cta + .reading-meta {
+  margin-top: 11px;
+}
+.reading-join {
+  flex: 0 1 auto;
+  padding: 9px 14px;
+  font-size: 12.5px;
+  background: var(--soft);
+  color: #8a1c47;
+}
+.reading-join:disabled {
+  opacity: 0.6;
+}
+.reading-compact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 13px;
+  border: 1px solid var(--hair);
+  box-shadow: none;
+  overflow-wrap: anywhere;
+}
+.reading-compact .reading-info {
+  flex: 1 1 140px;
+}
+.reading-compact .reading-author {
+  margin-bottom: 2px;
+}
+.reading-compact .reading-meta {
+  display: block;
+  margin-top: 2px;
+}
+.cover-sm .cover {
+  width: 44px;
+  min-height: 64px;
+  padding: 6px 5px;
+  font-size: 8px;
+}
+.reading-empty {
+  padding: 22px 16px;
+  text-align: center;
+}
+.reading-empty p {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--dim);
+}
+
+/* The progress bar: a track, a fill, and the club's pace as a tick standing taller than the track. */
+.bar {
+  position: relative;
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 7px;
+  border-radius: 99px;
+  background: var(--track);
+}
+.bar-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 99px;
+  background: var(--kiss);
+}
+.pace-tick {
+  position: absolute;
+  top: -5px;
+  width: 2px;
+  height: 17px;
+  margin-left: -1px; /* centred on the pace, not starting at it */
+  border-radius: 2px;
+  background: var(--ink);
+}
+
+/* The others in the group. */
+.reading-readers .sect {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 18px 2px 9px;
+}
+.reading-readers .sect h3 {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 600;
+}
+.reading-readers .sect span {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--dim);
+}
+.reading-rows {
+  list-style: none;
+  margin: 0;
+  padding: 4px 2px;
+  background: #fff;
+  border: 1px solid var(--hair);
+  border-radius: 19px;
+}
+.reading-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 13px;
+}
+.reading-row.me {
+  background: var(--soft);
+  border-radius: 13px;
+}
+.reading-row.me .reading-name {
+  font-weight: 700;
+}
+.reading-row.me .av {
+  background: var(--kiss);
+  color: #fff;
+}
+.av.av-sm {
+  width: 30px;
+  height: 30px;
+  font-size: 11.5px;
+  color: #5a1230;
+}
+.reading-row.me .av.av-sm {
+  color: #fff;
+}
+.reading-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+.reading-row .bar {
+  flex: 1 1 40px;
+  height: 6px;
+  min-width: 40px;
+}
+.reading-value {
+  flex: 0 0 auto;
+  text-align: right;
+  font-size: 12.5px;
+  color: var(--dim);
+}
+.reading-more {
+  display: block;
+  margin: 8px auto 0;
+  padding: 6px 10px;
+  border: 0;
+  background: none;
+  font-family: var(--font-hand);
+  font-size: 14px;
+  color: var(--kiss);
+}
+
+/* The two-tap entry sheet. */
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: flex-end;
+  background: rgba(26, 16, 20, 0.4);
+}
+.sheet {
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 18px 16px calc(24px + var(--safe-bottom));
+  background: var(--bg);
+  border-radius: 23px 23px 0 0;
+}
+.sheet:focus {
+  outline: none; /* focused programmatically, so the dialog hears Escape; it is not a control */
+}
+.sheet-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.sheet-head h2 {
+  flex: 1 1 0;
+  margin: 0 0 12px;
+  font-size: 19px;
+}
+.sheet-close {
+  flex: 0 0 auto;
+  border: 0;
+  background: none;
+  padding: 4px 8px;
+  font: inherit;
+  font-size: 18px;
+  color: var(--dim);
+}
+.sheet-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chip {
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  padding: 11px 18px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--soft);
+  color: #8a1c47;
+}
+.chip:disabled {
+  opacity: 0.6;
+}
+.sheet .label {
+  margin-top: 16px;
+}
+
+/* The tab bar: the mockup's, with the active tab raised on a pink disc. */
+.tabbar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  padding: 10px 7px calc(15px + var(--safe-bottom));
+  background: #fff;
+  border-top: 1px solid var(--hair);
+  border-radius: 23px 23px 0 0;
+}
+.tabbar-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 10px;
+  text-align: center;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+.tabbar-tab i {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 15px;
+  font-style: normal;
+  opacity: 0.55;
+}
+.tabbar-tab[aria-current="page"] {
+  color: var(--ink);
+  font-weight: 600;
+}
+.tabbar-tab[aria-current="page"] i {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  margin: -12px auto 2px;
+  border-radius: 50%;
+  background: var(--kiss);
+  color: #fff;
+  font-size: 16px;
+  opacity: 1;
+  box-shadow: 0 5px 13px rgba(232, 69, 126, 0.4);
+}
