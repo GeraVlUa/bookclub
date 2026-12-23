@@ -12,7 +12,7 @@ ARGS    ?=
 
 include .env
 .PHONY: help env webhook-secret jwt-secret secrets network start stop restart build build-cached logs ssh \
-        test web-test web-build migrate migration downgrade psql tunnel reset-db clean
+        test web-test web-build web-install migrate migration downgrade psql tunnel reset-db clean
 
 help:  ## Show this list
 	@grep -hE '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk -F':.*?## ' '{printf "  \033[36m%-15s\033[0m %s\n", $$1, $$2}'
@@ -97,6 +97,10 @@ web-test:  ## Run the mini app tests — make web-test ARGS="Cover" to narrow th
 
 web-build:  ## Type-check and build the mini app into app/dist
 	$(NODE) npm run build
+
+web-install:  ## Install the mini app's locked dependencies and restart its dev server
+	$(NODE) npm ci
+	$(COMPOSE) restart node
 
 # --- database ------------------------------------------------------------------
 

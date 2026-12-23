@@ -1,10 +1,10 @@
 import { addMonths, format } from "date-fns";
-import { enUS, uk as ukLocale } from "date-fns/locale";
 import { useEffect, useId, useRef, useState } from "react";
 import { DayPicker } from "react-day-picker";
 import "react-day-picker/style.css";
 import { useT } from "../i18n";
 import { useSession } from "../session";
+import { dateLocale } from "./date";
 
 /** A plain calendar day string, `YYYY-MM-DD`, with no time zone attached to it. */
 function formatIso(day: Date): string {
@@ -24,11 +24,6 @@ function parseIso(value: string): Date | undefined {
     return undefined;
   }
   return date;
-}
-
-function useDateLocale() {
-  const { locale } = useSession();
-  return locale.startsWith("uk") ? ukLocale : enUS;
 }
 
 export type DateFieldProps = {
@@ -55,7 +50,7 @@ export function DateField({
 }: DateFieldProps) {
   const t = useT();
   const { locale } = useSession();
-  const dateLocale = useDateLocale();
+  const dayLocale = dateLocale(locale);
   const [open, setOpen] = useState(false);
   const [month, setMonth] = useState<Date>(() => startOfMonth(parseIso(value) ?? new Date()));
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -80,7 +75,7 @@ export function DateField({
 
   function display(value: string): string {
     const day = parseIso(value);
-    return day ? format(day, "d MMM yyyy", { locale: dateLocale }) : "";
+    return day ? format(day, "d MMM yyyy", { locale: dayLocale }) : "";
   }
 
   return (
@@ -131,7 +126,7 @@ export function DateField({
                 ‹
               </button>
               <b className="date-month" data-year-month={`${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}`}>
-                {format(month, "LLLL yyyy", { locale: dateLocale })}
+                {format(month, "LLLL yyyy", { locale: dayLocale })}
               </b>
               <button
                 type="button"
@@ -151,7 +146,7 @@ export function DateField({
                 if (day) pick(day);
                 else setOpen(false);
               }}
-              locale={dateLocale}
+              locale={dayLocale}
               weekStartsOn={1}
               hideNavigation
               components={{ MonthCaption: () => <></> }}

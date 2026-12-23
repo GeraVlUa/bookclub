@@ -55,6 +55,7 @@ beforeEach(() => {
           page: 1,
           page_size: 24,
           counts: { read: 0, reading: 0, own: 0 },
+          years: [],
         },
         response: { status: 200 },
       };

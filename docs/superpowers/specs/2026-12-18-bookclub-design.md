@@ -315,7 +315,7 @@ POST   /api/readings/:id/finish          { rating }
 GET    /api/readings/:id/notes           already filtered against my progress
 POST   /api/readings/:id/notes           { page, body, is_private }
 POST   /api/readings/:id/attendance      { state }
-GET    /api/books                        my private shelf: filter by status/search/year, paged counts
+GET    /api/books                        my private shelf: filter by status/search/year, paged counts, year list
 GET    /api/books/stats                  my "year in numbers": finished books, pages, discussions, busiest month
 POST   /api/books                        add a book to my shelf (multipart cover or link)
 PATCH  /api/books/:bookId                edit shelf fields; book details only when she added it and no reading uses it
@@ -398,7 +398,7 @@ shipped UI copy.
 
 | Tab | What is on it |
 |---|---|
-| **▦ Полиця** | Year, a Read / Reading / Just own filter, search, cover-grid and list views with 💋 ratings, "year in numbers". No share-to-stories button for now (decision 37). |
+| **▦ Полиця** | Year (current year default + years with finished books), a Read / Reading / Just own filter, search, cover-grid and list views with 💋 ratings, "year in numbers". No share-to-stories button for now (decision 37). |
 | **☺ Клуб** | The next discussion ("Буду 💋" / "Нагадати"), both active readings with their group averages, **the year's book ranking by club rating**. |
 | **❤ Читаю** | Current book, percentage, pace tick, the list of members with their pages. A second reading (another group) sits below. |
 | **✎ Думки** | Page-anchored notes, your own private note, the locked spoiler block. |
@@ -660,6 +660,15 @@ Listed so they can be argued with while reading:
 39. **Tabs follow the mockup order and count:** Shelf, Club, Reading, Thoughts, More. Thoughts
     starts as a heading-only placeholder until the notes stage; switching clubs still resets to
     Reading.
+40. **The Shelf year selector offers the current year (default) plus years with finished books.**
+    `GET /api/books` returns `years`: the distinct `finished_on` years of the caller's `read`
+    entries, newest first. The current year is always included even with no data, so a year
+    with no finished books can still be selected and its zero statistics shown.
+41. **One date/time stack for every UI field.** Every date/time input uses the shared
+    bottom-sheet `DateField`, `TimeField` and `DateTimeField` built on `react-day-picker` and
+    `date-fns` (decision 38), with the shared en/uk locale helper in `app/src/ui/date.ts`.
+    Do not add another picker library or fall back to native date/time inputs; plain date
+    labels use the same `date-fns` setup.
 
 ### The 💋 rating
 

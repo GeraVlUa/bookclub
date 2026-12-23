@@ -18,7 +18,8 @@ pickers.** Backend and frontend are implemented and tested: `initData` session, 
 creation (gated on `is_club_creator`), invite links, club settings, linking a Telegram group,
 readings, progress, notes with the server-side spoiler rule, covers, and the private shelf
 (`/api/books`: statuses `read / reading / own`, search/filter, list and cover views,
-add/edit/remove, club-reading sync and backfill, and "year in numbers" stats). The new-reading
+add/edit/remove, club-reading sync and backfill, and "year in numbers" stats; its year
+selector defaults to the current year and adds years that have finished books). The new-reading
 form and shelf editor use bottom-sheet `DateField`/`TimeField`/`DateTimeField` pickers instead
 of plain date/time inputs. The app shell has a fixed five-tab bar in mockup order (Shelf, Club,
 Reading, Thoughts, More), a header club switcher, Profile and settings (display name, language,
@@ -54,7 +55,13 @@ Decisions recorded earlier:
   share-to-stories card for now.
 - **Date and time entry** — **decided: bottom-sheet pickers** (2026-12-23). `DateField`,
   `TimeField` and `DateTimeField` use `react-day-picker` + `date-fns` with en/uk locales and
-  return plain `YYYY-MM-DD` / `HH:MM` wall-clock strings with no timezone conversion.
+  return plain `YYYY-MM-DD` / `HH:MM` wall-clock strings with no timezone conversion. All
+  date/time fields and date labels use this one date stack (`app/src/ui/DateField.tsx` and
+  `app/src/ui/date.ts`); do not add another picker library or native date/time inputs.
+- **Shelf years** — **decided: current year plus years with finished books** (2026-12-23).
+  `/api/books` returns `years` (distinct `finished_on` years of the caller's `read` entries),
+  and the selector always includes the current year as default even when it has no data, so an
+  empty year's statistics can still be checked.
 
 When the status changes, update this section first — it is the most important one here.
 

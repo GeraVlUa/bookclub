@@ -3,6 +3,7 @@ import { api } from "../api/client";
 import type { components } from "../api/types";
 import { useT } from "../i18n";
 import { useSession } from "../session";
+import { formatMonthName, formatPlainDay } from "../ui/date";
 import { Cover } from "../ui/Cover";
 import { ShelfEditor } from "./ShelfEditor";
 
@@ -19,31 +20,6 @@ const STATUS_LABEL: Record<ShelfStatus, string> = {
   reading: "shelf-status-reading",
   own: "shelf-status-own",
 };
-const EARLIEST_YEAR = 2000;
-
-function parseDay(iso: string): Date | undefined {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-  if (!match) return undefined;
-  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12);
-  return Number.isNaN(date.getTime()) ? undefined : date;
-}
-
-function formatDay(locale: string, iso: string): string {
-  const day = parseDay(iso);
-  if (!day) return iso;
-  return new Intl.DateTimeFormat(locale, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  }).format(day);
-}
-
-function monthName(locale: string, month: number): string {
-  return new Intl.DateTimeFormat(locale, { month: "long" }).format(
-    new Date(2000, month - 1, 1, 12),
-  );
-}
-
 function formatNumber(locale: string, value: number): string {
   return new Intl.NumberFormat(locale).format(value);
 }
@@ -71,11 +47,11 @@ export function Shelf() {
   const [reload, setReload] = useState(0);
   const [editor, setEditor] = useState<EditorState | null>(null);
 
+  // Always offer the current year (even with no data yet) and every year that has finished
+  // books on this shelf, newest first.
   const years = Array.from(
-    { length: Math.max(1, currentYear - EARLIEST_YEAR + 1) },
-    (_, index) => currentYear - index,
-  );
-  if (!years.includes(year)) years.push(year);
+    new Set([currentYear, year, ...(list?.years ?? [])]),
+  ).sort((a, b) => b - a);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -330,7 +306,7 @@ export function Shelf() {
                       {item.finished_on && (
                         <p className="shelf-meta">
                           {t("shelf-finished-date", {
-                            date: formatDay(locale, item.finished_on),
+                            date: formatPlainDay(locale, item.finished_on),
                           })}
                         </p>
                       )}
@@ -393,7 +369,7 @@ export function Shelf() {
                 {stats.best_month !== null && (
                   <p className="shelf-best">
                     {t("shelf-year-best", {
-                      month: monthName(locale, stats.best_month),
+                      month: formatMonthName(locale, stats.best_month),
                       books: t("shelf-books-count", { count: stats.best_month_count }),
                     })}
                   </p>

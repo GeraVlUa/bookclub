@@ -79,6 +79,7 @@ def _page(data: ShelfPageData, user_id: int, page: int, page_size: int) -> Shelf
         page=page,
         page_size=page_size,
         counts=ShelfCounts(**data.counts),
+        years=data.years,
     )
 
 

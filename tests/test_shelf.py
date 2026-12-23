@@ -177,6 +177,7 @@ async def test_the_shelf_is_private_to_its_owner(api, member, olya, maker, club)
     await add(api, member, status="read", rating="5", finished_on="2025-05-05")
     assert (await shelf(api, olya))["items"] == []
     assert (await shelf(api, olya))["counts"] == {"read": 0, "reading": 0, "own": 0}
+    assert (await shelf(api, olya))["years"] == []
     stats = await api.get("/api/books/stats", params={"from": "2025-01-01", "to": "2025-12-31"},
                           headers=olya)
     assert stats.status_code == 200
@@ -210,6 +211,21 @@ async def test_search_treats_wildcards_as_literal_and_matches_author(api, member
     await add(api, member, title="Звичайна", author="Інша")
     assert [i["book"]["title"] for i in (await shelf(api, member, q="%"))["items"]] == ["100% любов"]
     assert [i["book"]["title"] for i in (await shelf(api, member, q="хтось"))["items"]] == ["100% любов"]
+
+
+async def test_the_shelf_reports_years_with_finished_books_only(api, member):
+    await add(api, member, title="Раніше", status="read", finished_on="2023-05-05")
+    await add(api, member, title="Торік", status="read", finished_on="2025-05-05")
+    await add(api, member, title="Цьогоріч", status="read", finished_on="2025-09-09")
+    await add(api, member, title="Зараз", status="reading")
+    await add(api, member, title="Просто маю", status="own")
+    page = await shelf(api, member)
+    assert page["years"] == [2025, 2023]
+    # Years do not depend on the active status/year filters.
+    filtered = await shelf(
+        api, member, status="read", **{"from": "2023-01-01", "to": "2023-12-31"}
+    )
+    assert filtered["years"] == [2025, 2023]
 
 
 async def test_pagination_walks_the_shelf(api, member):

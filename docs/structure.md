@@ -75,8 +75,8 @@ bookclub/
         ├── admin/              rendered only for admins; ClubSettings, ClubLinkGroup,
                                 NewReading, CoverPicker
         └── ui/                 progress bar with the pace tick, cover, rating, DateField /
-                                TimeField / DateTimeField, SessionGate, ClubSwitcher,
-                                useTimezones
+                                TimeField / DateTimeField, date.ts (shared date-fns locale
+                                and formatting), SessionGate, ClubSwitcher, useTimezones
 ```
 
 ## The seam between the two languages

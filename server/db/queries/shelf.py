@@ -69,6 +69,8 @@ class ShelfPageData:
     rows: list[ShelfRow]
     total: int
     counts: dict[str, int]
+    # Years in which the caller finished at least one book, newest first.
+    years: list[int]
 
 
 @dataclass(frozen=True)
@@ -165,7 +167,27 @@ async def list_shelf(
         ShelfRow(entry, book, bool(has_cover), bool(in_reading))
         for entry, book, has_cover, in_reading in result.all()
     ]
-    return ShelfPageData(rows=rows, total=total, counts=counts)
+
+    year_expr = func.extract("year", UserBook.finished_on)
+    years = (
+        await session.scalars(
+            select(year_expr)
+            .where(
+                UserBook.club_id == club_id,
+                UserBook.user_id == user_id,
+                UserBook.status == "read",
+                UserBook.finished_on.is_not(None),
+            )
+            .distinct()
+            .order_by(year_expr.desc())
+        )
+    ).all()
+    return ShelfPageData(
+        rows=rows,
+        total=total,
+        counts=counts,
+        years=[int(value) for value in years],
+    )
 
 
 async def load_shelf_entry(

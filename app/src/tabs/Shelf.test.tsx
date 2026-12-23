@@ -52,6 +52,7 @@ function shelfPage(over: {
   page?: number;
   page_size?: number;
   counts?: { read: number; reading: number; own: number };
+  years?: number[];
 } = {}) {
   const items = over.items ?? [shelfItem()];
   return {
@@ -60,6 +61,7 @@ function shelfPage(over: {
     page: over.page ?? 1,
     page_size: over.page_size ?? 24,
     counts: over.counts ?? { read: 1, reading: 0, own: 0 },
+    years: over.years ?? [YEAR],
   };
 }
 
@@ -230,6 +232,7 @@ it("switches to the list view, shows finished dates, and changes the year for bo
       }),
     ],
     counts: { read: 1, reading: 1, own: 0 },
+    years: [YEAR, YEAR - 1],
   });
   renderShelf();
   await screen.findByRole("button", { name: "Edit The Master and Margarita" });
@@ -248,6 +251,29 @@ it("switches to the list view, shows finished dates, and changes the year for bo
     expect(listQuery()).toMatchObject({ from: `${YEAR - 1}-01-01`, to: `${YEAR - 1}-12-31`, page: 1 }),
   );
   expect(statsQuery()).toEqual({ from: `${YEAR - 1}-01-01`, to: `${YEAR - 1}-12-31` });
+});
+
+it("offers the current year plus years with finished books, even when the selected year has no data", async () => {
+  listData = shelfPage({
+    items: [],
+    counts: { read: 0, reading: 0, own: 0 },
+    years: [2023, 2021],
+  });
+  statsData = shelfStats({ books_read: 0, pages_read: 0, discussions: 0, best_month: null, best_month_count: 0 });
+  renderShelf();
+
+  const select = screen.getByRole("combobox", { name: "Year" }) as HTMLSelectElement;
+  expect(select).toHaveValue(String(YEAR));
+  await waitFor(() =>
+    expect([...select.options].map((option) => Number(option.value))).toEqual([YEAR, 2023, 2021]),
+  );
+  expect(await screen.findByText(`No finished books in ${YEAR} yet.`)).toBeInTheDocument();
+
+  fireEvent.change(select, { target: { value: "2023" } });
+  await waitFor(() =>
+    expect(listQuery()).toMatchObject({ from: "2023-01-01", to: "2023-12-31", page: 1 }),
+  );
+  expect(statsQuery()).toEqual({ from: "2023-01-01", to: "2023-12-31" });
 });
 
 it("shows the empty shelf and a distinct empty message for a search with no matches", async () => {

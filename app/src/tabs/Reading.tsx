@@ -3,6 +3,7 @@ import { api } from "../api/client";
 import type { components } from "../api/types";
 import { useT } from "../i18n";
 import { useSession } from "../session";
+import { formatInstantInZone, formatPlainDay } from "../ui/date";
 import { haptic } from "../telegram";
 import { Cover } from "../ui/Cover";
 import { initial } from "../ui/initial";
@@ -168,26 +169,13 @@ export function Reading() {
   );
 }
 
-/** A plain date, not an instant: built at local midnight so no time zone can move it a day. */
-function formatDay(locale: string, iso: string): string {
-  const [y, m, d] = iso.split("-").map(Number);
-  return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(new Date(y, m - 1, d));
-}
-
 function Dates({ item }: { item: HomeReading }) {
   const t = useT();
   const { locale, timezone } = useSession();
   const { starts_on, ends_on, discussion_at } = item.reading;
-  const plain = (iso: string) => formatDay(locale, iso);
+  const plain = (iso: string) => formatPlainDay(locale, iso, "short");
   const when = discussion_at
-    ? new Intl.DateTimeFormat(locale, {
-        day: "numeric",
-        month: "short",
-        hour: "2-digit",
-        minute: "2-digit",
-        hourCycle: "h23",
-        timeZone: timezone ?? undefined,
-      }).format(new Date(discussion_at))
+    ? formatInstantInZone(locale, discussion_at, timezone)
     : null;
   return (
     <>
@@ -212,7 +200,7 @@ function JoinedCard({ item, first, onLog }: { item: HomeReading; first: boolean;
     <article className="card reading-card" aria-labelledby={titleId}>
       <p className="reading-banner">
         {reading.status === "planned" && reading.starts_on
-          ? t("reading-banner-planned", { start: formatDay(locale, reading.starts_on) })
+          ? t("reading-banner-planned", { start: formatPlainDay(locale, reading.starts_on, "short") })
           : t(first ? "reading-banner" : "reading-banner-parallel")}
       </p>
       <div className="reading-top">

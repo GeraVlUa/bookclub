@@ -220,6 +220,7 @@ token and never blocks the API if Telegram refuses the call.
 | `make test` | run the server tests; `ARGS` narrows the run |
 | `make web-test` | run the mini app tests; `ARGS` narrows the run |
 | `make web-build` | type-check and build the mini app into `app/dist` |
+| `make web-install` | install the mini app's locked dependencies in the node container and restart it |
 | `make migrate` | apply every pending Alembic migration |
 | `make migration m="..."` | generate a migration from the models |
 | `make downgrade` | roll back the last migration |
@@ -240,11 +241,12 @@ make web-build
 make web-test
 ```
 
-`make web-test ARGS="Cover"` narrows the run. `make ssh SERVICE=node` opens a shell in a one-off
-Node container, and `make logs` follows the logs of all services. Dependencies live in the
-image, not in the bind mount, so after editing `app/package.json` or `app/package-lock.json`
-rebuild the image with `make restart` or `make build` (then `make start`); without a rebuild
-the container keeps its old dependencies.
+`make web-test ARGS="Cover"` narrows the run. `make web-install` runs `npm ci` in the running
+node container and restarts its dev server, which is the quickest way to sync dependencies
+after editing `app/package.json` or `app/package-lock.json`. `make ssh SERVICE=node` opens a
+shell in a one-off Node container, and `make logs` follows the logs of all services.
+Dependencies live in the container's `node_modules` volume, not in the bind mount, so without
+an install or rebuild the node container keeps its old dependencies.
 
 `app/node_modules` on the host is only for your editor. The container keeps its own copy,
 because packages with native parts are built for the platform they were installed on and the

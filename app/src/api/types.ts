@@ -950,6 +950,8 @@ export interface components {
             /** Page Size */
             page_size: number;
             counts: components["schemas"]["ShelfCounts"];
+            /** Years */
+            years: number[];
         };
         /** ShelfStatsOut */
         ShelfStatsOut: {

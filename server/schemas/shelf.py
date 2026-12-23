@@ -35,6 +35,9 @@ class ShelfPage(BaseModel):
     page_size: int
     # Totals per status under the current search and year (read is limited to the year window).
     counts: ShelfCounts
+    # Years in which she finished at least one book, newest first. The current year is always
+    # available to the app even when it has no finished books yet.
+    years: list[int]
 
 
 class ShelfStatsOut(BaseModel):
