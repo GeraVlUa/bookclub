@@ -8,8 +8,9 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from server.db.models import Book, ClubUser, User, Participation, Progress, Reading
+from server.db.models import Book, Club, ClubUser, User, Participation, Progress, Reading
 from server.db.queries.readings import ReadingNotFound
+from server.db.queries.shelf import date_in_zone, finish_shelf_entry
 from server.progress import to_pct
 
 # A round that is ahead or under way takes progress (she may have started early); a finished one
@@ -155,7 +156,7 @@ async def finish_participation(
     The end is stored as `percent` 100, never as a page: it is true for a book with no page count
     and for an e-book whose last page is not the paperback's.
     """
-    _reading, _book, participation = await _open_participation(
+    _reading, book, participation = await _open_participation(
         session, member, club_id, reading_id, FINISHABLE_STATUSES, lock=True
     )
     if participation.finished_at is None:
@@ -181,6 +182,18 @@ async def finish_participation(
     await session.flush()
     # `finished_at` was set to a SQL expression: read the stored instant back.
     await session.refresh(participation)
+    club = await session.get(Club, club_id)
+    finished_on = date_in_zone(
+        participation.finished_at, club.timezone if club is not None else "UTC"
+    )
+    await finish_shelf_entry(
+        session,
+        club_id,
+        member.id,
+        book.id,
+        finished_on,
+        rating if rating is not None else participation.rating,
+    )
     return participation
 
 

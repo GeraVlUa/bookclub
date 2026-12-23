@@ -11,16 +11,21 @@ The app gives what the group chat cannot: seeing your own progress next to the p
 everyone reading the same book, and leaving thoughts about a book without spoiling it for
 whoever has not got there yet.
 
-## Status as of 22 December 2026
+## Status as of 23 December 2026
 
-**The app works end to end through stage 3, on the new onboarding flow.** Backend and frontend
-are implemented and tested: `initData` session, chooser, club creation (gated on
-`is_club_creator`), invite links, club settings, linking a Telegram group, readings, progress,
-notes with the server-side spoiler rule, and covers. The app shell has a fixed bottom tab bar
-(Reading, Club, More), a header club switcher, Profile and settings (display name, language,
+**The app works end to end through stage 3, plus the personal Shelf tab and reusable date/time
+pickers.** Backend and frontend are implemented and tested: `initData` session, chooser, club
+creation (gated on `is_club_creator`), invite links, club settings, linking a Telegram group,
+readings, progress, notes with the server-side spoiler rule, covers, and the private shelf
+(`/api/books`: statuses `read / reading / own`, search/filter, list and cover views,
+add/edit/remove, club-reading sync and backfill, and "year in numbers" stats). The new-reading
+form and shelf editor use bottom-sheet `DateField`/`TimeField`/`DateTimeField` pickers instead
+of plain date/time inputs. The app shell has a fixed five-tab bar in mockup order (Shelf, Club,
+Reading, Thoughts, More), a header club switcher, Profile and settings (display name, language,
 time zone) for every user, and a time zone dictionary (`UTC`, `Europe/Kyiv`, `Europe/Berlin`).
-The Club tab holds only its header and the admin settings entry so far. Stages 4–7
-(announcements in the chat, reminders, the shelf/club statistics screens, polish) remain.
+The Club tab holds only its header and the admin settings entry, and Thoughts is a heading-only
+placeholder. Stages 4, 5, 7 and the remaining stage 6 club screens (book ranking, share-to-story
+deliberately omitted for now) remain.
 
 Onboarding, settled 2026-12-22: the bot is standalone — adding it to a group only records the
 install silently, and removing it only marks the installation removed (the club keeps its
@@ -42,6 +47,14 @@ Decisions recorded earlier:
   tested through a tunnel (`cloudflared` or `ngrok`, either is fine). `docs/deployment.md` holds
   the options, including the free path, for when it is worth deciding. Do not pick one early,
   and do not add provider-specific configuration to the repository.
+- **Personal shelf** — **decided: private `user_books` under `/api/books`** (2026-12-23).
+  Statuses are `read / reading / own`; joining/finishing a club reading syncs to it and
+  migration 0007 backfills existing participations. The shelf endpoints do not live under
+  `/api/shelf`; shelf-only covers are private to their owner and club-reading members. No
+  share-to-stories card for now.
+- **Date and time entry** — **decided: bottom-sheet pickers** (2026-12-23). `DateField`,
+  `TimeField` and `DateTimeField` use `react-day-picker` + `date-fns` with en/uk locales and
+  return plain `YYYY-MM-DD` / `HH:MM` wall-clock strings with no timezone conversion.
 
 When the status changes, update this section first — it is the most important one here.
 

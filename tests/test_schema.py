@@ -6,7 +6,7 @@ from server.db.models import Base
 # (one row per Telegram account across clubs) and `chat_installations` is the bot's own
 # presence registry, also global.
 CLUB_SCOPED = ["club_users", "books", "readings", "participations",
-               "progress", "notes", "attendance", "wishes"]
+               "progress", "notes", "attendance", "user_books"]
 
 
 def test_every_table_is_club_scoped():
@@ -157,3 +157,69 @@ async def test_migration_matches_models(migrated_db):
 
     async with migrated_db.engine.connect() as conn:
         assert await conn.run_sync(diff) == []
+
+
+async def test_0007_backfills_user_books_from_participations():
+    import os
+    import subprocess
+    import sys
+
+    import sqlalchemy as sa
+    from sqlalchemy.engine import make_url
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from tests.conftest import REQUIRED_ENV, ROOT
+
+    dev_url = make_url(os.environ["DATABASE_URL"])
+    name = "bookclub_backfill_test"
+    admin = create_async_engine(dev_url.set(database="postgres"), isolation_level="AUTOCOMMIT")
+    async with admin.connect() as conn:
+        await conn.execute(sa.text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+        await conn.execute(sa.text(f'CREATE DATABASE "{name}"'))
+    test_url = dev_url.set(database=name)
+    env = {
+        **os.environ,
+        "JWT_SECRET": REQUIRED_ENV["JWT_SECRET"],
+        "WEBHOOK_SECRET": REQUIRED_ENV["WEBHOOK_SECRET"],
+        "DATABASE_URL": test_url.render_as_string(hide_password=False),
+    }
+    engine = create_async_engine(test_url)
+    try:
+        subprocess.run(
+            [sys.executable, "-m", "alembic", "upgrade", "0006"],
+            cwd=ROOT, env=env, check=True, capture_output=True,
+        )
+        async with engine.begin() as conn:
+            await conn.execute(sa.text(
+                "INSERT INTO clubs (id, title, timezone) VALUES (1, 'Клуб', 'Europe/Kyiv')"))
+            await conn.execute(sa.text(
+                "INSERT INTO users (id, tg_user_id, first_name) VALUES (1, 10, 'a')"))
+            await conn.execute(sa.text(
+                "INSERT INTO books (id, club_id, title) VALUES (1, 1, 'b1'), (2, 1, 'b2')"))
+            await conn.execute(sa.text(
+                "INSERT INTO readings (id, club_id, book_id, status) VALUES "
+                "(1, 1, 1, 'active'), (2, 1, 1, 'finished'), (3, 1, 1, 'cancelled'), "
+                "(4, 1, 2, 'active')"))
+            await conn.execute(sa.text(
+                "INSERT INTO participations (club_id, reading_id, user_id, finished_at, rating) "
+                "VALUES (1, 1, 1, NULL, NULL), "
+                "(1, 2, 1, '2025-03-01 22:30:00+00', 4), "
+                "(1, 3, 1, NULL, NULL), "
+                "(1, 4, 1, NULL, NULL)"))
+        subprocess.run(
+            [sys.executable, "-m", "alembic", "upgrade", "head"],
+            cwd=ROOT, env=env, check=True, capture_output=True,
+        )
+        async with engine.connect() as conn:
+            rows = (await conn.execute(sa.text(
+                "SELECT book_id, status, rating, finished_on::text FROM user_books "
+                "ORDER BY book_id"))).all()
+        assert [tuple(row) for row in rows] == [
+            (1, "read", 4, "2025-03-02"),
+            (2, "reading", None, None),
+        ]
+    finally:
+        await engine.dispose()
+        async with admin.connect() as conn:
+            await conn.execute(sa.text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+        await admin.dispose()

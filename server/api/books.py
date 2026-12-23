@@ -13,12 +13,12 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
 from pydantic import StringConstraints
-from sqlalchemy import select
+from sqlalchemy import exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from server.api.deps import current_user, require_admin
 from server.api.routing import BoundedRoute
-from server.db.models import Book, Club, User
+from server.db.models import Book, Club, Reading, User, UserBook
 from server.db.session import get_session
 from server.images import (
     MAX_COVER_BYTES,
@@ -90,11 +90,29 @@ async def get_cover(
     Referer and gives every member her own cache key; a cookie is blocked as third-party inside
     Telegram's web client). A book of another club answers 404, the same as a book that does not
     exist."""
-    _user, club = caller
+    user, club = caller
+    # A book that exists only on someone else's personal shelf is not visible to other
+    # members: it is served only to its adder, to a member who has it on her own shelf, or
+    # when a club reading uses it. A club-catalogue book with no shelf rows stays visible.
     row = (
         await session.execute(
-            select(Book.cover_bytes, Book.cover_mime).where(
-                Book.id == book_id, Book.club_id == club.id
+            select(Book.cover_bytes, Book.cover_mime)
+            .where(Book.id == book_id, Book.club_id == club.id)
+            .where(
+                or_(
+                    Book.added_by == user.id,
+                    exists().where(
+                        Reading.club_id == club.id, Reading.book_id == Book.id
+                    ),
+                    exists().where(
+                        UserBook.club_id == club.id,
+                        UserBook.user_id == user.id,
+                        UserBook.book_id == Book.id,
+                    ),
+                    ~exists().where(
+                        UserBook.club_id == club.id, UserBook.book_id == Book.id
+                    ),
+                )
             )
         )
     ).first()

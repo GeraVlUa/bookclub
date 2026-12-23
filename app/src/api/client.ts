@@ -58,4 +58,5 @@ export const api = {
   get: client.GET,
   post: client.POST,
   patch: client.PATCH,
+  del: client.DELETE,
 };

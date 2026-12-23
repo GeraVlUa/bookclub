@@ -213,7 +213,10 @@ notes          (id, club_id, participation_id, pct, body, is_private, created_at
 attendance     (club_id, reading_id, user_id, state, attended)
                 -- state: going | maybe | no (said in advance)
                 -- attended: boolean, set by an admin after the discussion
-wishes         (club_id, user_id, book_id, created_at)   -- the "Want to read" shelf filter
+user_books      (id, club_id, user_id, book_id, status, rating, finished_on, created_at)
+                -- the member's private shelf; status: read | reading | own
+                -- unique (club_id, user_id, book_id); rating 1..5 and finished_on
+                -- are for read entries; finished_on drives the yearly statistics
 ```
 
 Decisions inside the schema:
@@ -239,9 +242,13 @@ Decisions inside the schema:
 - **`attendance.attended` is separate from `state`.** "Said she would come" and "came" are
   different facts, and the yearly statistics promise the second one. After the discussion an
   admin marks who was there on a single screen. Rankings count `attended`, not the RSVP.
-- **`wishes` is a personal list, not a club one.** A minimal table so that the "Want to read"
-  filter on the shelf is not a dead button. A row in `books` can exist without any reading —
-  precisely for this.
+- **`user_books` is a private shelf per member inside a club.** It replaces the early
+  `wishes` sketch (migration 0007 drops that unused table and backfills existing
+  `participations` into `user_books`). Its statuses are `read`, `reading` and `own` ("Є просто"
+  — a book she owns without having started it). A row in `books` can exist without any club
+  reading, precisely for this. Joining a club reading marks the book `reading`; finishing it
+  marks it `read` with the optional rating and a finished date on the club's clock, while
+  re-joining clears the previous rating and date for the new round.
 
 ### 7.3 Access control
 
@@ -308,9 +315,13 @@ POST   /api/readings/:id/finish          { rating }
 GET    /api/readings/:id/notes           already filtered against my progress
 POST   /api/readings/:id/notes           { page, body, is_private }
 POST   /api/readings/:id/attendance      { state }
-GET    /api/shelf?year=                  shelf + statistics
+GET    /api/books                        my private shelf: filter by status/search/year, paged counts
+GET    /api/books/stats                  my "year in numbers": finished books, pages, discussions, busiest month
+POST   /api/books                        add a book to my shelf (multipart cover or link)
+PATCH  /api/books/:bookId                edit shelf fields; book details only when she added it and no reading uses it
+DELETE /api/books/:bookId                remove a book from my shelf
 GET    /api/club                         next discussion, book ranking for the year
-GET    /api/books/:bookId/cover          cover image (session-gated, club-scoped)
+GET    /api/books/:bookId/cover          cover image (session-gated, club-scoped; shelf-only covers stay private)
 POST   /api/admin/books                  multipart, cover upload
 POST   /api/admin/readings               create a reading
 PATCH  /api/admin/readings/:id           fix the date, window or label
@@ -387,9 +398,9 @@ shipped UI copy.
 
 | Tab | What is on it |
 |---|---|
-| **❤ Читаю** | Current book, percentage, pace tick, the list of members with their pages. A second reading (another group) sits below. |
-| **▦ Полиця** | Year, a Read / Reading / Want filter, a grid of covers with 💋 ratings, "year in numbers" with a share-to-stories button. |
+| **▦ Полиця** | Year, a Read / Reading / Just own filter, search, cover-grid and list views with 💋 ratings, "year in numbers". No share-to-stories button for now (decision 37). |
 | **☺ Клуб** | The next discussion ("Буду 💋" / "Нагадати"), both active readings with their group averages, **the year's book ranking by club rating**. |
+| **❤ Читаю** | Current book, percentage, pace tick, the list of members with their pages. A second reading (another group) sits below. |
 | **✎ Думки** | Page-anchored notes, your own private note, the locked spoiler block. |
 | **••• Ще** | Profile, bingo / wishlist / book gifting, Profile and settings, an **admins-only block** (new reading, members, statistics), donations. |
 
@@ -503,7 +514,10 @@ placeholder, private notes. *Done when: a note from page 300 is invisible to som
 
 **Stage 6. Shelf and history.** Finishing a reading with a rating, the shelf by year, "year in
 numbers", the book ranking, `shareToStory`. Every screen here must look right for readings with
-**no progress rows at all** — that is what the imported ones will be.
+**no progress rows at all** — that is what the imported ones will be. The personal shelf,
+shelf API, "year in numbers" and date/time pickers landed on 2026-12-23; `shareToStory` is
+deliberately left out for now (decision 37), and the club ranking still belongs to the Club tab
+work.
 
 **Stage 7. Discussions and reminders.** Going / not going, cron reminders to the group a day
 ahead, `requestWriteAccess` and personal reminders an hour ahead, and the post-discussion
@@ -556,7 +570,8 @@ Listed so they can be argued with while reading:
     statistics lie.
 12. **Groups isolated from each other**, even on the same book.
 13. **A small `wishes` table** at stage 6, so the "Want to read" filter works without waiting
-    for the full wishlist feature.
+    for the full wishlist feature. **Superseded by decision 36:** `wishes` was never used and
+    migration 0007 replaces it with `user_books`.
 14. **Readings and books can be edited and cancelled** — a wrong discussion date is inevitable.
 15. **`club_id` added to `attendance` too** — the "everywhere" rule had one exception, which
     was an oversight.
@@ -626,8 +641,28 @@ Listed so they can be argued with while reading:
     Profile and settings also has a way back to the chooser. Switching resets to the Reading
     tab.
 
+### Shelf and date entry, added 2026-12-23
+
+36. **The shelf is private per member within a club, stored in `user_books`.** Statuses are
+    `read`, `reading` and `own` ("Прочитано / Читаю / Є просто"). Club-reading joins and
+    finishes sync to it, existing participations are backfilled, and the endpoints live under
+    `/api/books` rather than `/api/shelf`. Adding/editing/removing a shelf entry is always hers;
+    editing the book's own details requires that she added it and no club reading uses it.
+    Covers of shelf-only books are visible only to their owner, members whose shelf includes
+    them, or when a club reading uses them.
+37. **No stories-sharing card for now.** The "year in numbers" card shows the stats and busiest
+    month in place; sharing it as an image/button waits for a later decision.
+38. **Date and time fields are reusable bottom-sheet pickers.** `DateField`, `TimeField` and
+    `DateTimeField` use `react-day-picker` and `date-fns` (English and Ukrainian locales), with
+    month navigation, Today/Clear, Escape to close, and plain `YYYY-MM-DD` / `HH:MM` wall-clock
+    strings — no timezone conversion in the browser. The new-reading form and the shelf editor
+    use them instead of plain date/time inputs.
+39. **Tabs follow the mockup order and count:** Shelf, Club, Reading, Thoughts, More. Thoughts
+    starts as a heading-only placeholder until the notes stage; switching clubs still resets to
+    Reading.
+
 ### The 💋 rating
 
 One to five, **optional** — a book can be closed without a rating, otherwise some people simply
-will not tap "finished". The shelf shows your rating, with the club average in small type
-underneath.
+will not tap "finished". The shelf shows your own rating; the club average belongs with the
+later club statistics screens.

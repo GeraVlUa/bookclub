@@ -222,3 +222,87 @@ reading-sheet-invalid-percent = Enter a whole number from 1 to 100.
 app-crashed-title = Something went wrong
 app-crashed-body = The app hit a problem. Reload it to carry on.
 app-crashed-reload = Reload
+
+tab-shelf = Shelf
+tab-notes = Thoughts
+
+date-picker-placeholder = Pick a date
+date-picker-close = Close
+date-picker-previous-month = Previous month
+date-picker-next-month = Next month
+date-picker-today = Today
+date-picker-clear = Clear
+time-picker-placeholder = Pick a time
+time-picker-hour = Hour
+time-picker-minute = Minute
+time-picker-done = Done
+
+shelf-title = Your shelf
+shelf-loading = Loading your shelf…
+shelf-load-failed = Could not load your shelf. Check your connection and try again.
+shelf-retry = Retry
+shelf-stats-load-failed = Could not load your year in numbers.
+shelf-year-label = Year
+shelf-stat-books = { $count ->
+    [one] book
+   *[other] books
+}
+shelf-stat-pages = { $count ->
+    [one] page
+   *[other] pages
+}
+shelf-stat-discussions = { $count ->
+    [one] discussion
+   *[other] discussions
+}
+shelf-status-read = Read
+shelf-status-reading = Reading
+shelf-status-own = Just own
+shelf-status-label = Shelf status
+shelf-search-label = Search by title or author
+shelf-search-placeholder = Search books
+shelf-view-label = View
+shelf-view-grid = Covers
+shelf-view-list = List
+shelf-add = Add a book
+shelf-empty-title = Nothing here yet
+shelf-empty-body = Add a book you read, are reading or simply own.
+shelf-empty-filtered = No books match this search.
+shelf-year-title = Year in numbers
+shelf-chart-label = Books finished per month
+shelf-year-empty = No finished books in { $year } yet.
+shelf-books-count = { $count ->
+    [one] { $count } book
+   *[other] { $count } books
+}
+shelf-year-best = Busiest month — { $month }, { $books }
+shelf-open-edit = Edit { $title }
+shelf-finished-date = Finished { $date }
+shelf-finished-on = Finished on
+shelf-finished-placeholder = Pick a finished date
+shelf-add-title = Add a book
+shelf-edit-title = Edit book
+shelf-close = Close
+shelf-title-field = Title
+shelf-title-placeholder = Book title
+shelf-author = Author
+shelf-author-placeholder = Author
+shelf-pages = Pages
+shelf-pages-placeholder = Pages
+shelf-pages-invalid = The page count must be a whole number, 1 or more.
+shelf-rating = Rating
+shelf-rating-value = { $n } of 5 kisses
+shelf-rating-clear = No rating
+shelf-save = Save
+shelf-saving = Saving…
+shelf-delete = Remove from shelf
+shelf-deleting = Removing…
+shelf-error-generic = Could not save the book. Check your connection and try again.
+shelf-error-forbidden = This book belongs to a club reading; its details can only be changed with the reading.
+shelf-error-missing = This book is no longer on your shelf.
+shelf-error-too-large = That picture is too large. Choose a smaller one.
+shelf-error-invalid = Check the form and try again.
+shelf-error-refused = The club could not accept this. Try again in a moment.
+shelf-pagination-prev = Previous
+shelf-pagination-next = Next
+shelf-pagination-info = Page { $page } of { $pages }

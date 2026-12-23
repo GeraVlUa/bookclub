@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { L10nProvider } from "../i18n";
@@ -64,10 +64,43 @@ function type(label: RegExp, value: string) {
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 }
 
+/** Opens the calendar sheet behind a date trigger, moves to the target month, and taps the day. */
+function pickDate(label: RegExp, iso: string) {
+  fireEvent.click(screen.getByRole("button", { name: label }));
+  const dialog = screen.getByRole("dialog", { name: label });
+  const target = iso.slice(0, 7);
+  for (let step = 0; step < 240; step += 1) {
+    const head = dialog.querySelector<HTMLElement>("[data-year-month]");
+    if (!head) throw new Error("the calendar has no month heading");
+    const current = head.dataset.yearMonth!;
+    if (current === target) break;
+    const navs = dialog.querySelectorAll<HTMLButtonElement>(".date-nav");
+    fireEvent.click(current < target ? navs[1] : navs[0]);
+  }
+  const day = String(Number(iso.slice(8, 10)));
+  const button = within(dialog)
+    .getAllByRole("button")
+    .find((candidate) => candidate.textContent === day);
+  if (!button) throw new Error(`no day button for ${iso}`);
+  fireEvent.click(button);
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+}
+
+function pickTime(label: RegExp, value: string) {
+  const [hour, minute] = value.split(":");
+  fireEvent.click(screen.getByRole("button", { name: label }));
+  const dialog = screen.getByRole("dialog", { name: label });
+  const selects = within(dialog).getAllByRole("combobox");
+  fireEvent.change(selects[0], { target: { value: hour } });
+  fireEvent.change(selects[1], { target: { value: minute } });
+  fireEvent.click(within(dialog).getByRole("button", { name: /готово|done/i }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+}
+
 function fillRequired() {
   type(/назва книжки/i, "Твоя вина");
-  type(/^з$/i, "2027-01-06");
-  type(/^по$/i, "2027-02-03");
+  pickDate(/^з$/i, "2027-01-06");
+  pickDate(/^по$/i, "2027-02-03");
 }
 
 const submit = () => screen.getByTestId("submit"); // its text changes while publishing
@@ -110,16 +143,16 @@ it("keeps the submit button disabled until the required fields are filled", () =
   expect(submit()).toBeDisabled();
   type(/назва книжки/i, "Твоя вина");
   expect(submit()).toBeDisabled();
-  type(/^з$/i, "2027-01-06");
+  pickDate(/^з$/i, "2027-01-06");
   expect(submit()).toBeDisabled();
-  type(/^по$/i, "2027-02-03");
+  pickDate(/^по$/i, "2027-02-03");
   expect(submit()).toBeEnabled();
 });
 
 it("keeps the button disabled when only the title is missing", () => {
   renderWithSession(<NewReading />);
-  type(/^з$/i, "2027-01-06");
-  type(/^по$/i, "2027-02-03");
+  pickDate(/^з$/i, "2027-01-06");
+  pickDate(/^по$/i, "2027-02-03");
   expect(submit()).toBeDisabled();
 });
 
@@ -133,7 +166,7 @@ it("does not submit a title of only spaces", () => {
 it("does not allow a window that ends before it starts, and says why", () => {
   renderWithSession(<NewReading />);
   fillRequired();
-  type(/^по$/i, "2027-01-05");
+  pickDate(/^по$/i, "2027-01-05");
   expect(submit()).toBeDisabled();
   expect(screen.getByText(/не може закінчитися раніше/i)).toBeInTheDocument();
 });
@@ -183,11 +216,11 @@ it("sends a chosen cover file, and never a file and a link together", async () =
 // What the form puts on the wire is asserted as literal strings, never rebuilt through `new Date()`:
 // that would be read in the test runner's own zone and pass whatever the form assumed. The suite
 // is also run under two different `TZ` values (see the task report) to show nothing here moves.
-it("sends the typed wall-clock time as it is, with no zone, and no instant of its own", async () => {
+it("sends the picked wall-clock time as it is, with no zone, and no instant of its own", async () => {
   renderWithSession(<NewReading />);
   fillRequired();
-  type(/дата обговорення/i, "2027-02-05");
-  type(/час обговорення/i, "18:30");
+  pickDate(/дата обговорення/i, "2027-02-05");
+  pickTime(/час обговорення/i, "18:30");
   fireEvent.click(submit());
   await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
   expect(sentReading()).toEqual({
@@ -198,11 +231,11 @@ it("sends the typed wall-clock time as it is, with no zone, and no instant of it
 
 it("sends the same wall-clock time whatever the club's zone is, because the server decides", async () => {
   // 03:30 on 28 March 2027 does not exist in Kyiv. The form must not resolve, shift or refuse it
-  // (that is the server's job, and it answers with its own message): it sends what was typed.
+  // (that is the server's job, and it answers with its own message): it sends what was picked.
   renderWithSession(<NewReading />, { timezone: "Europe/Kyiv" });
   fillRequired();
-  type(/дата обговорення/i, "2027-03-28");
-  type(/час обговорення/i, "03:30");
+  pickDate(/дата обговорення/i, "2027-03-28");
+  pickTime(/час обговорення/i, "03:30");
   fireEvent.click(submit());
   await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
   expect(sentReading().discussion_at_local).toBe("2027-03-28T03:30:00");
@@ -228,9 +261,9 @@ it("does not name the phone's zone any more", () => {
 it("needs both the day and the time of the discussion, or neither", () => {
   renderWithSession(<NewReading />);
   fillRequired();
-  type(/дата обговорення/i, "2027-02-05");
+  pickDate(/дата обговорення/i, "2027-02-05");
   expect(submit()).toBeDisabled();
-  type(/час обговорення/i, "18:30");
+  pickTime(/час обговорення/i, "18:30");
   expect(submit()).toBeEnabled();
 });
 
@@ -279,8 +312,8 @@ it("speaks English to an English club, from the same status map", async () => {
   post.mockImplementation(async () => ({ error: { detail: "cover is too large" }, response: { status: 413 } }));
   renderWithSession(<NewReading />, { locale: "en" });
   type(/book title/i, "Твоя вина");
-  type(/^from$/i, "2027-01-06");
-  type(/^to$/i, "2027-02-03");
+  pickDate(/^from$/i, "2027-01-06");
+  pickDate(/^to$/i, "2027-02-03");
   fireEvent.click(submit());
   const alert = await screen.findByRole("alert");
   expect(alert).toHaveTextContent(/too large/i);

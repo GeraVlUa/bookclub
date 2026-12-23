@@ -228,3 +228,95 @@ reading-sheet-invalid-percent = Введи ціле число від 1 до 100
 app-crashed-title = Щось пішло не так
 app-crashed-body = У застосунку виникла проблема. Перезавантаж його, щоб продовжити.
 app-crashed-reload = Перезавантажити
+
+tab-shelf = Полиця
+tab-notes = Думки
+
+date-picker-placeholder = Обери дату
+date-picker-close = Закрити
+date-picker-previous-month = Попередній місяць
+date-picker-next-month = Наступний місяць
+date-picker-today = Сьогодні
+date-picker-clear = Очистити
+time-picker-placeholder = Обери час
+time-picker-hour = Година
+time-picker-minute = Хвилина
+time-picker-done = Готово
+
+shelf-title = Твоя полиця
+shelf-loading = Завантажуємо полицю…
+shelf-load-failed = Не вдалося завантажити полицю. Перевір з'єднання й спробуй ще раз.
+shelf-retry = Спробувати ще раз
+shelf-stats-load-failed = Не вдалося завантажити рік у цифрах.
+shelf-year-label = Рік
+shelf-stat-books = { $count ->
+    [one] книжка
+    [few] книжки
+    [many] книжок
+   *[other] книжки
+}
+shelf-stat-pages = { $count ->
+    [one] сторінка
+    [few] сторінки
+    [many] сторінок
+   *[other] сторінки
+}
+shelf-stat-discussions = { $count ->
+    [one] обговорення
+    [few] обговорення
+    [many] обговорень
+   *[other] обговорення
+}
+shelf-status-read = Прочитано
+shelf-status-reading = Читаю
+shelf-status-own = Є просто
+shelf-status-label = Статус на полиці
+shelf-search-label = Пошук за назвою або автором
+shelf-search-placeholder = Знайти книжку
+shelf-view-label = Вигляд
+shelf-view-grid = Обкладинки
+shelf-view-list = Список
+shelf-add = Додати книжку
+shelf-empty-title = Тут ще порожньо
+shelf-empty-body = Додай книжку, яку прочитала, читаєш або просто маєш.
+shelf-empty-filtered = За цим пошуком книжок немає.
+shelf-year-title = Рік у цифрах
+shelf-chart-label = Книжки, прочитані за місяцями
+shelf-year-empty = За { $year } рік ще немає прочитаних книжок.
+shelf-books-count = { $count ->
+    [one] { $count } книжка
+    [few] { $count } книжки
+    [many] { $count } книжок
+   *[other] { $count } книжки
+}
+shelf-year-best = Найактивніший місяць — { $month }, { $books }
+shelf-open-edit = Редагувати { $title }
+shelf-finished-date = Завершено { $date }
+shelf-finished-on = Завершено
+shelf-finished-placeholder = Обери дату завершення
+shelf-add-title = Додати книжку
+shelf-edit-title = Редагувати книжку
+shelf-close = Закрити
+shelf-title-field = Назва
+shelf-title-placeholder = Назва книжки
+shelf-author = Автор
+shelf-author-placeholder = Автор
+shelf-pages = Сторінок
+shelf-pages-placeholder = Сторінок
+shelf-pages-invalid = Кількість сторінок має бути цілим числом, від 1.
+shelf-rating = Оцінка
+shelf-rating-value = { $n } з 5 поцілунків
+shelf-rating-clear = Без оцінки
+shelf-save = Зберегти
+shelf-saving = Зберігаємо…
+shelf-delete = Прибрати з полиці
+shelf-deleting = Прибираємо…
+shelf-error-generic = Не вдалося зберегти книжку. Перевір з'єднання й спробуй ще раз.
+shelf-error-forbidden = Ця книжка належить клубному читанню; її дані можна змінити лише з читанням.
+shelf-error-missing = Цієї книжки більше немає на твоїй полиці.
+shelf-error-too-large = Це зображення завелике. Обери менше.
+shelf-error-invalid = Перевір форму й спробуй ще раз.
+shelf-error-refused = Клуб не зміг це прийняти. Спробуй ще раз за хвилину.
+shelf-pagination-prev = Назад
+shelf-pagination-next = Далі
+shelf-pagination-info = Сторінка { $page } з { $pages }

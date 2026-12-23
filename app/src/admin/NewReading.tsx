@@ -4,6 +4,7 @@ import type { components } from "../api/types";
 import { useT } from "../i18n";
 import { useSession } from "../session";
 import { Cover } from "../ui/Cover";
+import { DateField, DateTimeField } from "../ui/DateField";
 import { CoverPicker } from "./CoverPicker";
 
 type Reading = components["schemas"]["ReadingOut"];
@@ -214,28 +215,20 @@ export function NewReading({
 
         <span className="label">{t("new-reading-when")}</span>
         <div className="two">
-          <label className="stack">
-            <span className="visually-hidden">{t("new-reading-starts")}</span>
-            <input className="field" type="date" value={startsOn} onChange={(e) => setStartsOn(e.target.value)} />
-          </label>
-          <label className="stack">
-            <span className="visually-hidden">{t("new-reading-ends")}</span>
-            <input className="field" type="date" value={endsOn} onChange={(e) => setEndsOn(e.target.value)} />
-          </label>
+          <DateField label={t("new-reading-starts")} value={startsOn} onChange={setStartsOn} />
+          <DateField label={t("new-reading-ends")} value={endsOn} onChange={setEndsOn} />
         </div>
         {windowReversed && <p className="hint problem">{t("new-reading-window-order")}</p>}
 
         <span className="label">{t("new-reading-discussion")}</span>
-        <div className="two">
-          <label className="stack">
-            <span className="visually-hidden">{t("new-reading-discussion-date")}</span>
-            <input className="field" type="date" value={discussionDate} onChange={(e) => setDiscussionDate(e.target.value)} />
-          </label>
-          <label className="stack">
-            <span className="visually-hidden">{t("new-reading-discussion-time")}</span>
-            <input className="field" type="time" value={discussionTime} onChange={(e) => setDiscussionTime(e.target.value)} />
-          </label>
-        </div>
+        <DateTimeField
+          dateLabel={t("new-reading-discussion-date")}
+          timeLabel={t("new-reading-discussion-time")}
+          date={discussionDate}
+          time={discussionTime}
+          onDateChange={setDiscussionDate}
+          onTimeChange={setDiscussionTime}
+        />
         {club && <p className="hint">{t("new-reading-discussion-zone", { zone: club.timezone })}</p>}
 
         <span className="label">{t("new-reading-audience")}</span>

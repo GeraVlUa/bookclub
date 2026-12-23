@@ -300,6 +300,78 @@ export interface paths {
         patch: operations["update_book_api_admin_books__book_id__patch"];
         trace?: never;
     };
+    "/api/books": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Books
+         * @description The caller's own shelf, filtered by status, search and year.
+         *
+         *     `from`/`to` apply to `read` entries only (their `finished_on`); books being read or owned
+         *     are current and always shown. `counts` follow the search and year, not the status filter,
+         *     so the three tabs keep their totals while one is open.
+         */
+        get: operations["books_api_books_get"];
+        put?: never;
+        /** Add Book */
+        post: operations["add_book_api_books_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stats
+         * @description The caller's year in numbers: finished books and pages, club discussions she took
+         *     part in, and the busiest month.
+         */
+        get: operations["stats_api_books_stats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/{book_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Book */
+        delete: operations["remove_book_api_books__book_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Edit Book
+         * @description Change one of the caller's shelf entries.
+         *
+         *     Omitted fields stay as they are. Clearing a nullable field (`author`, `pages`, `rating`,
+         *     `finished_on`) has its own `clear_*` flag, because an empty form field is indistinguishable
+         *     from an omitted one. Book details can be edited only while the book is not used by a club
+         *     reading and the caller added it; the shelf fields are always hers to change.
+         */
+        patch: operations["edit_book_api_books__book_id__patch"];
+        trace?: never;
+    };
     "/api/readings/{reading_id}/join": {
         parameters: {
             query?: never;
@@ -427,6 +499,29 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** Body_add_book_api_books_post */
+        Body_add_book_api_books_post: {
+            /** Title */
+            title: string;
+            /** Author */
+            author?: string | null;
+            /** Pages */
+            pages?: number | null;
+            /**
+             * Status
+             * @default own
+             * @enum {string}
+             */
+            status: "read" | "reading" | "own";
+            /** Rating */
+            rating?: number | null;
+            /** Finished On */
+            finished_on?: string | null;
+            /** Cover */
+            cover?: string | null;
+            /** Cover Url */
+            cover_url?: string | null;
+        };
         /** Body_create_book_api_admin_books_post */
         Body_create_book_api_admin_books_post: {
             /** Title */
@@ -435,6 +530,45 @@ export interface components {
             author?: string | null;
             /** Pages */
             pages?: number | null;
+            /** Cover */
+            cover?: string | null;
+            /** Cover Url */
+            cover_url?: string | null;
+        };
+        /** Body_edit_book_api_books__book_id__patch */
+        Body_edit_book_api_books__book_id__patch: {
+            /** Title */
+            title?: string | null;
+            /** Author */
+            author?: string | null;
+            /**
+             * Clear Author
+             * @default false
+             */
+            clear_author: boolean;
+            /** Pages */
+            pages?: number | null;
+            /**
+             * Clear Pages
+             * @default false
+             */
+            clear_pages: boolean;
+            /** Status */
+            status?: ("read" | "reading" | "own") | null;
+            /** Rating */
+            rating?: number | null;
+            /**
+             * Clear Rating
+             * @default false
+             */
+            clear_rating: boolean;
+            /** Finished On */
+            finished_on?: string | null;
+            /**
+             * Clear Finished On
+             * @default false
+             */
+            clear_finished_on: boolean;
             /** Cover */
             cover?: string | null;
             /** Cover Url */
@@ -777,6 +911,60 @@ export interface components {
             timezone: string;
             /** Token */
             token: string;
+        };
+        /** ShelfCounts */
+        ShelfCounts: {
+            /** Read */
+            read: number;
+            /** Reading */
+            reading: number;
+            /** Own */
+            own: number;
+        };
+        /**
+         * ShelfItem
+         * @description One book on the caller's own shelf.
+         */
+        ShelfItem: {
+            book: components["schemas"]["BookOut"];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "read" | "reading" | "own";
+            /** Rating */
+            rating: number | null;
+            /** Finished On */
+            finished_on: string | null;
+            /** Can Edit */
+            can_edit: boolean;
+        };
+        /** ShelfPage */
+        ShelfPage: {
+            /** Items */
+            items: components["schemas"]["ShelfItem"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            counts: components["schemas"]["ShelfCounts"];
+        };
+        /** ShelfStatsOut */
+        ShelfStatsOut: {
+            /** Books Read */
+            books_read: number;
+            /** Pages Read */
+            pages_read: number;
+            /** Discussions */
+            discussions: number;
+            /** Monthly */
+            monthly: number[];
+            /** Best Month */
+            best_month: number | null;
+            /** Best Month Count */
+            best_month_count: number;
         };
         /** UserOut */
         UserOut: {
@@ -1362,6 +1550,181 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BookOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    books_api_books_get: {
+        parameters: {
+            query?: {
+                status?: ("read" | "reading" | "own") | null;
+                q?: string | null;
+                from?: string | null;
+                to?: string | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShelfPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_book_api_books_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_add_book_api_books_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShelfItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stats_api_books_stats_get: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShelfStatsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_book_api_books__book_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                book_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_book_api_books__book_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                book_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_edit_book_api_books__book_id__patch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShelfItem"];
                 };
             };
             /** @description Validation Error */

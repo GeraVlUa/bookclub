@@ -4,17 +4,18 @@ import { L10nProvider, useT } from "./i18n";
 import { SessionProvider, useSession } from "./session";
 import { Club } from "./tabs/Club";
 import { More } from "./tabs/More";
+import { Notes } from "./tabs/Notes";
 import { Reading } from "./tabs/Reading";
+import { Shelf } from "./tabs/Shelf";
 import { ClubSwitcher } from "./ui/ClubSwitcher";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { SessionGate } from "./ui/Gate";
 import "./ui/theme.css";
 
-// Reading and More exist from earlier stages; Club starts with its header and admin settings.
-// The remaining mockup tabs arrive later, and then the bar grows.
-type Tab = "reading" | "club" | "more";
+// The five mockup tabs, in the mockup's order. Thoughts is only a heading for now.
+type Tab = "shelf" | "club" | "reading" | "notes" | "more";
 
-function Tabs() {
+export function Tabs() {
   const t = useT();
   const session = useSession();
   const [tab, setTab] = useState<Tab>("reading");
@@ -30,8 +31,10 @@ function Tabs() {
   if (session.status !== "ready") return null;
 
   const tabs: { id: Tab; icon: string; label: string }[] = [
-    { id: "reading", icon: "❤", label: t("tab-reading") },
+    { id: "shelf", icon: "▦", label: t("tab-shelf") },
     { id: "club", icon: "☺", label: t("tab-club") },
+    { id: "reading", icon: "❤", label: t("tab-reading") },
+    { id: "notes", icon: "✎", label: t("tab-notes") },
     { id: "more", icon: "•••", label: t("tab-more") },
   ];
 
@@ -49,8 +52,10 @@ function Tabs() {
         </button>
       </header>
       <div className="tab-content">
-        {tab === "reading" && <Reading />}
+        {tab === "shelf" && <Shelf />}
         {tab === "club" && <Club />}
+        {tab === "reading" && <Reading />}
+        {tab === "notes" && <Notes />}
         {tab === "more" && <More />}
       </div>
       <nav className="tabbar">
@@ -85,12 +90,15 @@ function App() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <ErrorBoundary>
-      <SessionProvider>
-        <App />
-      </SessionProvider>
-    </ErrorBoundary>
-  </StrictMode>,
-);
+const root = document.getElementById("root");
+if (root) {
+  createRoot(root).render(
+    <StrictMode>
+      <ErrorBoundary>
+        <SessionProvider>
+          <App />
+        </SessionProvider>
+      </ErrorBoundary>
+    </StrictMode>,
+  );
+}

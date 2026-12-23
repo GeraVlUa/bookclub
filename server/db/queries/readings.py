@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
 from server.db.models import Book, User, Participation, Reading
+from server.db.queries.shelf import join_shelf_entry
 
 # A reading can be joined while it is ahead or under way. A finished one is history (a member
 # does not slip into a closed round) and a cancelled one is not something to read.
@@ -105,6 +106,7 @@ async def join_reading(
         .returning(Participation)
     )
     if inserted is not None:
+        await join_shelf_entry(session, club_id, member.id, reading.book_id)
         return Joined(inserted, created=True)
     existing = await session.scalar(
         select(Participation).where(

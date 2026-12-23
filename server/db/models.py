@@ -14,6 +14,7 @@ from sqlalchemy import (
     DateTime,
     Enum,
     ForeignKey,
+    Index,
     LargeBinary,
     Numeric,
     String,
@@ -28,6 +29,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 RAW_UNITS = ("page", "percent", "minutes")
 READING_STATUSES = ("planned", "active", "finished", "cancelled")
 ATTENDANCE_STATES = ("going", "maybe", "no")
+SHELF_STATUSES = ("read", "reading", "own")
 
 
 class Base(DeclarativeBase):
@@ -234,12 +236,35 @@ class Attendance(Base):
     attended: Mapped[bool | None] = mapped_column(Boolean)
 
 
-class Wish(Base):
-    """A personal "Want to read" list, not a club one."""
+class UserBook(Base):
+    """One book on one member's personal shelf.
 
-    __tablename__ = "wishes"
+    The shelf is private to `user_id` and scoped to the club: another member of the same club
+    cannot list it or read its statistics. A club reading's book is synced onto the shelf when
+    she joins and when she finishes it (server/db/queries/readings.py and progress.py).
+
+    `status`: read (finished), reading (under way), own (owned, not started). A `read` entry's
+    `finished_on` is what puts it in a year of statistics; `rating` is optional, 1–5 kisses.
+    """
+
+    __tablename__ = "user_books"
+    __table_args__ = (
+        CheckConstraint(
+            "rating IS NULL OR rating BETWEEN 1 AND 5",
+            name="user_books_rating_range",
+        ),
+        Index("ix_user_books_club_user_status", "club_id", "user_id", "status"),
+    )
 
     club_id: Mapped[int] = mapped_column(ForeignKey("clubs.id"), primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
     book_id: Mapped[int] = mapped_column(ForeignKey("books.id"), primary_key=True)
+    status: Mapped[str] = mapped_column(
+        Enum(*SHELF_STATUSES, name="shelf_status"), server_default="own"
+    )
+    rating: Mapped[int | None] = mapped_column()
+    finished_on: Mapped[date | None] = mapped_column(Date)
     created_at: Mapped[datetime] = _created_at()
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )

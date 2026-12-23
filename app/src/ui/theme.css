@@ -897,3 +897,387 @@ select.field {
   opacity: 1;
   box-shadow: 0 5px 13px rgba(232, 69, 126, 0.4);
 }
+
+/* Date and time fields: a field-looking trigger opening the app's own bottom-sheet picker. */
+button.date-trigger {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  text-align: left;
+  cursor: pointer;
+}
+button.date-trigger.empty {
+  color: var(--dim);
+}
+.date-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+  margin: 4px 0 8px;
+}
+.date-month {
+  font-family: var(--font-heading);
+  font-style: italic;
+  font-size: 17px;
+  text-transform: capitalize;
+}
+.date-nav {
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--soft);
+  color: #8a1c47;
+  font: inherit;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+.date-picker .rdp-root,
+.date-sheet .rdp-root {
+  --rdp-accent-color: var(--kiss);
+  --rdp-accent-background-color: var(--soft);
+  --rdp-today-color: var(--kiss);
+  --rdp-day-height: 42px;
+  --rdp-day-width: 42px;
+  --rdp-day_button-height: 38px;
+  --rdp-day_button-width: 38px;
+  margin: 0 auto;
+  background: var(--card);
+  border: 1px solid var(--hair);
+  border-radius: 18px;
+  padding: 10px 8px;
+}
+.date-sheet .rdp-root {
+  width: 100%;
+}
+.date-sheet .rdp-day_button {
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+}
+.date-sheet .rdp-weekday {
+  font-size: 11px;
+  color: var(--dim);
+  font-weight: 400;
+}
+.date-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.date-actions .btn {
+  flex: 1 1 8em;
+}
+.time-picker {
+  display: flex;
+  gap: 9px;
+}
+.time-picker .stack {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.time-picker .label {
+  margin: 0 2px 6px;
+}
+.time-picker select.field {
+  width: 100%;
+}
+
+/* The «Полиця» tab: the member's private shelf, lifted from the second screen of
+   docs/mockups/all-screens.html. As elsewhere, only pictures and marks have fixed sizes;
+   every piece of text can wrap and every control grows with its label. */
+.shelf,
+.shelf-sheet {
+  overflow-wrap: anywhere;
+}
+.shelf .nav h1 {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.shelf-year-select {
+  flex: 0 0 auto;
+  max-width: 45%;
+  font: inherit;
+  font-size: 13px;
+  color: var(--dim);
+  background: var(--card);
+  border: 1px solid var(--hair);
+  border-radius: 999px;
+  padding: 7px 12px;
+}
+.nums {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.num {
+  flex: 1 1 7em;
+  min-width: 0;
+  background: var(--card);
+  border: 1px solid var(--hair);
+  border-radius: 17px;
+  padding: 13px 10px;
+}
+.num b {
+  display: block;
+  font-family: var(--font-heading);
+  font-weight: 700;
+  font-size: 24px;
+  letter-spacing: -0.02em;
+}
+.num span {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--dim);
+}
+.shelf-filter {
+  margin-top: 13px;
+}
+.shelf-add {
+  margin-top: 12px;
+}
+.shelf-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px;
+  margin-top: 12px;
+}
+.shelf-search {
+  flex: 1 1 10em;
+  min-width: 0;
+  margin: 0;
+}
+.shelf-search .field {
+  width: 100%;
+}
+.shelf-view {
+  flex: 1 1 9em;
+  min-width: 0;
+}
+.shelf-error,
+.shelf-empty {
+  margin-top: 14px;
+}
+.shelf-error .btn {
+  margin-top: 4px;
+}
+.shelf-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 11px;
+  margin-top: 14px;
+}
+.shelf-grid .gitem {
+  display: block;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+.shelf-grid .cover {
+  width: 100%;
+  min-height: 0;
+  height: auto;
+  aspect-ratio: 2 / 3;
+  border-radius: 3px 6px 6px 3px;
+  padding: 9px 7px;
+}
+.shelf-grid .cover-placeholder {
+  display: flex;
+  align-items: flex-end;
+  color: #ffe3ee;
+  font: italic 600 10.5px/1.22 var(--font-heading);
+}
+.shelf-grid .gitem small {
+  display: block;
+  margin-top: 5px;
+  min-height: 1.2em;
+  font-size: 11px;
+  color: var(--dim);
+}
+.shelf-list {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+}
+.shelf-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 13px;
+}
+.shelf-row .cover {
+  width: 54px;
+  min-height: 78px;
+  font-size: 8px;
+}
+.shelf-row-info {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.shelf-row-info h2 {
+  margin: 0 0 3px;
+  font-size: 17px;
+  line-height: 1.2;
+}
+.shelf-author-line {
+  margin: 0 0 5px;
+  font-size: 13px;
+  color: var(--dim);
+}
+.shelf-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 3px 0 0;
+  font-size: 12px;
+  color: var(--dim);
+}
+.shelf-status-badge {
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--soft);
+  color: #8a1c47;
+  font-weight: 600;
+}
+.shelf-edit {
+  flex: 0 0 auto;
+  padding: 4px 6px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 18px;
+  color: var(--dim);
+  cursor: pointer;
+}
+.shelf-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 14px;
+}
+.shelf-pager .btn {
+  background: var(--soft);
+  color: #8a1c47;
+}
+.shelf-pager span {
+  font-size: 12px;
+  color: var(--dim);
+}
+.shelf-year {
+  margin-top: 18px;
+  padding: 15px 16px;
+}
+.shelf-year-heading {
+  margin: 0 0 10px;
+  font-size: 17px;
+  font-weight: 700;
+}
+.shelf-year-empty,
+.shelf-year p {
+  margin: 0;
+  line-height: 1.45;
+}
+.shelf-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 64px;
+  margin: 0 0 9px;
+}
+.shelf-chart .bar {
+  flex: 1 1 0;
+  min-width: 0;
+  border-radius: 3px 3px 0 0;
+  background: var(--blush);
+}
+.shelf-chart .bar.peak {
+  background: var(--kiss);
+}
+.shelf-best {
+  font-size: 12px;
+  color: var(--dim);
+}
+.shelf-sheet .label {
+  margin: 14px 2px 6px;
+}
+.shelf-current-cover {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 8px;
+}
+.shelf-readonly {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 13px;
+}
+.shelf-readonly .cover {
+  width: 60px;
+  min-height: 88px;
+}
+.shelf-readonly-info {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.shelf-readonly-info b {
+  display: block;
+  margin-bottom: 3px;
+}
+.shelf-readonly-info span {
+  display: block;
+  font-size: 13px;
+  color: var(--dim);
+}
+.shelf-readonly-info small {
+  display: block;
+  margin-top: 6px;
+  line-height: 1.4;
+  color: var(--dim);
+}
+.rating-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.rating-kiss {
+  padding: 8px 10px;
+  border: 1px solid var(--hair);
+  border-radius: 12px;
+  background: #fff;
+  font: inherit;
+  font-size: 18px;
+  line-height: 1;
+  opacity: 0.45;
+  filter: grayscale(1);
+  cursor: pointer;
+}
+.rating-kiss.on {
+  opacity: 1;
+  filter: none;
+  border-color: var(--kiss);
+  background: var(--soft);
+}
+.rating-clear {
+  padding: 10px 12px;
+  font-size: 12.5px;
+}
+.shelf-delete {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+}

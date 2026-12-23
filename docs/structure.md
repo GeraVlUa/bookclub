@@ -26,6 +26,7 @@ bookclub/
 │   │   ├── progress.py
 │   │   ├── participation.py
 │   │   ├── book.py
+│   │   ├── shelf.py
 │   │   └── user.py
 │   ├── auth/
 │   │   ├── init_data.py        signature validation          ← needs a test
@@ -39,7 +40,8 @@ bookclub/
 │   │   ├── readings.py         join, progress, finish
 │   │   ├── notes.py            the spoiler filter            ← needs a test
 │   │   ├── home.py             active readings + progress
-│   │   ├── books.py            books and covers (GET /api/books/{id}/cover)
+│   │   ├── books.py            covers (GET /api/books/{id}/cover), privacy-gated
+│   │   ├── shelf.py            the member's shelf under /api/books
 │   │   └── admin/              books, readings, announce, attended, stats
 │   ├── bot/
 │   │   ├── bot.py              Bot and Dispatcher instances
@@ -53,7 +55,7 @@ bookclub/
 │   │   ├── session.py
 │   │   ├── migrations/         Alembic
 │   │   └── queries/            clubs.py, installations.py, users.py, settings.py,
-│   │                             readings.py, progress.py
+│   │                             readings.py, progress.py, shelf.py
 │   └── cron/reminders.py       APScheduler jobs
 │
 └── app/                        TypeScript: React + Vite, its own package.json
@@ -68,10 +70,13 @@ bookclub/
         │   ├── types.ts        GENERATED from OpenAPI — never edit by hand
         │   └── client.ts       typed fetch built on those types
         ├── onboarding/         Chooser (clubs + create), ClubCreate
-        ├── tabs/               Reading, Club (header + admin entry), More, UserSettings
-        ├── admin/              rendered only for admins; ClubSettings, ClubLinkGroup
-        └── ui/                 progress bar with the pace tick, cover, rating, SessionGate,
-                                ClubSwitcher, useTimezones
+        ├── tabs/               Shelf, Club (header + admin entry), Reading, Notes,
+                                More, UserSettings
+        ├── admin/              rendered only for admins; ClubSettings, ClubLinkGroup,
+                                NewReading, CoverPicker
+        └── ui/                 progress bar with the pace tick, cover, rating, DateField /
+                                TimeField / DateTimeField, SessionGate, ClubSwitcher,
+                                useTimezones
 ```
 
 ## The seam between the two languages
