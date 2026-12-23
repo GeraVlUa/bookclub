@@ -14,8 +14,8 @@ from sqlalchemy import func, select
 
 from server.api.session import issue_token
 from server.config import get_settings
-from server.db.models import Book, Club, Member, Participation, Reading
-from tests.conftest import REQUIRED_ENV, sign_init_data
+from server.db.models import Book, Club, ClubUser, User, Participation, Reading
+from tests.conftest import REQUIRED_ENV, sign_init_data, sign_in as club_sign_in
 
 ME, OLYA = 43, 101
 
@@ -48,21 +48,18 @@ async def api(app):
         yield c
 
 
-async def sign_in(api, user_id: int, name: str = "Ann") -> dict:
-    raw = sign_init_data({"id": user_id, "first_name": name}, REQUIRED_ENV["BOT_TOKEN"])
-    r = await api.post("/api/session", json={"init_data": raw})
-    assert r.status_code == 200
-    return bearer(r.json()["token"])
+async def sign_in(api, user_id: int, name: str = "Ann", club=None, maker=None) -> dict:
+    return await club_sign_in(api, user_id, name, club=club, maker=maker)
 
 
 @pytest.fixture
-async def me(api, club):
-    return await sign_in(api, ME)
+async def me(api, club, maker):
+    return await sign_in(api, ME, club=club, maker=maker)
 
 
 @pytest.fixture
-async def olya(api, club):
-    return await sign_in(api, OLYA, "Оля")
+async def olya(api, club, maker):
+    return await sign_in(api, OLYA, "Оля", club=club, maker=maker)
 
 
 @pytest.fixture
@@ -108,7 +105,7 @@ async def participations(maker, reading_id: int | None = None) -> list[Participa
 
 async def my_member_id(maker, tg_user_id: int) -> int:
     async with maker() as session:
-        return await session.scalar(select(Member.id).where(Member.tg_user_id == tg_user_id))
+        return await session.scalar(select(User.id).where(User.tg_user_id == tg_user_id))
 
 
 def join_url(reading_id: int) -> str:
@@ -122,12 +119,12 @@ async def test_joining_creates_a_participation(api, me, maker, club, reading):
     r = await api.post(join_url(reading.id), headers=me)
     assert r.status_code == 201, r.text
     (row,) = await participations(maker)
-    assert (row.club_id, row.reading_id, row.member_id) == (
+    assert (row.club_id, row.reading_id, row.user_id) == (
         club.id, reading.id, await my_member_id(maker, ME),
     )
     body = r.json()
     assert body["id"] == row.id and body["reading_id"] == reading.id
-    assert body["member_id"] == row.member_id and body["joined_at"]
+    assert body["user_id"] == row.user_id and body["joined_at"]
 
 
 @pytest.mark.parametrize("status", ["planned", "active"])
@@ -211,10 +208,12 @@ async def test_another_clubs_reading_is_not_found(api, me, maker, club, other_cl
     foreign = await make_reading(maker, other_club.id, foreign_book.id)
     # Premise: it is joinable by one of that club's own members.
     async with maker() as session:
-        zoe = Member(club_id=other_club.id, tg_user_id=900, first_name="Zoe")
+        zoe = User(tg_user_id=900, first_name="Zoe")
         session.add(zoe)
+        await session.flush()
+        session.add(ClubUser(club_id=other_club.id, user_id=zoe.id))
         await session.commit()
-    zoe_headers = bearer(issue_token(get_settings(), zoe))
+    zoe_headers = bearer(issue_token(get_settings(), zoe, other_club.id))
     assert (await api.post(join_url(foreign.id), headers=zoe_headers)).status_code == 201
     async with maker() as session:
         await session.execute(Participation.__table__.delete())
@@ -242,9 +241,9 @@ async def test_a_participation_of_another_club_does_not_count_as_hers(
     """A row on our reading and our member but stamped with another club_id (nothing but the
     foreign key and the unique constraint stops that) is not hers: the join must not hand it back
     as if she had joined."""
-    member_id = await my_member_id(maker, ME)
+    user_id = await my_member_id(maker, ME)
     async with maker() as session:
-        session.add(Participation(club_id=other_club.id, reading_id=reading.id, member_id=member_id))
+        session.add(Participation(club_id=other_club.id, reading_id=reading.id, user_id=user_id))
         await session.commit()
     with pytest.raises(RuntimeError):
         await api.post(join_url(reading.id), headers=me)
@@ -254,15 +253,18 @@ async def test_a_participation_of_another_club_does_not_count_as_hers(
 # --- access -------------------------------------------------------------------------------------
 
 
-async def test_a_member_who_left_the_group_cannot_join(api, me, maker, club, reading, bot_session):
+async def test_a_member_who_left_the_group_can_still_join(api, me, maker, club, reading, bot_session):
+    """Access is the club_users row, not the group: joining by invite needs no Telegram call,
+    so leaving the chat does not block the app (what it costs is admin rights, tested in
+    test_membership)."""
     assert (await api.post(join_url(reading.id), headers=me)).status_code == 201  # premise
     other = await make_reading(maker, club.id, (await make_book(maker, club.id, "Інша")).id)
     bot_session.chat_member("left", chat_id=club.tg_chat_id, user_id=ME)
     from server.auth import membership
 
     membership.clear_cache()
-    assert (await api.post(join_url(other.id), headers=me)).status_code == 403
-    assert [p.reading_id for p in await participations(maker)] == [reading.id]
+    assert (await api.post(join_url(other.id), headers=me)).status_code == 201
+    assert sorted(p.reading_id for p in await participations(maker)) == sorted([reading.id, other.id])
 
 
 async def test_no_token_is_refused(api, reading):
@@ -273,7 +275,10 @@ async def test_a_non_numeric_id_is_a_validation_error(api, me):
     assert (await api.post("/api/readings/abc/join", headers=me)).status_code == 422
 
 
-async def test_joining_asks_telegram_only_about_the_caller(api, me, reading, bot_session):
+async def test_joining_asks_telegram_nothing_beyond_the_session_open(api, me, reading, bot_session):
+    # The `me` fixture's session open asked Telegram once (the is_admin answer); joining a
+    # reading asks nothing at all.
+    assert bot_session.get_chat_member_calls == 1
     await api.post(join_url(reading.id), headers=me)
     assert bot_session.get_chat_member_calls == 1
 

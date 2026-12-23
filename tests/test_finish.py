@@ -14,7 +14,7 @@ from sqlalchemy import select
 
 from server.api.session import issue_token
 from server.config import get_settings
-from server.db.models import Club, Member, Participation, Progress, Reading
+from server.db.models import Club, ClubUser, User, Participation, Progress, Reading
 from tests.conftest import (
     ME,
     OLYA,
@@ -55,8 +55,8 @@ async def api(app):
 
 
 @pytest.fixture
-async def me(api, club):
-    return await sign_in(api, ME)
+async def me(api, club, maker):
+    return await sign_in(api, ME, club=club, maker=maker)
 
 
 @pytest.fixture
@@ -93,7 +93,7 @@ async def mine(maker, reading_id: int) -> Participation:
         return await session.scalar(
             select(Participation).where(
                 Participation.reading_id == reading_id,
-                Participation.member_id == await my_member_id(maker),
+                Participation.user_id == await my_member_id(maker),
             )
         )
 
@@ -190,21 +190,23 @@ async def test_finishing_again_without_a_rating_keeps_the_one_she_gave(api, me, 
 
 async def test_finishing_touches_only_her_own_participation(api, me, maker, club, reading):
     async with maker() as session:
-        olya = Member(club_id=club.id, tg_user_id=OLYA, first_name="Оля")
+        olya = User(tg_user_id=OLYA, first_name="Оля")
         session.add(olya)
+        await session.flush()
+        session.add(ClubUser(club_id=club.id, user_id=olya.id))
         await session.commit()
     # Оля's participation is the older row, so a lookup that forgot whose it is would pick hers.
     await join(maker, club.id, reading.id, olya.id)
     await join(maker, club.id, reading.id, await my_member_id(maker))
     assert (await api.post(url(reading.id), json={"rating": 5}, headers=me)).status_code == 200
     async with maker() as session:
-        hers = await session.scalar(select(Participation).where(Participation.member_id == olya.id))
+        hers = await session.scalar(select(Participation).where(Participation.user_id == olya.id))
         assert (hers.finished_at, hers.rating) == (None, None)
         (final,) = (await session.scalars(select(Progress))).all()
         assert final.participation_id == (await mine(maker, reading.id)).id
     assert (await mine(maker, reading.id)).rating == 5
     # Premise: the book was still open for her, and finishing it is hers to do with her own token.
-    olya_headers = bearer(issue_token(get_settings(), olya))
+    olya_headers = bearer(issue_token(get_settings(), olya, club.id))
     assert (await api.post(url(reading.id), json={"rating": 2}, headers=olya_headers)).status_code == 200
 
 
@@ -321,13 +323,13 @@ async def test_a_stale_copy_of_the_participation_does_not_move_the_finish(maker,
     from server.db.queries.progress import finish_participation
 
     async with maker() as stale, maker() as other:
-        member = await stale.get(Member, await my_member_id(maker))
+        member = await stale.get(User, await my_member_id(maker))
         old = await stale.scalar(select(Participation))  # in the identity map, finished_at None
         assert old.finished_at is None
-        await finish_participation(other, await other.get(Member, member.id), joined.id, 3)
+        await finish_participation(other, await other.get(User, member.id), club.id, joined.id, 3)
         await other.commit()
         stamp = (await mine(maker, joined.id)).finished_at
-        again = await finish_participation(stale, member, joined.id, 4)
+        again = await finish_participation(stale, member, club.id, joined.id, 4)
         await stale.commit()
         assert again.finished_at == stamp
 
@@ -343,11 +345,13 @@ async def test_a_reading_that_does_not_exist_is_not_found(api, me, joined):
 async def test_another_clubs_reading_is_not_found(api, me, maker, club, other_club):
     foreign = await make_reading(maker, other_club.id, (await make_book(maker, other_club.id)).id)
     async with maker() as session:
-        zoe = Member(club_id=other_club.id, tg_user_id=900, first_name="Zoe")
+        zoe = User(tg_user_id=900, first_name="Zoe")
         session.add(zoe)
+        await session.flush()
+        session.add(ClubUser(club_id=other_club.id, user_id=zoe.id))
         await session.commit()
     await join(maker, other_club.id, foreign.id, zoe.id)
-    zoe_headers = bearer(issue_token(get_settings(), zoe))
+    zoe_headers = bearer(issue_token(get_settings(), zoe, other_club.id))
     assert (await api.post(url(foreign.id), json={"rating": 5}, headers=zoe_headers)).status_code == 200
     before = [r.id for r in await rows(maker)]
 
@@ -427,16 +431,21 @@ async def test_no_token_is_refused(api, reading):
     assert (await api.post(url(reading.id), json={})).status_code == 401
 
 
-async def test_a_member_who_left_the_group_cannot_finish(api, me, maker, club, joined, bot_session):
+async def test_a_member_who_left_the_group_can_still_finish(api, me, maker, club, joined, bot_session):
+    """Finishing is the club_users row's right, not the group's: leaving the chat does not
+    block it (what it costs is admin rights, tested in test_membership)."""
     from server.auth import membership
 
     bot_session.chat_member("left", chat_id=club.tg_chat_id, user_id=ME)
     membership.clear_cache()
-    assert (await api.post(url(joined.id), json={"rating": 5}, headers=me)).status_code == 403
-    assert (await mine(maker, joined.id)).finished_at is None
+    assert (await api.post(url(joined.id), json={"rating": 5}, headers=me)).status_code == 200
+    assert (await mine(maker, joined.id)).finished_at is not None
 
 
-async def test_finishing_asks_telegram_only_about_the_caller(api, me, joined, bot_session):
+async def test_finishing_asks_telegram_nothing_beyond_the_session_open(api, me, joined, bot_session):
+    # The `me` fixture's session open asked Telegram once (the is_admin answer); finishing
+    # asks nothing at all.
+    assert bot_session.get_chat_member_calls == 1
     assert (await api.post(url(joined.id), json={"rating": 5}, headers=me)).status_code == 200
     assert bot_session.get_chat_member_calls == 1
 
@@ -451,8 +460,8 @@ async def test_two_finishes_at_once_write_one_final_row(maker, club, me, joined)
 
     async def tap(rating):
         async with maker() as session:
-            member = await session.get(Member, await my_member_id(maker))
-            await finish_participation(session, member, joined.id, rating)
+            member = await session.get(User, await my_member_id(maker))
+            await finish_participation(session, member, club.id, joined.id, rating)
             await asyncio.sleep(0.2)  # hold the transaction open so the other one has to wait
             await session.commit()
 

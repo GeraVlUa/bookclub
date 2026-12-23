@@ -11,17 +11,23 @@ The app gives what the group chat cannot: seeing your own progress next to the p
 everyone reading the same book, and leaving thoughts about a book without spoiling it for
 whoever has not got there yet.
 
-## Status as of 18 December 2026
+## Status as of 22 December 2026
 
-**There is no code yet, and the design is approved.** Brainstorming is done, every screen is
-mocked up, the design doc is written, reviewed and **approved by the owner**, and the
-implementation plan for stages 0–3 is written.
+**The app works end to end through stage 3, on the new onboarding flow.** Backend and frontend
+are implemented and tested: `initData` session, chooser, club creation (gated on
+`is_club_creator`), invite links, club settings, linking a Telegram group, readings, progress,
+notes with the server-side spoiler rule, and covers. Stages 4–7 (announcements in the chat,
+reminders, the shelf/club statistics screens, polish) remain.
 
-Next: execute `docs/superpowers/plans/2026-12-18-bookclub-stages-0-3.md`, task by task, with
-the skill `superpowers:subagent-driven-development` or `superpowers:executing-plans`. Stages
-4–7 get their own plan once stage 3 lands.
+Onboarding, settled 2026-12-22: the bot is standalone — adding it to a group only records the
+install silently, and removing it only marks the installation removed (the club keeps its
+`tg_chat_id` link and announcements pause). Clubs are created in the mini app, members join by
+invite link (`startapp=join_<code>`), and the club is linked later to a group the bot is in.
+Access is the `club_users` row; admin rights come from Telegram `getChatMember` for a linked
+club and from the stored `club_users.role` for an unlinked one. See design doc section 7.3 and
+decisions 25–29.
 
-Two calls the plan expects at stage 0, both recorded here when made:
+Decisions recorded earlier:
 
 - **`fluent.runtime` or gettext for the bot's strings** — **decided: keep `fluent.runtime`**
   (2026-12-18, stage 0). Ukrainian's `one / few / many / other` categories all render correctly,
@@ -57,8 +63,11 @@ directly — it is working HTML, not pictures.
 Each has a reason recorded in the design doc. If one seems worth changing, read the reason
 first, then ask the owner.
 
-1. **Admin rights come from Telegram** (`getChatMember`). There is no separate role system and
-   there will not be one. Promote someone in the group and she is an admin in the app.
+1. **Admin rights come from Telegram** (`getChatMember`) once the club is linked to a group.
+   There is no separate role system for linked clubs and there will not be one: promote someone
+   in the group and she is an admin in the app. An unlinked club has no Telegram source of
+   rights, so `club_users.role == 'admin'` (set on the creator at creation) decides until it is
+   linked.
 2. **Spoiler filtering happens on the server.** Hidden text must never reach the client at all.
    Hiding it in the interface is not filtering.
 3. **Every table carries `club_id`**, even with one club. It is preparation for several.
@@ -69,7 +78,7 @@ first, then ask the owner.
 7. **The app theme is always light**, regardless of the Telegram theme.
 8. **The app is not a reader.** There is no book text; progress is typed by hand.
 9. **English is the default locale, and the locale belongs to the club**, not to the
-   installation or to the phone. Resolution is `members.locale ?? clubs.locale ?? 'en'`. Bot
+   installation or to the phone. Resolution is `club_users.locale ?? clubs.locale ?? 'en'`. Bot
    messages always use the club locale, because a group message is read by everyone.
 10. **Every user-visible string goes through the translation function**, from the first screen
     written. Retrofitting i18n means touching the whole project.
@@ -104,7 +113,7 @@ push more than once because commits piled up locally.
 
 - **Documentation, code, comments and commit messages are in English.**
 - **The product is multilingual, English by default.** English and Ukrainian ship first; the
-  club picks its language when the bot joins the group. Translation files are Fluent `.ftl` in a
+  club picks its language when the club is created in the mini app. Translation files are Fluent `.ftl` in a
   top-level `locales/`, read by the server (`fluent.runtime`) and the app (`@fluent/react`).
   Fluent is there for Ukrainian plural categories, which appear on almost every screen.
   aiogram's own gettext-based i18n is deliberately not used — one format, not two.

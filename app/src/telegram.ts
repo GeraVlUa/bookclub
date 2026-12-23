@@ -5,6 +5,8 @@ const PAPER = "#FDF2F4";
 
 interface TelegramWebApp {
   initData: string;
+  /** Parsed by Telegram on the client; used only for `start_param` (e.g. `join_<code>`). */
+  initDataUnsafe?: { start_param?: string };
   HapticFeedback?: { impactOccurred(style: "light" | "medium" | "heavy" | "rigid" | "soft"): void };
   expand(): void;
   setHeaderColor(color: string): void;
@@ -63,6 +65,11 @@ export function initTelegram(): void {
 /** The raw, signed initData string; the server validates it, the client never parses it. */
 export function getInitData(): string {
   return webApp().initData;
+}
+
+/** The `startapp` payload (`join_<code>`, `reading_<id>`), or "" when the app was opened plainly. */
+export function getStartParam(): string {
+  return webApp().initDataUnsafe?.start_param ?? "";
 }
 
 /**

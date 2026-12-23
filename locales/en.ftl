@@ -11,33 +11,91 @@ start-open-app = Open the app
 
 app-title = Book club
 
-setup-message = Thanks for adding me! Choose the club's language and time zone. Now: { $language }, { $timezone }. An admin can change both later in the app.
-setup-language-en = English
-setup-language-uk = Українська
-setup-suggested = ★ { $label }
-setup-admin-only = Only a group admin can change this.
-setup-admin-needed = I can only set up the club when a group admin adds me. Please ask an admin to remove me and add me again.
-setup-saved = Saved: { $language }, { $timezone }.
-
 session-loading = Loading…
 session-retry = Try again
 session-invalid-title = We could not confirm who you are
-session-invalid-body = Close the app and open it again from the club's chat in Telegram.
-session-left-title = This app is for club members
-session-left-body = You are not in the club's group chat right now. If you left or were removed, ask an admin to add you back, then open the app again.
-session-no-club-title = The club is not set up yet
-session-no-club-body = The bot has not been added to the club's group chat yet. An admin needs to add it there. Then try again.
+session-invalid-body = Close the app and open it again from Telegram.
 session-failed-title = Something went wrong
 session-failed-body = We could not reach the club. Check your connection and try again.
+
+session-outside-title = Open this from Telegram
+session-outside-body = This page only works inside Telegram. Open the bot and start the app from there.
+
+language-en = English
+language-uk = Українська
+
+chooser-title = Choose a club
+chooser-empty-title = No clubs yet
+chooser-empty-body = Open an invite link from a club admin to join a club.
+chooser-empty-body-create = Open an invite link from a club admin, or create your own club below.
+chooser-create = Create a club
+chooser-create-hint = Start a new club and invite members with a link
+chooser-join-error = That invite link is not valid or has expired.
+
+club-create-title = New club
+club-create-back = Back
+club-create-name = Club name
+club-create-name-placeholder = Book club
+club-create-language = Language
+club-create-timezone = Time zone
+club-create-timezone-hint = IANA name, for example Europe/Kyiv
+club-create-submit = Create club
+club-create-submitting = Creating…
+club-create-error-forbidden = You cannot create clubs.
+club-create-error-invalid = Check the name and time zone and try again.
+club-create-error-generic = Could not create the club. Check your connection and try again.
 
 more-title = More
 more-admin-label = for admins
 more-admin-badge = only for you
 more-new-reading = New reading
 more-new-reading-hint = add a book and set the dates
+more-club-settings = Club settings
+more-club-settings-hint = invite link, group, language and time zone
 
-session-outside-title = Open this from Telegram
-session-outside-body = This page only works inside Telegram. Open the club's chat and start the app from there.
+club-settings-title = Club settings
+club-settings-back = Back
+club-settings-loading = Loading…
+club-settings-load-failed = Could not load the club settings. Check your connection and try again.
+club-settings-details = club details
+club-settings-name = Club name
+club-settings-language = Language
+club-settings-timezone = Time zone
+club-settings-save = Save changes
+club-settings-saving = Saving…
+club-settings-saved = Saved
+club-settings-save-invalid = Check the name and time zone and try again.
+club-settings-save-forbidden = You no longer have admin rights for this club.
+club-settings-save-generic = Could not save. Check your connection and try again.
+club-settings-invite = invite members
+club-settings-invite-link = Invite link
+club-settings-invite-hint = Anyone with this link can join the club.
+club-settings-invite-copy = Copy link
+club-settings-invite-copied = Copied
+club-settings-invite-copy-failed = Could not copy. Select the link and copy it yourself.
+club-settings-invite-code-only = The link is not available right now. Share this invite code: { $code }
+club-settings-group = Telegram group
+club-settings-group-linked = Linked to “{ $title }”
+club-settings-group-linked-missing-title = Linked to a group, but the bot is not in it right now.
+club-settings-group-removed = The bot is not in the linked group right now. Add it back to resume announcements.
+club-settings-group-unlinked = No group linked yet. Link a group the bot is in to post announcements there.
+club-settings-group-link = Link a group
+club-settings-group-unlink = Unlink group
+club-settings-group-unlinking = Unlinking…
+club-settings-group-link-failed = Could not update the group link. Try again.
+club-settings-group-link-forbidden = You do not administer that group in Telegram.
+club-settings-group-link-missing = The bot is not in that group anymore. Add it to the group and try again.
+club-settings-group-link-taken = That group is already linked to another club.
+
+link-group-title = Link a group
+link-group-back = Back
+link-group-loading = Loading…
+link-group-load-failed = Could not load your groups. Check your connection and try again.
+link-group-empty-title = No groups to link
+link-group-empty-body = Add the bot to a Telegram group where you are an admin, then come back here.
+link-group-refresh = Refresh
+link-group-choose-hint = Choose a group you administer and where the bot has been added.
+link-group-linking = Linking…
 
 reading-announcement-title = 📖 New reading: { $title }
 reading-announcement-author = by { $author }

@@ -15,33 +15,91 @@ start-open-app = Відкрити застосунок
 
 app-title = Книжковий клуб
 
-setup-message = Дякуємо, що додали мене! Оберіть мову і часовий пояс клубу. Зараз: { $language }, { $timezone }. Адміністратор зможе змінити обидва пізніше в застосунку.
-setup-language-en = English
-setup-language-uk = Українська
-setup-suggested = ★ { $label }
-setup-admin-only = Це може змінити лише адміністратор групи.
-setup-admin-needed = Налаштувати клуб можна, лише якщо мене додає адміністратор групи. Попросіть адміністратора прибрати мене і додати знову.
-setup-saved = Збережено: { $language }, { $timezone }.
-
 session-loading = Завантаження…
 session-retry = Спробувати ще раз
 session-invalid-title = Не вдалося підтвердити, хто ви
-session-invalid-body = Закрийте застосунок і відкрийте його знову з чату клубу в Telegram.
-session-left-title = Цей застосунок для учасниць клубу
-session-left-body = Зараз вас немає в груповому чаті клубу. Якщо ви вийшли або вас видалили, попросіть адміністраторку додати вас назад і відкрийте застосунок знову.
-session-no-club-title = Клуб ще не налаштовано
-session-no-club-body = Бота ще не додано до групового чату клубу. Адміністраторка має додати його туди. Потім спробуйте ще раз.
+session-invalid-body = Закрийте застосунок і відкрийте його знову з Telegram.
 session-failed-title = Щось пішло не так
 session-failed-body = Не вдалося зв'язатися з клубом. Перевірте з'єднання і спробуйте ще раз.
+
+session-outside-title = Відкрийте це з Telegram
+session-outside-body = Ця сторінка працює лише всередині Telegram. Відкрийте бота і запустіть застосунок звідти.
+
+language-en = English
+language-uk = Українська
+
+chooser-title = Обери клуб
+chooser-empty-title = Ще немає клубів
+chooser-empty-body = Відкрий посилання-запрошення від адміністраторки клубу, щоб долучитися до клубу.
+chooser-empty-body-create = Відкрий посилання-запрошення від адміністраторки клубу або створи власний клуб нижче.
+chooser-create = Створити клуб
+chooser-create-hint = Почати новий клуб і запрошувати учасниць посиланням
+chooser-join-error = Це посилання-запрошення недійсне або вже застаріле.
+
+club-create-title = Новий клуб
+club-create-back = Назад
+club-create-name = Назва клубу
+club-create-name-placeholder = Книжковий клуб
+club-create-language = Мова
+club-create-timezone = Часовий пояс
+club-create-timezone-hint = Назва IANA, наприклад Europe/Kyiv
+club-create-submit = Створити клуб
+club-create-submitting = Створюємо…
+club-create-error-forbidden = Ти не можеш створювати клуби.
+club-create-error-invalid = Перевір назву і часовий пояс та спробуй ще раз.
+club-create-error-generic = Не вдалося створити клуб. Перевір з'єднання і спробуй ще раз.
 
 more-title = Ще
 more-admin-label = адміністраторкам
 more-admin-badge = тільки для вас
 more-new-reading = Нове читання
 more-new-reading-hint = додати книжку й призначити дати
+more-club-settings = Налаштування клубу
+more-club-settings-hint = посилання-запрошення, група, мова і часовий пояс
 
-session-outside-title = Відкрийте це з Telegram
-session-outside-body = Ця сторінка працює лише всередині Telegram. Відкрийте чат клубу і запустіть застосунок звідти.
+club-settings-title = Налаштування клубу
+club-settings-back = Назад
+club-settings-loading = Завантаження…
+club-settings-load-failed = Не вдалося завантажити налаштування клубу. Перевір з'єднання і спробуй ще раз.
+club-settings-details = дані клубу
+club-settings-name = Назва клубу
+club-settings-language = Мова
+club-settings-timezone = Часовий пояс
+club-settings-save = Зберегти зміни
+club-settings-saving = Зберігаємо…
+club-settings-saved = Збережено
+club-settings-save-invalid = Перевір назву і часовий пояс та спробуй ще раз.
+club-settings-save-forbidden = У тебе більше немає прав адміністраторки цього клубу.
+club-settings-save-generic = Не вдалося зберегти. Перевір з'єднання і спробуй ще раз.
+club-settings-invite = запросити учасниць
+club-settings-invite-link = Посилання-запрошення
+club-settings-invite-hint = Будь-хто з цим посиланням може долучитися до клубу.
+club-settings-invite-copy = Скопіювати посилання
+club-settings-invite-copied = Скопійовано
+club-settings-invite-copy-failed = Не вдалося скопіювати. Виділи посилання і скопіюй його самостійно.
+club-settings-invite-code-only = Посилання зараз недоступне. Поділись цим кодом-запрошенням: { $code }
+club-settings-group = Група в Telegram
+club-settings-group-linked = Прив'язано до «{ $title }»
+club-settings-group-linked-missing-title = Прив'язано до групи, але бота зараз у ній немає.
+club-settings-group-removed = Бота зараз немає в прив'язаній групі. Додай його назад, щоб відновити анонси.
+club-settings-group-unlinked = Групу ще не прив'язано. Прив'яжи групу, де є бот, щоб публікувати там анонси.
+club-settings-group-link = Прив'язати групу
+club-settings-group-unlink = Відв'язати групу
+club-settings-group-unlinking = Відв'язуємо…
+club-settings-group-link-failed = Не вдалося оновити прив'язку групи. Спробуй ще раз.
+club-settings-group-link-forbidden = Ти не адмініструєш цю групу в Telegram.
+club-settings-group-link-missing = Бота більше немає в цій групі. Додай його до групи і спробуй ще раз.
+club-settings-group-link-taken = Ця група вже прив'язана до іншого клубу.
+
+link-group-title = Прив'язати групу
+link-group-back = Назад
+link-group-loading = Завантаження…
+link-group-load-failed = Не вдалося завантажити твої групи. Перевір з'єднання і спробуй ще раз.
+link-group-empty-title = Немає груп для прив'язки
+link-group-empty-body = Додай бота до групи в Telegram, де ти адміністраторка, а потім повернися сюди.
+link-group-refresh = Оновити
+link-group-choose-hint = Обери групу, яку ти адмініструєш і до якої додано бота.
+link-group-linking = Прив'язуємо…
 
 reading-announcement-title = 📖 Нове читання: { $title }
 reading-announcement-author = автор: { $author }

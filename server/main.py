@@ -116,9 +116,9 @@ def register_front_end(app: FastAPI) -> None:
     async def spa(path: str, request: Request) -> FileResponse:
         index = get_settings().static_dir / "index.html"
         if (
-            request.method not in ("GET", "HEAD")
-            or path.startswith(SERVER_PREFIXES)
-            or not index.is_file()
+                request.method not in ("GET", "HEAD")
+                or path.startswith(SERVER_PREFIXES)
+                or not index.is_file()
         ):
             raise HTTPException(status_code=404)
         # Client-side routes must survive a reload, and a stale shell would point at
@@ -138,7 +138,6 @@ def create_app() -> FastAPI:
         if request.url.path.rstrip("/") in DOC_PATHS and get_settings().env != "development":
             return JSONResponse({"detail": "Not Found"}, status_code=404)
         return await call_next(request)
-
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):

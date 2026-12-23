@@ -64,7 +64,8 @@ function renderReading(readings: ReturnType<typeof reading>[], locale = "en") {
   state.home = { readings };
   const value: SessionValue = {
     status: "ready",
-    member: { id: 7, first_name: "Наталя", username: null, photo_url: null },
+    user: { id: 7, first_name: "Наталя", username: null, photo_url: null },
+    club: { id: 1, title: "Gossip Club", locale, timezone: "Europe/Kyiv", tg_chat_id: null },
     isAdmin: false,
     locale,
     timezone: "Europe/Kyiv",
@@ -364,7 +365,7 @@ it("fetches the cover through the API client when the book has one", async () =>
   renderReading([reading({ book: { has_cover: true } })]);
   await screen.findByRole("heading", { name: "Двір розколотої гармонії" });
   await waitFor(() =>
-    expect(get).toHaveBeenCalledWith("/api/covers/{book_id}", expect.objectContaining({ params: { path: { book_id: 5 } } })),
+    expect(get).toHaveBeenCalledWith("/api/books/{book_id}/cover", expect.objectContaining({ params: { path: { book_id: 5 } } })),
   );
   expect(await screen.findByRole("img", { name: "Двір розколотої гармонії" })).toHaveAttribute("src", "blob:fake");
 });

@@ -28,8 +28,9 @@ it("sends a Bearer token once one is set, and stops after it is cleared", async 
   expect(await sentAuthorization(stubFetch())).toBeNull();
 });
 
-// A session that dies after it opened: the token lasts six hours, membership is re-checked
-// on every request. The client reports it once; whoever owns the session decides what to show.
+// A session that dies after it opened: the token lasts six hours, and the membership behind it
+// is re-checked on every request (a removed membership answers 401). The client reports it once;
+// whoever owns the session decides what to show.
 function answering(status: number) {
   return vi.fn(async (_request: Request) => new Response("{}", { status }));
 }
@@ -50,33 +51,22 @@ describe("a session that is lost after it opened", () => {
     expect(lost).toHaveBeenCalledExactlyOnceWith(401);
   });
 
-  it("does not report a single 403: Telegram being unreachable also answers 403 for a working member", async () => {
+  it("never reports a 403: it means 'not allowed' (not an admin, not an admin of that group)", async () => {
     await api.get("/api/home", { fetch: answering(403) });
+    await api.get("/api/home", { fetch: answering(403) });
+    await api.post("/api/admin/readings", { body: {} as never, fetch: answering(403) });
     expect(lost).not.toHaveBeenCalled();
   });
 
-  it("reports a second 403 in a row", async () => {
-    await api.get("/api/home", { fetch: answering(403) });
-    await api.get("/api/home", { fetch: answering(403) });
-    expect(lost).toHaveBeenCalledExactlyOnceWith(403);
-  });
-
-  it("forgets a lone 403 once anything succeeds", async () => {
-    await api.get("/api/home", { fetch: answering(403) });
-    await api.get("/api/home", { fetch: answering(200) });
-    await api.get("/api/home", { fetch: answering(403) });
-    expect(lost).not.toHaveBeenCalled();
-  });
-
-  it("never reports a 403 from an admin endpoint: that can mean only 'not an admin'", async () => {
-    for (let i = 0; i < 3; i++) await api.post("/api/admin/readings", { body: {} as never, fetch: answering(403) });
-    expect(lost).not.toHaveBeenCalled();
-  });
-
-  it("never reports the answer to the session-opening request itself", async () => {
-    await api.post("/api/session", { body: { init_data: "x" }, fetch: answering(401) });
-    await api.post("/api/session", { body: { init_data: "x" }, fetch: answering(403) });
-    await api.post("/api/session", { body: { init_data: "x" }, fetch: answering(403) });
+  it("never reports the answer to a session-opening request itself", async () => {
+    for (const [method, path, body] of [
+      ["post", "/api/session", { init_data: "x" }],
+      ["post", "/api/session/club", { init_data: "x", club_id: 1 }],
+      ["post", "/api/clubs", { init_data: "x", title: "t", locale: "en", timezone: "UTC" }],
+      ["post", "/api/clubs/join", { init_data: "x", code: "c" }],
+    ] as const) {
+      await api[method](path, { body: body as never, fetch: answering(401) });
+    }
     expect(lost).not.toHaveBeenCalled();
   });
 

@@ -253,11 +253,11 @@ function JoinedCard({ item, first, onLog }: { item: HomeReading; first: boolean;
 
 function Readers({ item }: { item: HomeReading }) {
   const t = useT();
-  const { member } = useSession();
+  const { user } = useSession()
   const [all, setAll] = useState(false);
 
   const rows = [
-    { key: -1, name: t("reading-you"), progress: item.my_progress, mine: true, photo: null as string | null, id: member?.id ?? 0 },
+    { key: -1, name: t("reading-you"), progress: item.my_progress, mine: true, photo: null as string | null, id: user?.id ?? 0 },
     ...item.others.map((o) => ({ key: o.id, name: o.first_name, progress: o.progress, mine: false, photo: o.photo_url, id: o.id })),
   ].sort((a, b) => (b.progress ? pctOf(b.progress) : -1) - (a.progress ? pctOf(a.progress) : -1));
   const shown = all ? rows : rows.filter((r, i) => i < ROWS_SHOWN || r.mine);

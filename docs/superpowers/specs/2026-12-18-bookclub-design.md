@@ -66,7 +66,7 @@ do not run ahead of you. That is the main reason to open the app rather than the
 
 | Constraint | Consequence for the design |
 |---|---|
-| **The club lives in an ordinary group (supergroup)**, not a channel. Confirmed by the owner. | `getChatMember` reliably returns a status for any member, not only for admins — the authorization in 7.3 works for everyone. One `tg_chat_id`, not two. The bot must be a group admin to post announcements. |
+| **The club lives in an ordinary group (supergroup)**, not a channel. Confirmed by the owner. | A club can be linked to a group later, from the app; the bot must be an admin there to post announcements. For a linked club, `getChatMember` answers admin rights (section 7.3). Opening the app does not require group membership — access is the `club_users` row. One `tg_chat_id`, not two. |
 | The bot **cannot enumerate group members**. `getChatMember` only checks one specific user. | There is no member list out of the box. A member materializes in the database the first time she opens the app. "30 members" in the statistics means "30 who have opened it at least once". |
 | `web_app` buttons (`InlineKeyboardButton.web_app`, `KeyboardButton.web_app`) work **only in a private chat** with the bot. | The group announcement cannot carry an "Open app" button of that type. We use a plain `url` button pointing at the **direct link**: `https://t.me/<bot>/<app>?startapp=reading_<id>`. Those links open from anywhere, and `startapp` (up to 512 characters) carries which reading to open. |
 | `initData` is signed by Telegram and validated server-side with the bot secret. | Identity cannot be forged. This is the foundation of authorization — there will be no login of our own at all. |
@@ -76,9 +76,9 @@ do not run ahead of you. That is the main reason to open the app rather than the
 
 ### 5.2 Other
 
-- **The app is multilingual, English by default.** The locale is picked per club when the bot
-  is added to the group. English and Ukrainian ship first; a third language is a file, not a
-  project. See 7.9. (Documentation and code are English either way — see the repo's
+- **The app is multilingual, English by default.** The locale is picked per club when the club
+  is created in the mini app. English and Ukrainian ship first; a third language is a file, not
+  a project. See 7.9. (Documentation and code are English either way — see the repo's
   `CLAUDE.md`.)
 - **The scale is tiny:** ~30 people, a couple of readings at a time, dozens of books a year.
   That rules out anything whose purpose is to optimize load.
@@ -175,27 +175,37 @@ is the single concession to the future: adding a second club later becomes confi
 rather than a rewrite. Everything else is written for one club.
 
 ```sql
-clubs          (id, tg_chat_id, title, locale, timezone, created_at)
-                -- locale: 'en' by default, chosen when the bot joins the group
-                -- timezone: IANA name, used to render discussion times
-members        (id, club_id, tg_user_id, first_name, username, photo_url,
-                locale, dm_allowed, first_seen_at, last_seen_at)
+clubs          (id, tg_chat_id, title, invite_code, locale, timezone, created_at)
+                -- tg_chat_id: null until an admin links a group; unique: one chat ↔ one club
+                -- invite_code: bearer capability behind startapp=join_<code>, unique
+                -- locale: 'en' by default, chosen when the club is created
+                -- timezone: IANA name, chosen when the club is created
+users          (id, tg_user_id, first_name, username, photo_url, role,
+                is_club_creator, created_at)
+                -- global per Telegram account, not per club
+                -- is_club_creator: gate on POST /api/clubs, default true (revoke per user)
+club_users     (club_id, user_id, role, locale, dm_allowed, first_seen_at, last_seen_at)
+                -- access to a club is this row (invite link or creation); group membership
+                --   is not required
                 -- locale: null means "follow the club"
-
-                unique (club_id, tg_user_id)
+                -- role: 'admin' decides rights only for a club with no linked group; for a
+                --   linked club Telegram getChatMember decides
+chat_installations (id, tg_chat_id, title, installed_at, removed_at)
+                -- the bot's presence registry; no club_id (the link lives on clubs)
+                -- removed_at keeps the row so re-adding is silent and the club link stays
 books          (id, club_id, title, author, pages, cover_mime, cover_bytes,
                 added_by, created_at)
 readings       (id, club_id, book_id, group_label, starts_on, ends_on,
                 discussion_at, status, announce_message_id, created_by, created_at)
-participations (id, reading_id, member_id, joined_at, finished_at, rating)
-progress       (id, participation_id, pct, raw_value, raw_unit, created_at)
+participations (id, club_id, reading_id, user_id, joined_at, finished_at, rating)
+progress       (id, club_id, participation_id, pct, raw_value, raw_unit, created_at)
                 -- append-only; pct numeric(5,2) — canonical position 0..100
                 -- raw_unit: page | percent | minutes (what the person actually typed)
-notes          (id, participation_id, pct, body, is_private, created_at)
-attendance     (club_id, reading_id, member_id, state, attended)
+notes          (id, club_id, participation_id, pct, body, is_private, created_at)
+attendance     (club_id, reading_id, user_id, state, attended)
                 -- state: going | maybe | no (said in advance)
                 -- attended: boolean, set by an admin after the discussion
-wishes         (club_id, member_id, book_id, created_at)   -- the "Want to read" shelf filter
+wishes         (club_id, user_id, book_id, created_at)   -- the "Want to read" shelf filter
 ```
 
 Decisions inside the schema:
@@ -212,7 +222,7 @@ Decisions inside the schema:
   The hedge costs two columns.
 - **Covers live in Postgres (`bytea`)**, not in S3/R2. Dozens of images a year is megabytes.
   Separate storage adds a dependency that can fail quietly and buys nothing here. Served from
-  `GET /api/covers/:bookId` with a long `Cache-Control`; resized to ~800px on upload.
+  `GET /api/books/:bookId/cover` with a long `Cache-Control`; resized to ~800px on upload.
 - **`group_label` is plain text** ("Group A", "The slower readers"). Two parallel readings are
   two rows in `readings` with different labels. No group tables: a 30-person club does not
   need subgroup membership, the label exists only to tell the readings apart in the interface.
@@ -227,18 +237,34 @@ Decisions inside the schema:
 
 ### 7.3 Access control
 
-There are no roles in the database at all. Admin status comes from Telegram:
+Access to a club is the **`club_users` row**. A club is created in the mini app (gated on
+`users.is_club_creator`, default true) or joined by an invite code — a bearer capability behind
+`startapp=join_<code>`. Telegram group membership is not required to open the app. The bot in a
+group is a separate thing: it is where announcements go, and the club is linked to it later.
 
-1. The front end sends `initData` to `POST /api/session`.
-2. The server validates the signature with the bot secret and extracts `tg_user_id`.
-3. `getChatMember(club.tg_chat_id, tg_user_id)` → status. `administrator` or `creator` means
-   admin.
-4. The result is cached for 5 minutes, then checked again.
-5. Status `left` or `kicked` means no access.
+1. The front end sends `initData` to `POST /api/session` and gets the chooser: the user, the
+   clubs she has a `club_users` row for, and whether she may create one. Pure database work — no
+   Telegram call — so the chooser renders even when Telegram is unreachable.
+2. `POST /api/session/club` checks the `club_users` row and issues a club-scoped JWT.
+3. **Admin rights** are answered by `is_admin_of`:
+   - **Linked club** (`clubs.tg_chat_id` set): `getChatMember(club.tg_chat_id, tg_user_id)`;
+     `administrator` or `creator` means admin, cached for 5 minutes. Promote someone in
+     Telegram and she is an admin in the app; demote her and it is gone within the cache window.
+   - **Unlinked club** (no `tg_chat_id`): there is no Telegram source of rights, so the stored
+     `club_users.role == 'admin'` decides. The creator gets `'admin'` at creation.
+4. Every admin endpoint performs this check itself and never trusts the front end.
 
-The consequences suit us: promote someone in Telegram and she is an admin in the app
-immediately; remove her from the group and access is gone. No user management. Every admin
-endpoint performs this check itself and never trusts the front end.
+**Linking a club to a group** is an admin act on both sides: the caller must administer the
+current club, the bot must be present in the target chat (an active `chat_installations` row),
+the chat must not already be linked to another club (unique `clubs.tg_chat_id`), and the caller
+must administer that chat too (asked of Telegram). A mini app cannot enumerate a person's
+Telegram chats, so the linkable list is the bot's active installations filtered by Telegram's
+admin answer for the caller.
+
+**The bot in groups** is silent: adding it records (or reactivates) a `chat_installations` row —
+no message, no club, no language question. Removing it sets `removed_at`; the club's link and
+the row stay, announcements pause, and re-adding is silent and instant. Announcements refuse
+cleanly with `NotLinkedError` when the club has no linked group.
 
 ### 7.4 The spoiler rule
 
@@ -256,7 +282,14 @@ DevTools cannot reveal a spoiler.
 ### 7.5 API
 
 ```
-POST   /api/session                      initData → profile + is_admin
+POST   /api/session                      initData → chooser: user, clubs, can_create
+POST   /api/session/club                 initData + club_id → club-scoped session JWT
+POST   /api/clubs                        create a club (gated on is_club_creator)
+POST   /api/clubs/join                   join by invite code (idempotent)
+GET    /api/clubs/linkable-chats         active installations the caller administers
+GET    /api/clubs/current                admin view: settings, invite link, linked group
+PATCH  /api/clubs/current                change title, locale, timezone
+PATCH  /api/clubs/current/link           link a group, or unlink with null
 GET    /api/home                         active readings, my progress, everyone else's
 POST   /api/readings/:id/join            join a reading
 POST   /api/readings/:id/progress        { value, unit }  → pct
@@ -266,7 +299,7 @@ POST   /api/readings/:id/notes           { page, body, is_private }
 POST   /api/readings/:id/attendance      { state }
 GET    /api/shelf?year=                  shelf + statistics
 GET    /api/club                         next discussion, book ranking for the year
-GET    /api/covers/:bookId               cover image
+GET    /api/books/:bookId/cover          cover image (session-gated, club-scoped)
 POST   /api/admin/books                  multipart, cover upload
 POST   /api/admin/readings               create a reading
 PATCH  /api/admin/readings/:id           fix the date, window or label
@@ -288,19 +321,21 @@ The bot is deliberately dumb. It does four things:
 1. **`/start` and `/help`** in a private chat — a greeting or help text with a button that opens
    the app. The bot's persistent menu button (`MenuButtonWebApp`) opens the same app, and its
    command menu includes only `/start` and `/help`; group chats keep no command menu.
-2. **Added to a group** — if whoever added it is an admin, register the club (`tg_chat_id`) and
-   post the setup message: a language picker and a timezone prompt. Until the language is
-   chosen the club runs in English. An admin can change both later from the admin section.
+2. **Added to or removed from a group** — silent install registry only. Adding records the chat
+   in `chat_installations` (no message, no club, no language question). Removing marks it removed
+   but keeps the row and any club link, so announcements pause and re-adding is silent and
+   instant. Clubs are created in the mini app, not here.
 3. **Announce a reading.** An admin taps "Announce" in the app → the bot posts a picture to the
-   group (the cover on a branded background) with text and two buttons: a `url` button to
+   linked group (the cover on a branded background) with text and two buttons: a `url` button to
    `t.me/<bot>/<app>?startapp=reading_<id>`, and a callback button "Читаю 💋" that joins the
-   reading straight from the chat and updates the counter in the caption.
+   reading straight from the chat and updates the counter in the caption. A club with no linked
+   group refuses with `NotLinkedError`.
 4. **Reminders.** APScheduler in the same process: a message to the group a day before the
    discussion and a day before the reading window closes.
 
    The "Нагадати" button next to the discussion (the Club tab) works like this: on first tap it
    calls `requestWriteAccess`, and Telegram shows its standard prompt for permission to write
-   in private. If she agrees → `members.dm_allowed = true`, and the bot sends her a personal
+   in private. If she agrees → `club_users.dm_allowed = true`, and the bot sends her a personal
    reminder an hour before the discussion. If she declines → the button honestly goes quiet
    with the caption "only in the club chat". For 30 people a personal broadcast is 30 messages
    once per round, so it needs no infrastructure of its own.
@@ -360,15 +395,16 @@ off `participation_id` rather than off the book, and it is deliberate.
 
 ### 7.9 Languages
 
-English is the default. The language is a property of the **club**, chosen when the bot is added
-to the group, not a property of the installation. English and Ukrainian ship first.
+English is the default. The language is a property of the **club**, chosen when the club is
+created in the mini app, not a property of the installation. English and Ukrainian ship first.
 
-**How the locale is resolved.** `members.locale ?? clubs.locale ?? 'en'`. The club's choice wins
-by default, and a member can override it for herself in settings. Telegram's own
-`language_code` is used only as a hint to preselect the right option in the setup picker — it
-never silently overrides anything. The reason: a club shares one chat and one set of
-announcements, so two members seeing different wording with no explanation is more confusing
-than useful. The override exists for the person who genuinely wants it, and she has to ask.
+**How the locale is resolved.** `club_users.locale ?? clubs.locale ?? 'en'`. The club's choice
+wins by default, and a member can override it for herself in settings. Telegram's own
+`language_code` (or the phone's language before the session is known) is used only as a hint to
+preselect the right option when creating a club — it never silently overrides anything. The
+reason: a club shares one chat and one set of announcements, so two members seeing different
+wording with no explanation is more confusing than useful. The override exists for the person
+who genuinely wants it, and she has to ask.
 
 **Bot messages follow the club locale, always**, even for a member who overrode her own. A
 message in the group is read by everyone, so it can only be in one language, and that language
@@ -424,10 +460,11 @@ with only English present. Nothing useful yet, but the whole pipe works from Tel
 database.
 *Done when: tapping the button in the bot opens an empty app showing my name.*
 
-**Stage 1. Authorization and rights.** `initData` validation, member upsert, `getChatMember`,
-the cache, the admin block rendering selectively. Also the club setup flow: language and
-timezone picker when the bot joins a group. *Done when: the admin block is visible on an
-admin's phone and absent on anyone else's.*
+**Stage 1. Authorization and rights.** `initData` validation, user upsert, the chooser, club
+creation gated on `is_club_creator`, invite links, group linking, and admin rights from Telegram
+(linked club) or the stored role (unlinked club), cached for 5 minutes. The admin block renders
+selectively. *Done when: the admin block is visible on an admin's phone and absent on anyone
+else's, and a member joins a club from an invite link.*
 
 **Stage 2. Books and readings (admin).** The "new reading" form: cover (gallery / camera /
 link), book fields, reading window, discussion date, group label. Storing and serving covers.
@@ -439,9 +476,10 @@ club's whole pre-app history gets loaded in.
 everyone else's. The pace tick. Parallel readings. *Done when: two people can see each other's
 progress. From this point the app is already usable.*
 
-**Stage 4. Announcements in the chat.** Generating the announcement image, publishing it, the
-"Читаю 💋" button straight from the chat, the counter in the caption, `startapp` links.
-*Done when: an announcement is in the group and someone joined without opening the app.*
+**Stage 4. Announcements in the chat.** Generating the announcement image, publishing it to the
+club's linked group, the "Читаю 💋" button straight from the chat, the counter in the caption,
+`startapp` links. *Done when: an announcement is in the group and someone joined without opening
+the app.*
 
 **Stage 5. Thoughts with spoiler protection.** Page-anchored notes, server-side filtering, the
 placeholder, private notes. *Done when: a note from page 300 is invisible to someone on page
@@ -535,6 +573,24 @@ Listed so they can be argued with while reading:
 24. **No deadline, the stage order stays.** If a January round is meant to run in the app, say
     so: the first reading then gets entered directly in the database by hand, the stage 2 admin
     form moves later, and usefulness arrives a week or two sooner.
+
+### Onboarding, added 2026-12-22
+
+25. **The bot is standalone; clubs are created in the mini app.** Adding the bot to a group is a
+    silent install record only — no message, no club, no language question. A club starts from
+    the app, and its group is linked later by an admin. Re-adding a removed bot is silent, and
+    a club's link survives the removal so announcements simply pause.
+26. **Access is the `club_users` row, not Telegram group membership.** Joining is an invite code
+    (a bearer capability behind `startapp=join_<code>`); creating a club is gated on
+    `users.is_club_creator` (default true) and makes the creator its admin.
+27. **Admin rights: Telegram for a linked club, stored role for an unlinked one.** A club with no
+    group has no Telegram source of rights, so `club_users.role == 'admin'` decides there;
+    once linked, `getChatMember` decides again.
+28. **One chat maps to at most one club** (`clubs.tg_chat_id` unique). The mini app cannot
+    enumerate a person's chats, so linkable groups are the bot's active installations filtered
+    by Telegram's admin answer for the caller.
+29. **A club's language and time zone are chosen at creation** in the mini app, not by a bot
+    message when the bot joins a group.
 
 ### The 💋 rating
 

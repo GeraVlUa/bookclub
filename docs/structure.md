@@ -20,33 +20,37 @@ bookclub/
 ├── server/                     Python: FastAPI + aiogram + APScheduler, one ASGI app
 │   ├── main.py                 the app, routes in order, lifespan, static mount
 │   ├── config.py               settings from the environment
-│   ├── i18n.py                 Fluent bundles, member → club → en
+│   ├── i18n.py                 Fluent bundles, club_users → club → en
 │   ├── schemas/                Pydantic — the source of the OpenAPI schema
 │   │   ├── reading.py
-│   │   ├── note.py
-│   │   └── member.py
+│   │   ├── progress.py
+│   │   ├── participation.py
+│   │   ├── book.py
+│   │   └── user.py
 │   ├── auth/
 │   │   ├── init_data.py        signature validation          ← needs a test
-│   │   ├── membership.py       get_chat_member + 5 min cache
+│   │   ├── membership.py       club_users access + is_admin_of (Telegram or stored role)
 │   │   └── dev_user.py         fake user, development only   ← needs a test
 │   ├── api/
-│   │   ├── session.py          initData → JWT
+│   │   ├── session.py          initData → chooser; club-scoped JWT
+│   │   ├── clubs.py            create, join by invite, settings, link/unlink group
 │   │   ├── readings.py         join, progress, finish
 │   │   ├── notes.py            the spoiler filter            ← needs a test
-│   │   ├── shelf.py
-│   │   ├── covers.py
+│   │   ├── home.py             active readings + progress
+│   │   ├── books.py            books and covers (GET /api/books/{id}/cover)
 │   │   └── admin/              books, readings, announce, attended, stats
 │   ├── bot/
 │   │   ├── bot.py              Bot and Dispatcher instances
 │   │   ├── webhook.py          FastAPI route → dispatcher.feed_update
-│   │   ├── setup.py            added to group → language and timezone
-│   │   ├── announce.py         renders the image, posts it
+│   │   ├── handlers.py         /start, /help in private chat
+│   │   ├── setup.py            silent group install/remove registry
+│   │   ├── announce.py         renders the image, posts it; NotLinkedError
 │   │   └── callbacks.py        the join button in the chat
 │   ├── db/
 │   │   ├── models.py           SQLAlchemy
 │   │   ├── session.py
 │   │   ├── migrations/         Alembic
-│   │   └── queries/            readings.py, progress.py, notes.py, stats.py
+│   │   └── queries/            clubs.py, installations.py, users.py, readings.py, progress.py
 │   └── cron/reminders.py       APScheduler jobs
 │
 └── app/                        TypeScript: React + Vite, its own package.json
@@ -54,14 +58,16 @@ bookclub/
     ├── vite.config.ts
     └── src/
         ├── main.tsx
-        ├── telegram.ts         WebApp wrapper: theme colors, BackButton, haptics
+        ├── telegram.ts         WebApp wrapper: theme colors, BackButton, haptics, start_param
         ├── i18n.ts             the same .ftl files, through @fluent/react
+        ├── session.tsx         chooser → create/join → club-scoped session
         ├── api/
         │   ├── types.ts        GENERATED from OpenAPI — never edit by hand
         │   └── client.ts       typed fetch built on those types
+        ├── onboarding/         Chooser (clubs + create), ClubCreate
         ├── tabs/               Reading, Shelf, Club, Notes, More
-        ├── admin/              rendered only for admins
-        └── ui/                 progress bar with the pace tick, cover, rating
+        ├── admin/              rendered only for admins; ClubSettings, ClubLinkGroup
+        └── ui/                 progress bar with the pace tick, cover, rating, SessionGate
 ```
 
 ## The seam between the two languages

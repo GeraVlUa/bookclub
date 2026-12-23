@@ -38,11 +38,22 @@ def _created_at() -> Mapped[datetime]:
 
 
 class Club(Base):
+    """A book club, created by a user in the mini app.
+
+    A club exists on its own: `tg_chat_id` is null until its admin links it to a group the bot
+    is present in (announcements and admin rights need the link; app access does not).
+    `invite_code` is the bearer capability behind the join link
+    `https://t.me/<bot>/<app>?startapp=join_<invite_code>`.
+    """
+
     __tablename__ = "clubs"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    tg_chat_id: Mapped[int] = mapped_column(BigInteger, unique=True)
+    # Null until the club is linked to a group; one chat maps to at most one club.
+    tg_chat_id: Mapped[int | None] = mapped_column(BigInteger, unique=True)
     title: Mapped[str] = mapped_column(String)
+    # Bearer capability for the invite link; generated on creation, unique per club.
+    invite_code: Mapped[str | None] = mapped_column(String, unique=True)
     locale: Mapped[str] = mapped_column(String, server_default="en")
     # IANA name, used to render discussion times.
     timezone: Mapped[str] = mapped_column(String, server_default="UTC")
@@ -52,9 +63,10 @@ class Club(Base):
 class ChatInstallation(Base):
     """A Telegram group the bot was added to.
 
-    `club_id` is null until a group admin sets the club up in the mini app. The row survives the
-    bot being removed (`removed_at` is set) so that adding it back reconnects the same club and
-    keeps its history.
+    Purely the bot's presence registry: it exists so the mini app can offer "link this club to a
+    group" from the chats the bot is actually in, and so announcements have a target. The link
+    itself lives on `clubs.tg_chat_id`. The row survives the bot being removed (`removed_at` is
+    set) so that adding it back is silent and instant.
     """
 
     __tablename__ = "chat_installations"
@@ -62,7 +74,6 @@ class ChatInstallation(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     tg_chat_id: Mapped[int] = mapped_column(BigInteger, unique=True)
     title: Mapped[str] = mapped_column(String)
-    club_id: Mapped[int | None] = mapped_column(ForeignKey("clubs.id"), unique=True)
     installed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -80,6 +91,9 @@ class User(Base):
     username: Mapped[str | None] = mapped_column(String)
     photo_url: Mapped[str | None] = mapped_column(String)
     role: Mapped[str] = mapped_column(String, server_default='member')
+    # May this user create clubs in the mini app? Defaults to true: the gate exists but is open
+    # to everyone for now; revoke per user by setting this false.
+    is_club_creator: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
     created_at: Mapped[datetime] = _created_at()
 
 
@@ -90,8 +104,10 @@ class ClubUser(Base):
 
     club_id: Mapped[int] = mapped_column(ForeignKey("clubs.id"), primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
-    # Club-scoped role, stored for future use. Authorization still comes from Telegram
-    # `getChatMember`; nothing reads this column to grant or deny access yet.
+    # Club-scoped role. For a club linked to a group, admin rights come from Telegram
+    # `getChatMember` and this column is display-only. For a club with NO linked group there is
+    # no Telegram source of rights, so `role = 'admin'` decides — the only place the stored role
+    # influences auth. The creator gets 'admin' at club creation.
     role: Mapped[str] = mapped_column(String, server_default="member")
     # Null means "follow the club".
     locale: Mapped[str | None] = mapped_column(String)

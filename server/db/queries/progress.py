@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from server.db.models import Book, User, Participation, Progress, Reading
+from server.db.models import Book, ClubUser, User, Participation, Progress, Reading
 from server.db.queries.readings import ReadingNotFound
 from server.progress import to_pct
 
@@ -48,6 +48,7 @@ class Recorded:
 async def _open_participation(
     session: AsyncSession,
     member: User,
+    club_id: int,
     reading_id: int,
     statuses: tuple[str, ...],
     *,
@@ -55,10 +56,11 @@ async def _open_participation(
 ) -> tuple[Reading, Book, Participation]:
     """The member's own participation in a reading whose status is one of `statuses`.
 
-    Scoped to the member's club on the reading, its book and the participation, each on its own.
-    Raises `ReadingNotFound` (another club's reading, or one whose book is another club's, is
-    exactly that), `ReadingClosed` and `NotJoined`, in that order. `lock` takes a row lock on the
-    participation, for a caller that reads it and then decides what to write.
+    Scoped to the caller's club (`club_id` comes from her token, never the request body) on the
+    reading, its book and the participation, each on its own. Raises `ReadingNotFound` (another
+    club's reading, or one whose book is another club's, is exactly that), `ReadingClosed` and
+    `NotJoined`, in that order. `lock` takes a row lock on the participation, for a caller that
+    reads it and then decides what to write.
     """
     found = (
         await session.execute(
@@ -66,8 +68,8 @@ async def _open_participation(
             .join(Book, Book.id == Reading.book_id)
             .where(
                 Reading.id == reading_id,
-                Reading.club_id == member.club_id,
-                Book.club_id == member.club_id,
+                Reading.club_id == club_id,
+                Book.club_id == club_id,
             )
         )
     ).first()
@@ -77,9 +79,9 @@ async def _open_participation(
     if reading.status not in statuses:
         raise ReadingClosed(reading.status)
     query = select(Participation).where(
-        Participation.club_id == member.club_id,
+        Participation.club_id == club_id,
         Participation.reading_id == reading.id,
-        Participation.member_id == member.id,
+        Participation.user_id == member.id,
     )
     if lock:
         # `populate_existing`: a participation already in the session's identity map would be
@@ -94,6 +96,7 @@ async def _open_participation(
 async def record_progress(
     session: AsyncSession,
     member: User,
+    club_id: int,
     reading_id: int,
     value: Decimal,
     unit: Literal["page", "percent", "minutes"],
@@ -113,10 +116,10 @@ async def record_progress(
     instant between the status check and the insert still takes the row.
     """
     reading, book, participation = await _open_participation(
-        session, member, reading_id, RECORDABLE_STATUSES
+        session, member, club_id, reading_id, RECORDABLE_STATUSES
     )
     row = Progress(
-        club_id=member.club_id,
+        club_id=club_id,
         participation_id=participation.id,
         pct=to_pct(value, unit, book),
         raw_value=value,
@@ -128,7 +131,11 @@ async def record_progress(
 
 
 async def finish_participation(
-    session: AsyncSession, member: User, reading_id: int, rating: int | None
+    session: AsyncSession,
+    member: User,
+    club_id: int,
+    reading_id: int,
+    rating: int | None,
 ) -> Participation:
     """Close `member`'s own book in the reading: stamp `finished_at`, keep the rating, and append
     a final 100 % row so that her position and her finish agree.
@@ -149,20 +156,20 @@ async def finish_participation(
     and for an e-book whose last page is not the paperback's.
     """
     _reading, _book, participation = await _open_participation(
-        session, member, reading_id, FINISHABLE_STATUSES, lock=True
+        session, member, club_id, reading_id, FINISHABLE_STATUSES, lock=True
     )
     if participation.finished_at is None:
         participation.finished_at = func.now()
     current = await session.scalar(
         select(Progress.pct)
-        .where(Progress.club_id == member.club_id, Progress.participation_id == participation.id)
+        .where(Progress.club_id == club_id, Progress.participation_id == participation.id)
         .order_by(Progress.created_at.desc(), Progress.id.desc())
         .limit(1)
     )
     if current is None or current < 100:
         session.add(
             Progress(
-                club_id=member.club_id,
+                club_id=club_id,
                 participation_id=participation.id,
                 pct=Decimal("100.00"),
                 raw_value=Decimal(100),
@@ -180,7 +187,7 @@ async def finish_participation(
 async def current_positions_by_reading(
     session: AsyncSession, club_id: int, reading_ids: list[int]
 ) -> dict[int, dict[int, Decimal]]:
-    """`{reading_id: {member_id: latest pct}}` for several readings in one query.
+    """`{reading_id: {user_id: latest pct}}` for several readings in one query.
 
     `DISTINCT ON (participation_id)` with the newest first keeps one row per participation; `id`
     breaks the tie between rows written in one transaction (they share `created_at`). A
@@ -196,28 +203,36 @@ async def current_positions_by_reading(
         .subquery()
     )
     rows = await session.execute(
-        select(Participation.reading_id, Participation.member_id, latest.c.pct)
+        select(Participation.reading_id, Participation.user_id, latest.c.pct)
         .join(latest, latest.c.participation_id == Participation.id)
         .where(Participation.club_id == club_id, Participation.reading_id.in_(reading_ids))
     )
     positions: dict[int, dict[int, Decimal]] = {rid: {} for rid in reading_ids}
-    for reading_id, member_id, pct in rows:
-        positions[reading_id][member_id] = pct
+    for reading_id, user_id, pct in rows:
+        positions[reading_id][user_id] = pct
     return positions
 
 
 async def participants(
     session: AsyncSession, club_id: int, reading_ids: list[int]
 ) -> list[tuple[int, User]]:
-    """`(reading_id, member)` for everyone who joined one of the readings, in join order."""
+    """`(reading_id, member)` for everyone who joined one of the readings, in join order.
+
+    Scoped through `club_users`: a global user who is not a member of this club (her row can
+    exist only if some other club put her in a participation here, which the club stamping
+    forbids) is never listed.
+    """
     if not reading_ids:
         return []
     rows = await session.execute(
         select(Participation.reading_id, User)
-        .join(User, User.id == Participation.member_id)
+        .join(User, User.id == Participation.user_id)
+        .join(
+            ClubUser,
+            (ClubUser.user_id == User.id) & (ClubUser.club_id == club_id),
+        )
         .where(
             Participation.club_id == club_id,
-            User.club_id == club_id,
             Participation.reading_id.in_(reading_ids),
         )
         .order_by(Participation.joined_at, Participation.id)

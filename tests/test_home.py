@@ -11,8 +11,8 @@ from sqlalchemy import event, select
 
 from server.api.session import issue_token
 from server.config import get_settings
-from server.db.models import Book, Club, Member, Participation, Progress, Reading
-from tests.conftest import REQUIRED_ENV, sign_init_data
+from server.db.models import Book, Club, ClubUser, User, Participation, Progress, Reading
+from tests.conftest import REQUIRED_ENV, my_member_id, sign_init_data, sign_in
 
 ME = 43
 OLYA, NINA = 101, 102  # Telegram user ids of two group-mates
@@ -55,20 +55,21 @@ class Caller(dict):
 
 
 @pytest.fixture
-async def me(api, club):
-    """The caller: signed in (so she exists), and her token and member id."""
-    raw = sign_init_data({"id": ME, "first_name": "Ann"}, REQUIRED_ENV["BOT_TOKEN"])
-    r = await api.post("/api/session", json={"init_data": raw})
-    assert r.status_code == 200
-    caller = Caller(bearer(r.json()["token"]))
-    caller.member_id = r.json()["member"]["id"]
+async def me(api, club, maker):
+    """The caller: a member of the club (so she exists), her token and her user id."""
+    headers = await sign_in(api, ME, club=club, maker=maker)
+    caller = Caller(headers)
+    caller.member_id = await my_member_id(maker, ME)
     return caller
 
 
-async def person(maker, club_id: int, tg_user_id: int, first_name: str) -> Member:
+async def person(maker, club_id: int, tg_user_id: int, first_name: str) -> User:
+    """A user who is a member of `club_id`: the global row plus the membership."""
     async with maker() as session:
-        row = Member(club_id=club_id, tg_user_id=tg_user_id, first_name=first_name)
+        row = User(tg_user_id=tg_user_id, first_name=first_name)
         session.add(row)
+        await session.flush()
+        session.add(ClubUser(club_id=club_id, user_id=row.id))
         await session.commit()
         return row
 
@@ -92,10 +93,10 @@ async def reading(maker, club_id: int, book_id: int, label=None, status="active"
         return row
 
 
-async def join(maker, club_id: int, reading_id: int, member_id: int, *positions) -> Participation:
+async def join(maker, club_id: int, reading_id: int, user_id: int, *positions) -> Participation:
     """Join the reading and log positions oldest first, one minute apart."""
     async with maker() as session:
-        part = Participation(club_id=club_id, reading_id=reading_id, member_id=member_id)
+        part = Participation(club_id=club_id, reading_id=reading_id, user_id=user_id)
         session.add(part)
         await session.flush()
         for n, pct in enumerate(positions):
@@ -385,7 +386,7 @@ async def test_a_progress_row_of_another_club_does_not_move_a_position(
 ):
     async with maker() as session:
         part = await session.scalar(
-            select(Participation).where(Participation.member_id == world["nina"].id)
+            select(Participation).where(Participation.user_id == world["nina"].id)
         )
         session.add(
             Progress(
@@ -408,7 +409,7 @@ async def test_the_position_queries_answer_for_one_club_only(maker, club, other_
         # position is filed under the other club too; Ян's is filed under ours, so only the
         # participation's own club_id keeps him out.
         for member, progress_club in ((zed, other_club), (yan, club)):
-            part = Participation(club_id=other_club.id, reading_id=world["a"].id, member_id=member.id)
+            part = Participation(club_id=other_club.id, reading_id=world["a"].id, user_id=member.id)
             session.add(part)
             await session.flush()
             session.add(
@@ -426,7 +427,7 @@ async def test_the_position_queries_answer_for_one_club_only(maker, club, other_
         # Premise: asked as the club they are filed under, the same rows are there.
         assert set((await current_positions_by_reading(session, other_club.id, [a]))[a]) == {zed.id}
         filed = await session.scalars(
-            select(Participation.member_id).where(Participation.club_id == other_club.id)
+            select(Participation.user_id).where(Participation.club_id == other_club.id)
         )
         assert set(filed) == ours
 
@@ -445,23 +446,26 @@ async def test_a_member_who_left_keeps_her_last_position_until_the_round_ends(
     assert shown["pace_pct"] == "40.00"
 
 
-async def test_home_asks_telegram_only_about_the_caller(api, me, world, bot_session):
+async def test_home_asks_telegram_nothing_at_all(api, me, world, bot_session):
     from server.auth import membership
 
     membership.clear_cache()
     before = bot_session.get_chat_member_calls
     await home(api, me)
-    # Exactly one: the caller's own access. Nothing about Оля, Ніна, Боб or anyone else.
-    assert bot_session.get_chat_member_calls - before == 1
+    # Zero: home is pure database work. Access is the club_users row, and the pace counts
+    # participants as they are — nothing about Оля, Ніна, Боб or the caller is asked of Telegram.
+    assert bot_session.get_chat_member_calls - before == 0
 
 
-async def test_a_member_who_left_cannot_call_home_at_all(api, me, club, bot_session):
+async def test_a_member_who_left_can_still_call_home(api, me, club, bot_session):
+    """Home is the club_users row's right, not the group's: leaving the chat does not block
+    it (what it costs is admin rights, tested in test_membership)."""
     assert (await api.get("/api/home", headers=me)).status_code == 200  # premise
     from server.auth import membership
 
     membership.clear_cache()
     bot_session.chat_member("left", chat_id=club.tg_chat_id, user_id=ME)
-    assert (await api.get("/api/home", headers=me)).status_code == 403
+    assert (await api.get("/api/home", headers=me)).status_code == 200
 
 
 async def test_home_needs_a_session(api):
@@ -479,7 +483,7 @@ async def test_queries_and_telegram_calls_do_not_grow_with_the_participants(
     def count(conn, cursor, statement, *rest):
         statements.append(statement)
 
-    await home(api, me)  # warm: the caller's own access answer is cached for five minutes
+    await home(api, me)  # warm: the statement count below is for a loaded screen only
     engine = maker.kw["bind"].sync_engine
     event.listen(engine, "before_cursor_execute", count)
     try:

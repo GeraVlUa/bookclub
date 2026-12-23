@@ -30,8 +30,201 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create Session */
-        post: operations["create_session_api_session_post"];
+        /**
+         * Open Session
+         * @description The chooser: the user, her clubs, and whether she may create one.
+         */
+        post: operations["open_session_api_session_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/session/club": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Select Club
+         * @description Enter a club the caller already belongs to; 403 when she does not.
+         */
+        post: operations["select_club_api_session_club_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/clubs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Club
+         * @description Create a club. Gated on `users.is_club_creator`; the creator enters as its admin.
+         */
+        post: operations["create_club_api_clubs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/clubs/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Join Club
+         * @description Join a club by invite code. Idempotent: joining twice changes only `last_seen_at`.
+         */
+        post: operations["join_club_api_clubs_join_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/clubs/linkable-chats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Linkable Chats
+         * @description Chats the bot is present in AND the caller administers — the linking candidates.
+         *
+         *     A mini app cannot enumerate the user's chats (no such Telegram API exists), so this is
+         *     the closest possible answer: the chats the bot itself knows, filtered by Telegram's own
+         *     admin answer for the caller. Chats already linked to another club are left out.
+         */
+        get: operations["linkable_chats_api_clubs_linkable_chats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/clubs/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Current Club
+         * @description The admin view of the current club: settings, invite code, link status.
+         *
+         *     Admin-only because the invite code is a bearer capability: anyone who sees it can join.
+         */
+        get: operations["get_current_club_api_clubs_current_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Current Club */
+        patch: operations["update_current_club_api_clubs_current_patch"];
+        trace?: never;
+    };
+    "/api/clubs/current/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Link Current Club
+         * @description Link the club to a group (or unlink with null).
+         *
+         *     Linking requires, in order: the bot present and active in that chat, the chat not already
+         *     linked to another club, and the caller an admin of that chat (asked of Telegram). The
+         *     club's own admin rights were checked by `require_admin`.
+         */
+        patch: operations["link_current_club_api_clubs_current_link_patch"];
+        trace?: never;
+    };
+    "/api/users/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Me */
+        get: operations["get_me_api_users_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get User */
+        get: operations["get_user_api_users__user_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/{book_id}/cover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Cover
+         * @description Session-gated and club-scoped. A browser cannot put an Authorization header on an <img>,
+         *     so the app fetches the cover with `fetch()` and shows it through an object URL; the price is
+         *     accepted because the alternatives are worse (a token in the URL leaks through logs and
+         *     Referer and gives every member her own cache key; a cookie is blocked as third-party inside
+         *     Telegram's web client). A book of another club answers 404, the same as a book that does not
+         *     exist.
+         */
+        get: operations["get_cover_api_books__book_id__cover_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -70,78 +263,6 @@ export interface paths {
         head?: never;
         /** Update Book */
         patch: operations["update_book_api_admin_books__book_id__patch"];
-        trace?: never;
-    };
-    "/api/admin/readings": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Create Reading */
-        post: operations["create_reading_api_admin_readings_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/readings/{reading_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * Cancel Reading
-         * @description Cancelling is not deleting: the row, and whatever hangs off it, stays.
-         */
-        delete: operations["cancel_reading_api_admin_readings__reading_id__delete"];
-        options?: never;
-        head?: never;
-        /** Update Reading */
-        patch: operations["update_reading_api_admin_readings__reading_id__patch"];
-        trace?: never;
-    };
-    "/api/covers/{book_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Cover */
-        get: operations["get_cover_api_covers__book_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/home": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Home */
-        get: operations["home_api_home_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
         trace?: never;
     };
     "/api/readings/{reading_id}/join": {
@@ -189,6 +310,61 @@ export interface paths {
         put?: never;
         /** Finish */
         post: operations["finish_api_readings__reading_id__finish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/readings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Reading */
+        post: operations["create_reading_api_admin_readings_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/readings/{reading_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Cancel Reading
+         * @description Cancelling is not deleting: the row, and whatever hangs off it, stays.
+         */
+        delete: operations["cancel_reading_api_admin_readings__reading_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Reading */
+        patch: operations["update_reading_api_admin_readings__reading_id__patch"];
+        trace?: never;
+    };
+    "/api/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Home */
+        get: operations["home_api_home_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -256,6 +432,93 @@ export interface components {
             has_cover: boolean;
         };
         /**
+         * ChooserResponse
+         * @description What the app opens with: the user, the clubs she belongs to, and whether she may
+         *     create one. Pure database work — no Telegram call, so the chooser renders even when
+         *     Telegram is unreachable.
+         */
+        ChooserResponse: {
+            user: components["schemas"]["UserOut"];
+            /** Clubs */
+            clubs: components["schemas"]["ClubBrief"][];
+            /** Can Create */
+            can_create: boolean;
+        };
+        /**
+         * ClubBrief
+         * @description A club as the chooser shows it: no invite code, nothing sensitive.
+         */
+        ClubBrief: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Locale */
+            locale: string;
+            /** Timezone */
+            timezone: string;
+            /** Tg Chat Id */
+            tg_chat_id: number | null;
+        };
+        /** ClubOut */
+        ClubOut: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Locale */
+            locale: string;
+            /** Timezone */
+            timezone: string;
+            /** Tg Chat Id */
+            tg_chat_id: number | null;
+        };
+        /** ClubPatch */
+        ClubPatch: {
+            /** Title */
+            title?: string | null;
+            /** Locale */
+            locale?: ("en" | "uk") | null;
+            /** Timezone */
+            timezone?: string | null;
+        };
+        /**
+         * ClubSettingsOut
+         * @description The admin view of the current club: settings plus the invite code and link status.
+         */
+        ClubSettingsOut: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Locale */
+            locale: string;
+            /** Timezone */
+            timezone: string;
+            /** Invite Code */
+            invite_code: string | null;
+            /** Invite Link */
+            invite_link: string | null;
+            /** Tg Chat Id */
+            tg_chat_id: number | null;
+            /** Linked Chat Title */
+            linked_chat_title: string | null;
+        };
+        /** CreateClubRequest */
+        CreateClubRequest: {
+            /** Init Data */
+            init_data: string;
+            /** Title */
+            title: string;
+            /**
+             * Locale
+             * @enum {string}
+             */
+            locale: "en" | "uk";
+            /** Timezone */
+            timezone: string;
+        };
+        /**
          * ErrorOut
          * @description The body of a refusal raised by our own code: `{"detail": "<developer-facing text>"}`.
          *
@@ -296,16 +559,31 @@ export interface components {
             /** Joined */
             joined: boolean;
         };
-        /** UserOut */
-        UserOut: {
-            /** Id */
-            id: number;
-            /** First Name */
-            first_name: string;
-            /** Username */
-            username: string | null;
-            /** Photo Url */
-            photo_url: string | null;
+        /** JoinClubRequest */
+        JoinClubRequest: {
+            /** Init Data */
+            init_data: string;
+            /** Code */
+            code: string;
+        };
+        /** JoinResponse */
+        JoinResponse: {
+            club: components["schemas"]["ClubOut"];
+        };
+        /** LinkChatRequest */
+        LinkChatRequest: {
+            /** Tg Chat Id */
+            tg_chat_id: number | null;
+        };
+        /**
+         * LinkableChat
+         * @description A chat the bot is present in and the caller administers — a linking candidate.
+         */
+        LinkableChat: {
+            /** Tg Chat Id */
+            tg_chat_id: number;
+            /** Title */
+            title: string;
         };
         /** MemberProgress */
         MemberProgress: {
@@ -434,6 +712,13 @@ export interface components {
             /** Discussion At Local */
             discussion_at_local?: string | null;
         };
+        /** SelectClubRequest */
+        SelectClubRequest: {
+            /** Init Data */
+            init_data: string;
+            /** Club Id */
+            club_id: number;
+        };
         /** SessionRequest */
         SessionRequest: {
             /** Init Data */
@@ -442,6 +727,7 @@ export interface components {
         /** SessionResponse */
         SessionResponse: {
             user: components["schemas"]["UserOut"];
+            club: components["schemas"]["ClubOut"];
             /** Is Admin */
             is_admin: boolean;
             /** Locale */
@@ -450,6 +736,17 @@ export interface components {
             timezone: string;
             /** Token */
             token: string;
+        };
+        /** UserOut */
+        UserOut: {
+            /** Id */
+            id: number;
+            /** First Name */
+            first_name: string;
+            /** Username */
+            username: string | null;
+            /** Photo Url */
+            photo_url: string | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -495,7 +792,7 @@ export interface operations {
             };
         };
     };
-    create_session_api_session_post: {
+    open_session_api_session_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -514,7 +811,335 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    "application/json": components["schemas"]["ChooserResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    select_club_api_session_club_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SelectClubRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
                     "application/json": components["schemas"]["SessionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_club_api_clubs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateClubRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    join_club_api_clubs_join_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JoinClubRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JoinResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    linkable_chats_api_clubs_linkable_chats_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkableChat"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_current_club_api_clubs_current_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClubSettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_current_club_api_clubs_current_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClubPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClubSettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    link_current_club_api_clubs_current_link_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkChatRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClubSettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_me_api_users_me_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_user_api_users__user_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_cover_api_books__book_id__cover_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                book_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
@@ -587,175 +1212,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BookOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_reading_api_admin_readings_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ReadingIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReadingOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    cancel_reading_api_admin_readings__reading_id__delete: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                reading_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReadingOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_reading_api_admin_readings__reading_id__patch: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                reading_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ReadingPatch"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReadingOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_cover_api_covers__book_id__get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                book_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    home_api_home_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HomeOut"];
                 };
             };
             /** @description Validation Error */
@@ -935,6 +1391,142 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_reading_api_admin_readings_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadingIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_reading_api_admin_readings__reading_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                reading_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_reading_api_admin_readings__reading_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                reading_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadingPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    home_api_home_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeOut"];
                 };
             };
             /** @description Validation Error */

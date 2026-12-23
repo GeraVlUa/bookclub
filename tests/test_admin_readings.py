@@ -13,10 +13,10 @@ from sqlalchemy import func, select
 
 from server.api.session import issue_token
 from server.config import get_settings
-from server.db.models import Book, Club, Member, Reading
+from server.db.models import Book, Club, ClubUser, User, Reading
 from server.bot.announce import announce_reading
 from server.db.queries.readings import active_club_readings
-from tests.conftest import REQUIRED_ENV, sign_init_data
+from tests.conftest import REQUIRED_ENV, sign_init_data, sign_in as club_sign_in
 
 ADMIN_ID, MEMBER_ID = 42, 43
 
@@ -62,22 +62,19 @@ async def api(app):
         yield c
 
 
-async def sign_in(api, user_id: int) -> dict:
-    raw = sign_init_data({"id": user_id, "first_name": "Ann"}, REQUIRED_ENV["BOT_TOKEN"])
-    r = await api.post("/api/session", json={"init_data": raw})
-    assert r.status_code == 200
-    return bearer(r.json()["token"])
+async def sign_in(api, user_id: int, club=None, maker=None) -> dict:
+    return await club_sign_in(api, user_id, club=club, maker=maker)
 
 
 @pytest.fixture
-async def admin(api, club, bot_session):
+async def admin(api, club, bot_session, maker):
     bot_session.chat_member("administrator", chat_id=club.tg_chat_id, user_id=ADMIN_ID)
-    return await sign_in(api, ADMIN_ID)
+    return await sign_in(api, ADMIN_ID, club=club, maker=maker)
 
 
 @pytest.fixture
-async def member(api, club, bot_session):
-    return await sign_in(api, MEMBER_ID)  # the default Telegram answer is a plain member
+async def member(api, club, bot_session, maker):
+    return await sign_in(api, MEMBER_ID, club=club, maker=maker)  # plain member in Telegram
 
 
 @pytest.fixture
@@ -87,11 +84,13 @@ async def other_club(maker, bot_session):
         row = Club(tg_chat_id=-1002, title="Another Club", locale="en")
         session.add(row)
         await session.flush()
-        person = Member(club_id=row.id, tg_user_id=900, first_name="Zoe")
+        person = User(tg_user_id=900, first_name="Zoe")
         session.add(person)
+        await session.flush()
+        session.add(ClubUser(club_id=row.id, user_id=person.id))
         await session.commit()
     bot_session.chat_member("administrator", chat_id=-1002, user_id=900)
-    row.admin_headers = bearer(issue_token(get_settings(), person))
+    row.admin_headers = bearer(issue_token(get_settings(), person, row.id))
     return row
 
 
@@ -154,7 +153,7 @@ async def test_an_admin_creates_a_reading(api, admin, book, club, db):
     assert row.club_id == club.id
     assert row.discussion_at.utcoffset().total_seconds() == 0  # stored as an instant
     assert row.discussion_at.isoformat() == "2027-02-03T17:00:00+00:00"
-    creator = await db.get(Member, row.created_by)
+    creator = await db.get(User, row.created_by)
     assert creator.tg_user_id == ADMIN_ID
 
 
