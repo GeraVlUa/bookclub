@@ -59,12 +59,19 @@ def announcement_text(locale: str, club: Club, book: Book, reading: Reading) -> 
     return "\n".join(lines)
 
 
+class NotLinkedError(RuntimeError):
+    """The club has no linked group: there is nowhere to announce."""
+
+
 async def announce_reading(club: Club, book: Book, reading: Reading) -> int:
     """Post the announcement to the club's group and return the message's id.
 
-    Telegram errors propagate: the caller decides which of them are final (a refusal) and
-    which may pass (an outage). `reading.id` must already be assigned.
+    A club with no linked group cannot announce: `NotLinkedError` instead (the admin links a
+    group in the app first). Telegram errors propagate: the caller decides which of them are
+    final (a refusal) and which may pass (an outage). `reading.id` must already be assigned.
     """
+    if club.tg_chat_id is None:
+        raise NotLinkedError(f"club {club.id} is not linked to a group")
     bot = bot_module.get_bot()
     username = (await bot.me()).username
     settings = get_settings()

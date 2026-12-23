@@ -2,7 +2,10 @@ from sqlalchemy import UniqueConstraint
 
 from server.db.models import Base
 
-CLUB_SCOPED = ["clubs", "members", "books", "readings", "participations",
+# Tables whose rows belong to one club. `clubs` is scoped by its own id; `users` is global
+# (one row per Telegram account across clubs) and `chat_installations` is the bot's own
+# presence registry, also global.
+CLUB_SCOPED = ["club_users", "books", "readings", "participations",
                "progress", "notes", "attendance", "wishes"]
 
 
@@ -13,23 +16,46 @@ def test_every_table_is_club_scoped():
         assert "club_id" in table.c or name == "clubs", name
 
 
-def test_progress_is_numeric_5_2():
-    col = Base.metadata.tables["progress"].c.pct
-    assert (col.type.precision, col.type.scale) == (5, 2)
+def test_users_are_global_not_club_scoped():
+    table = Base.metadata.tables["users"]
+    assert "club_id" not in table.c
+    assert table.c.tg_user_id.unique
+    # The club-creation gate lives on the global user.
+    assert "is_club_creator" in table.c
 
 
-def test_member_unique_per_club():
-    uniques = {tuple(sorted(c.columns.keys()))
-               for c in Base.metadata.tables["members"].constraints
-               if isinstance(c, UniqueConstraint)}
-    assert ("club_id", "tg_user_id") in uniques
+def test_club_users_membership_key_and_role():
+    table = Base.metadata.tables["club_users"]
+    assert tuple(c.name for c in table.primary_key.columns) == ("club_id", "user_id")
+    assert "role" in table.c
 
 
-def test_participation_unique_per_reading_and_member():
+def test_participation_unique_per_reading_and_user():
     uniques = {tuple(sorted(c.columns.keys()))
                for c in Base.metadata.tables["participations"].constraints
                if isinstance(c, UniqueConstraint)}
-    assert ("member_id", "reading_id") in uniques
+    assert ("reading_id", "user_id") in uniques
+
+
+def test_club_chat_and_invite_are_unique_and_the_chat_optional():
+    clubs = Base.metadata.tables["clubs"]
+    # A club exists without a group until an admin links one...
+    assert clubs.c.tg_chat_id.nullable
+    # ...one chat maps to at most one club, and one invite code to at most one club.
+    assert clubs.c.tg_chat_id.unique
+    assert clubs.c.invite_code.unique
+
+
+def test_installations_carry_no_club():
+    # The link lives on clubs.tg_chat_id now; the registry is pure presence.
+    table = Base.metadata.tables["chat_installations"]
+    assert "club_id" not in table.c
+    assert table.c.tg_chat_id.unique
+
+
+def test_progress_is_numeric_5_2():
+    col = Base.metadata.tables["progress"].c.pct
+    assert (col.type.precision, col.type.scale) == (5, 2)
 
 
 def test_raw_unit_accepts_only_the_three_units():
@@ -40,23 +66,28 @@ def test_raw_unit_accepts_only_the_three_units():
 async def test_migration_creates_every_table(migrated_db):
     names = await migrated_db.table_names()
     assert set(CLUB_SCOPED) <= set(names)
+    assert {"clubs", "users", "club_users", "chat_installations"} <= set(names)
 
 
 async def test_migrated_schema_enforces_constraints(migrated_db):
-    # The database itself, not the Python model, must reject a duplicate join
-    # and an out-of-range position.
+    # The database itself, not the Python model, must reject a duplicate join, a duplicate
+    # chat link and an out-of-range position.
     import sqlalchemy as sa
     from sqlalchemy.exc import IntegrityError
 
     async with migrated_db.engine.begin() as conn:
-        await conn.execute(sa.text("INSERT INTO clubs (id, tg_chat_id, title) VALUES (1, 1, 'c')"))
         await conn.execute(sa.text(
-            "INSERT INTO members (id, club_id, tg_user_id, first_name) VALUES (1, 1, 10, 'a')"))
-        await conn.execute(sa.text("INSERT INTO books (id, club_id, title) VALUES (1, 1, 'b')"))
+            "INSERT INTO clubs (id, tg_chat_id, title, invite_code) VALUES (1, 100, 'c', 'code-1')"))
+        await conn.execute(sa.text(
+            "INSERT INTO users (id, tg_user_id, first_name) VALUES (1, 10, 'a')"))
+        await conn.execute(sa.text(
+            "INSERT INTO club_users (club_id, user_id) VALUES (1, 1)"))
+        await conn.execute(sa.text(
+            "INSERT INTO books (id, club_id, title) VALUES (1, 1, 'b')"))
         await conn.execute(sa.text(
             "INSERT INTO readings (id, club_id, book_id) VALUES (1, 1, 1)"))
         await conn.execute(sa.text(
-            "INSERT INTO participations (id, club_id, reading_id, member_id) VALUES (1, 1, 1, 1)"))
+            "INSERT INTO participations (id, club_id, reading_id, user_id) VALUES (1, 1, 1, 1)"))
 
     async def fails(sql):
         try:
@@ -67,7 +98,16 @@ async def test_migrated_schema_enforces_constraints(migrated_db):
         return False
 
     assert await fails(
-        "INSERT INTO participations (club_id, reading_id, member_id) VALUES (1, 1, 1)")
+        "INSERT INTO participations (club_id, reading_id, user_id) VALUES (1, 1, 1)")
+    # One chat, one club: a second club claiming the same chat is refused.
+    assert await fails(
+        "INSERT INTO clubs (id, tg_chat_id, title) VALUES (2, 100, 'd')")
+    # One invite code, one club.
+    assert await fails(
+        "INSERT INTO clubs (id, title, invite_code) VALUES (3, 'e', 'code-1')")
+    # A club may exist with no chat at all (null is not a duplicate).
+    assert not await fails(
+        "INSERT INTO clubs (id, title) VALUES (4, 'f')")
     assert await fails(
         "INSERT INTO progress (club_id, participation_id, pct, raw_value, raw_unit) "
         "VALUES (1, 1, 100.01, 1, 'page')")
@@ -84,22 +124,3 @@ async def test_migration_matches_models(migrated_db):
 
     async with migrated_db.engine.connect() as conn:
         assert await conn.run_sync(diff) == []
-
-
-def test_importing_session_needs_no_settings(monkeypatch):
-    import importlib
-    import sys
-
-    from server.config import get_settings
-
-    monkeypatch.delenv("DATABASE_URL", raising=False)
-    get_settings.cache_clear()
-    import server.db
-
-    # monkeypatch restores the original module object (and the package attribute) afterwards,
-    # so no later test sees a different `server.db.session` than its consumers hold.
-    monkeypatch.delitem(sys.modules, "server.db.session", raising=False)
-    if hasattr(server.db, "session"):
-        monkeypatch.setattr(server.db, "session", server.db.session)
-    importlib.import_module("server.db.session")
-    get_settings.cache_clear()

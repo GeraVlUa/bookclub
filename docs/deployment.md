@@ -132,7 +132,7 @@ in the repository:
 `DATABASE_URL` needs the async driver (`postgresql+asyncpg://…`), not the bare `postgresql://`
 that most providers hand you. It is a five-minute confusion that happens to everyone once.
 Production sets it explicitly. Local development does not: `docker-compose.yml` computes it for
-the `python` service from the database variables and points it at the `pgsql` service, with
+the `python` service from the database variables and points it at the `postgres` service, with
 defaults for the user, password and database name.
 
 The production bot token should not exist on the development machine at all. See

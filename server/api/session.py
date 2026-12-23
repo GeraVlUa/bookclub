@@ -1,9 +1,12 @@
-"""Opening the app: choose a club, then get a club-scoped session.
+"""Opening the app: who am I, which clubs may I enter, and a club-scoped session for one.
 
-`initData` is a credential here only. The first call lists what the person may enter: clubs
-whose bot installation is active and where Telegram says she is a member, plus pending chats
-only where Telegram says she is an admin. Selecting a configured club re-checks membership and
-issues the short-lived JWT every later endpoint takes as `Authorization: Bearer <token>`.
+`initData` is a credential on these endpoints only, presented once per entry into the app.
+Everything after carries the short-lived JWT issued here as `Authorization: Bearer <token>`.
+
+The chooser is pure database work: the clubs a user belongs to (a `club_users` row each),
+with no Telegram call, so it renders even when Telegram is unreachable. Joining a club is a
+separate step (`POST /api/clubs/join` with an invite code); creating one is gated on
+`users.is_club_creator` (`POST /api/clubs`).
 """
 
 import logging
@@ -11,22 +14,21 @@ import time
 
 import jwt
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from server.auth.dev_user import fake_user
 from server.auth.init_data import InvalidInitData, TelegramUser, parse_init_data
-from server.auth.membership import has_access, is_admin
+from server.auth.membership import is_admin_of
 from server.config import Settings, get_settings
-from server.db.models import ChatInstallation, Club, ClubUser, User
-from server.db.queries.clubs import active_club_for_selection
-from server.db.queries.installations import active_installations
-from server.db.queries.users import upsert_club_user, upsert_user
+from server.db.models import Club, ClubUser, User
+from server.db.queries.clubs import clubs_for_user, get_club_by_chat
+from server.db.queries.users import get_club_user, upsert_club_user, upsert_user
 from server.db.session import get_session
 from server.i18n import resolve_locale
 from server.schemas.user import (
     ChooserResponse,
-    ClubOption,
-    ClubOut,
+    ClubBrief,
     SelectClubRequest,
     SessionRequest,
     SessionResponse,
@@ -71,12 +73,13 @@ def resolve_identity(init_data: str, settings: Settings) -> TelegramUser:
 async def session_payload(
     settings: Settings, user: User, club: Club, club_user: ClubUser
 ) -> SessionResponse:
+    """The club-scoped session every entry point returns: token, resolved locale, admin flag."""
     return SessionResponse(
         user=UserOut.model_validate(user),
-        club=ClubOut.model_validate(club),
-        # From Telegram, never from anything the client sent. The development fake user gets
-        # no special treatment: it is an admin only if Telegram says its id is one.
-        is_admin=await is_admin(club, user.tg_user_id),
+        club=ClubBrief.model_validate(club),
+        # Telegram for a linked club (the fake user gets no special treatment: it is an admin
+        # only if Telegram says its id is one); the stored role for a club with no linked group.
+        is_admin=await is_admin_of(club, club_user, user.tg_user_id),
         locale=resolve_locale(club_user.locale, club.locale),
         timezone=club.timezone,
         token=issue_token(settings, user, club.id),
@@ -84,26 +87,21 @@ async def session_payload(
 
 
 @router.post("/session", response_model=ChooserResponse)
-async def choose_club(
+async def open_session(
     body: SessionRequest,
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> ChooserResponse:
-    """What this person may enter. Pending chats appear only to their current Telegram admins."""
+    """The chooser: the user, her clubs, and whether she may create one."""
     identity = resolve_identity(body.init_data, settings)
-    options: list[ClubOption] = []
-    for installation in await active_installations(session):
-        if installation.club_id is None:
-            probe = Club(tg_chat_id=installation.tg_chat_id, title=installation.title)
-            if await is_admin(probe, identity.id):
-                options.append(
-                    ClubOption(kind="pending", id=installation.id, title=installation.title)
-                )
-            continue
-        club = await session.get(Club, installation.club_id)
-        if club is not None and await has_access(club, identity.id):
-            options.append(ClubOption(kind="club", id=club.id, title=club.title))
-    return ChooserResponse(options=options)
+    user = await upsert_user(session, identity)
+    await session.commit()
+    clubs = await clubs_for_user(session, user.id)
+    return ChooserResponse(
+        user=UserOut.model_validate(user),
+        clubs=[ClubBrief.model_validate(club) for club in clubs],
+        can_create=user.is_club_creator,
+    )
 
 
 @router.post("/session/club", response_model=SessionResponse)
@@ -112,15 +110,20 @@ async def select_club(
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> SessionResponse:
+    """Enter a club the caller already belongs to; 403 when she does not."""
     identity = resolve_identity(body.init_data, settings)
-    club = await active_club_for_selection(session, body.club_id)
-    if club is None:
-        raise HTTPException(status_code=404, detail="no such club")
-    # Before the upserts, so a stranger's row is never written. 403, not 401: she authenticated
-    # fine, she is just not in the club.
-    if not await has_access(club, identity.id):
+    # Membership is checked before any row is written: a stranger's user row must never appear.
+    existing = await session.scalar(select(User).where(User.tg_user_id == identity.id))
+    club = await session.get(Club, body.club_id)
+    club_user = (
+        await get_club_user(session, body.club_id, existing.id) if existing else None
+    )
+    if club is None or club_user is None:
+        # She authenticated fine; she is just not a member of this club. The chooser only
+        # offers clubs she belongs to, so this is a stale client or a forged id.
         raise HTTPException(status_code=403, detail="not a member of the club")
     user = await upsert_user(session, identity)
+    # Opening refreshes last_seen_at, and nothing else: locale and role are the member's own.
     club_user = await upsert_club_user(session, club.id, user.id)
     await session.commit()
     return await session_payload(settings, user, club, club_user)

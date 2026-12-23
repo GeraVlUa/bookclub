@@ -10,7 +10,7 @@ class ParticipationOut(BaseModel):
 
     id: int
     reading_id: int
-    member_id: int
+    user_id: int
     joined_at: AwareDatetime
     # Null until she finishes the book; the rating stays null if she closed it without one.
     finished_at: AwareDatetime | None

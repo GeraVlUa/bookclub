@@ -355,6 +355,92 @@ button.lrow {
 .lrow-text b {
   display: block;
 }
+.lrow-text {
+  flex: 1;
+  min-width: 0;
+}
+.lrow .ch {
+  margin-left: auto;
+  color: var(--dim);
+  font-size: 18px;
+}
+button.lrow:disabled {
+  opacity: 0.55;
+}
+
+/* Onboarding, club settings and group linking. Same paper cards as the rest; nothing carries a
+   fixed width, because every label grows or wraps with the language. */
+.empty-card {
+  padding: 18px 16px;
+  text-align: center;
+}
+.empty-card h2 {
+  margin: 0 0 6px;
+  font-size: 17px;
+}
+.empty-card p {
+  margin: 0;
+  color: var(--dim);
+  line-height: 1.45;
+}
+.card.pad {
+  padding: 15px;
+}
+.card.pad p {
+  margin: 0 0 11px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.card.pad p:last-child {
+  margin-bottom: 0;
+}
+.card.pad .seg {
+  margin-bottom: 9px;
+}
+.btn.soft {
+  background: var(--soft);
+  color: #8a1c47;
+}
+.btn:disabled {
+  opacity: 0.5;
+}
+.copy-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: stretch;
+  margin-bottom: 10px;
+}
+.copy-row .field {
+  flex: 1 1 14em;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.copy-row .btn {
+  flex: 0 1 auto;
+}
+.club-create .label {
+  font-family: var(--font-hand);
+  font-size: 16px;
+  color: var(--kiss);
+  text-transform: none;
+  letter-spacing: 0;
+  margin: 17px 2px 7px;
+}
+.club-create form,
+.club-settings .body,
+.link-group .body,
+.chooser .body {
+  overflow-wrap: anywhere;
+}
+.club-settings .hint,
+.link-group .hint {
+  margin-top: 12px;
+}
+.hint.ok {
+  color: #1f7a4d;
+  font-size: 13px;
+}
 
 /* The «Читаю» tab, lifted from the first screen of docs/mockups/all-screens.html. Departures from
    the mockup: nothing that carries words has a fixed width (the mockup was drawn in Ukrainian, and

@@ -12,17 +12,17 @@ from PIL import Image
 from sqlalchemy import func, select
 
 from server import images, url_vetting
-from server.api.admin.books import get_image_fetcher
+from server.api.books import get_image_fetcher
 from server.api.session import issue_token
 from server.config import get_settings
-from server.db.models import Book, Club, Member
+from server.db.models import Book, Club, ClubUser, User
 from server.images import (
     InvalidImage,
     RemoteImageError,
     fetch_remote_image,
     resize_cover,
 )
-from tests.conftest import REQUIRED_ENV, sign_init_data
+from tests.conftest import REQUIRED_ENV, sign_init_data, sign_in as club_sign_in
 
 ADMIN_ID, MEMBER_ID = 42, 43
 # The contract, spelled out here rather than imported: a test that reads the limit from the code
@@ -87,22 +87,19 @@ async def api(app):
         yield c
 
 
-async def sign_in(api, user_id: int) -> dict:
-    raw = sign_init_data({"id": user_id, "first_name": "Ann"}, REQUIRED_ENV["BOT_TOKEN"])
-    r = await api.post("/api/session", json={"init_data": raw})
-    assert r.status_code == 200
-    return bearer(r.json()["token"])
+async def sign_in(api, user_id: int, club=None, maker=None) -> dict:
+    return await club_sign_in(api, user_id, club=club, maker=maker)
 
 
 @pytest.fixture
-async def admin(api, club, bot_session):
+async def admin(api, club, bot_session, maker):
     bot_session.chat_member("administrator", chat_id=club.tg_chat_id, user_id=ADMIN_ID)
-    return await sign_in(api, ADMIN_ID)
+    return await sign_in(api, ADMIN_ID, club=club, maker=maker)
 
 
 @pytest.fixture
-async def member(api, club, bot_session):
-    return await sign_in(api, MEMBER_ID)  # the default Telegram answer is a plain member
+async def member(api, club, bot_session, maker):
+    return await sign_in(api, MEMBER_ID, club=club, maker=maker)  # plain member in Telegram
 
 
 @pytest.fixture
@@ -112,11 +109,13 @@ async def other_club(maker, bot_session):
         row = Club(tg_chat_id=-1002, title="Another Club", locale="en")
         session.add(row)
         await session.flush()
-        person = Member(club_id=row.id, tg_user_id=900, first_name="Zoe")
+        person = User(tg_user_id=900, first_name="Zoe")
         session.add(person)
+        await session.flush()
+        session.add(ClubUser(club_id=row.id, user_id=person.id))
         await session.commit()
     bot_session.chat_member("administrator", chat_id=-1002, user_id=900)
-    row.admin_headers = bearer(issue_token(get_settings(), person))
+    row.admin_headers = bearer(issue_token(get_settings(), person, row.id))
     return row
 
 
@@ -163,7 +162,7 @@ async def test_a_book_belongs_to_the_admins_club_and_remembers_who_added_it(api,
     r = await api.post("/api/admin/books", data=form(), headers=admin)
     book = await db.get(Book, r.json()["id"])
     assert book.club_id == club.id
-    added_by = await db.get(Member, book.added_by)
+    added_by = await db.get(User, book.added_by)
     assert added_by.tg_user_id == ADMIN_ID
 
 
@@ -386,7 +385,7 @@ async def test_without_a_token_nothing_is_possible(api, club, maker):
     book = await make_book(maker, club.id, cover=picture(10, 10))
     assert (await api.post("/api/admin/books", data=form())).status_code == 401
     assert (await api.patch(f"/api/admin/books/{book.id}", data={"title": "x"})).status_code == 401
-    assert (await api.get(f"/api/covers/{book.id}")).status_code == 401
+    assert (await api.get(f"/api/books/{book.id}/cover")).status_code == 401
     assert await books_in(maker) == 1
 
 
@@ -604,7 +603,7 @@ async def test_cover_is_served_to_a_member_with_private_caching_and_hardening_he
     api, member, club, maker
 ):
     book = await make_book(maker, club.id, cover=picture(400, 600))
-    r = await api.get(f"/api/covers/{book.id}", headers=member)
+    r = await api.get(f"/api/books/{book.id}/cover", headers=member)
     assert r.status_code == 200
     assert r.headers["content-type"] == "image/jpeg"
     assert Image.open(BytesIO(r.content)).format == "JPEG"
@@ -623,27 +622,27 @@ async def test_an_unchanged_cover_revalidates_to_a_304_and_a_replaced_one_does_n
     api, admin, club, maker
 ):
     book = await make_book(maker, club.id, cover=picture(400, 600))
-    first = await api.get(f"/api/covers/{book.id}", headers=admin)
+    first = await api.get(f"/api/books/{book.id}/cover", headers=admin)
     etag = first.headers["etag"]
-    again = await api.get(f"/api/covers/{book.id}", headers={**admin, "If-None-Match": etag})
+    again = await api.get(f"/api/books/{book.id}/cover", headers={**admin, "If-None-Match": etag})
     assert again.status_code == 304 and again.content == b""
     assert again.headers["etag"] == etag
     await api.patch(f"/api/admin/books/{book.id}", headers=admin,
                     files={"cover": ("c.png", picture(300, 300, "PNG", mode="L"), "image/png")})
-    changed = await api.get(f"/api/covers/{book.id}", headers={**admin, "If-None-Match": etag})
+    changed = await api.get(f"/api/books/{book.id}/cover", headers={**admin, "If-None-Match": etag})
     assert changed.status_code == 200
     assert changed.headers["etag"] != etag
 
 
 async def test_missing_cover_returns_404_not_an_empty_body(api, member, club, maker):
     book = await make_book(maker, club.id)
-    r = await api.get(f"/api/covers/{book.id}", headers=member)
+    r = await api.get(f"/api/books/{book.id}/cover", headers=member)
     assert r.status_code == 404
     assert r.content != b""  # a JSON error, never a 200 with nothing in it
 
 
 async def test_an_unknown_book_is_a_404(api, member):
-    assert (await api.get("/api/covers/999999", headers=member)).status_code == 404
+    assert (await api.get("/api/books/999999/cover", headers=member)).status_code == 404
 
 
 async def test_a_stored_cover_of_an_unexpected_type_is_not_served(api, member, club, maker):
@@ -653,7 +652,7 @@ async def test_a_stored_cover_of_an_unexpected_type_is_not_served(api, member, c
         book = Book(club_id=club.id, title="T", cover_bytes=SVG, cover_mime="image/svg+xml")
         session.add(book)
         await session.commit()
-    assert (await api.get(f"/api/covers/{book.id}", headers=member)).status_code == 404
+    assert (await api.get(f"/api/books/{book.id}/cover", headers=member)).status_code == 404
 
 
 # --- clubs are isolated --------------------------------------------------------------------------
@@ -664,8 +663,8 @@ async def test_a_member_of_one_club_cannot_fetch_another_clubs_cover(
 ):
     book = await make_book(maker, club.id, cover=picture(100, 100))
     # Premise: the same id is served to the club that owns it.
-    assert (await api.get(f"/api/covers/{book.id}", headers=member)).status_code == 200
-    r = await api.get(f"/api/covers/{book.id}", headers=other_club.admin_headers)
+    assert (await api.get(f"/api/books/{book.id}/cover", headers=member)).status_code == 200
+    r = await api.get(f"/api/books/{book.id}/cover", headers=other_club.admin_headers)
     assert r.status_code == 404  # not 403: the id's existence is not revealed either
 
 

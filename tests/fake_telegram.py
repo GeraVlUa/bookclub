@@ -32,7 +32,7 @@ _CHAT_MEMBER = TypeAdapter(GetChatMember.__returning__)
 
 
 def chat_member_payload(status: str, user_id: int, *, is_member: bool = True) -> dict:
-    """A getChatMember result of the given status, shaped the way Telegram sends it."""
+    """A getChatUser result of the given status, shaped the way Telegram sends it."""
     user = {"id": user_id, "is_bot": False, "first_name": "Ann"}
     base = {"status": status, "user": user}
     if status == "creator":
@@ -51,7 +51,7 @@ class FakeSession(BaseSession):
         super().__init__()
         self.unauthorized = unauthorized
         self.calls: list = []
-        # getChatMember: a default answer, per-(chat, user) overrides, and an optional failure.
+        # getChatUser: a default answer, per-(chat, user) overrides, and an optional failure.
         self._default_status = "member"
         self._default_is_member = True
         self._chat_members: dict[tuple[int, int], tuple[str, bool]] = {}
@@ -63,7 +63,7 @@ class FakeSession(BaseSession):
         self, status: str, *, chat_id: int | None = None, user_id: int | None = None,
         is_member: bool = True,
     ) -> None:
-        """What getChatMember answers: for everyone, or only for one chat and user."""
+        """What getChatUser answers: for everyone, or only for one chat and user."""
         if chat_id is None and user_id is None:
             self._default_status, self._default_is_member = status, is_member
         else:

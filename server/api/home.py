@@ -14,7 +14,7 @@ who has since left the Telegram group, until the round ends. Filtering them woul
 getChatMember per participant per load, and a lookup that fails (a timeout, a flood limit) cannot
 be told from a departure: the pace would silently move whenever Telegram hiccuped. A stale average
 for at most one round is the cheaper error. Her own departure is caught where it belongs, on her
-own request (`current_member`).
+own request (`current_user`).
 """
 
 from decimal import ROUND_HALF_UP, Decimal

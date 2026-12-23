@@ -5,7 +5,7 @@ import { useObjectUrl } from "./useObjectUrl";
 /**
  * A book's cover. This is the one way to show a cover anywhere in the app.
  *
- * Covers are session-gated and club-scoped: GET /api/covers/{id} needs the bearer token, which a
+ * Covers are session-gated and club-scoped: GET /api/books/{id}/cover needs the bearer token, which a
  * plain `<img src>` cannot send (it would get a 401 and a broken image). So the bytes are
  * fetched through the API client and shown from an object URL (see useObjectUrl, which revokes
  * it). While loading, when the book has no cover, when the fetch fails and when the picture
@@ -21,7 +21,7 @@ export function Cover({ bookId, hasCover, title }: { bookId: number; hasCover: b
     if (!hasCover) return;
     let cancelled = false;
     api
-      .get("/api/covers/{book_id}", { params: { path: { book_id: bookId } }, parseAs: "blob" })
+      .get("/api/books/{book_id}/cover", { params: { path: { book_id: bookId } }, parseAs: "blob" })
       .then(({ data }) => {
         if (!cancelled && data) setFetched({ bookId, blob: data }); // else: placeholder stays
       })
