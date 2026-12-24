@@ -3,25 +3,11 @@ import { useState } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { L10nProvider } from "../i18n";
 import { SessionContext, type SessionValue } from "../session";
+import { readySession, testClub } from "../test-fixture";
 import { DateField, DateTimeField } from "./DateField";
 
 function session(locale = "en"): SessionValue {
-  return {
-    status: "ready",
-    user: { id: 7, first_name: "Natalia", display_name: "Natalia", username: null, photo_url: null },
-    club: { id: 1, title: "Gossip Club", locale, timezone: "Europe/Kyiv", tg_chat_id: null },
-    clubs: [],
-    canCreate: true,
-    isAdmin: false,
-    locale,
-    timezone: "Europe/Kyiv",
-    error: null,
-    retry: () => {},
-    switchClub: async () => false,
-    openChooser: () => {},
-    createClub: async () => ({ ok: false }),
-    applySettings: () => {},
-  };
+  return readySession({ role: "member", club: testClub({ locale }), clubs: [], locale });
 }
 
 function renderWithProviders(ui: React.ReactNode, locale = "en") {

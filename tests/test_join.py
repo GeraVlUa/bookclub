@@ -12,16 +12,12 @@ import httpx2
 import pytest
 from sqlalchemy import func, select
 
-from server.api.session import issue_token
+from server.auth.tokens import issue_token
 from server.config import get_settings
-from server.db.models import Book, Club, ClubUser, User, Participation, Reading
-from tests.conftest import REQUIRED_ENV, sign_init_data, sign_in as club_sign_in
+from server.db.models import Book, Club, ClubMember, ExternalProvider, User, Participation, Reading
+from tests.conftest import club_headers, my_member_id, sign_in as club_sign_in
 
 ME, OLYA = 43, 101
-
-
-def bearer(token: str) -> dict:
-    return {"Authorization": f"Bearer {token}"}
 
 
 @pytest.fixture
@@ -65,7 +61,10 @@ async def olya(api, club, maker):
 @pytest.fixture
 async def other_club(maker):
     async with maker() as session:
-        row = Club(tg_chat_id=-1002, title="Another Club", locale="en")
+        owner = User(first_name="Other Owner")
+        session.add(owner)
+        await session.flush()
+        row = Club(tg_chat_id=-1002, title="Another Club", locale="en", owner_id=owner.id)
         session.add(row)
         await session.commit()
         return row
@@ -101,11 +100,6 @@ async def participations(maker, reading_id: int | None = None) -> list[Participa
         if reading_id is not None:
             query = query.where(Participation.reading_id == reading_id)
         return list((await session.scalars(query)).all())
-
-
-async def my_member_id(maker, tg_user_id: int) -> int:
-    async with maker() as session:
-        return await session.scalar(select(User.id).where(User.tg_user_id == tg_user_id))
 
 
 def join_url(reading_id: int) -> str:
@@ -208,12 +202,17 @@ async def test_another_clubs_reading_is_not_found(api, me, maker, club, other_cl
     foreign = await make_reading(maker, other_club.id, foreign_book.id)
     # Premise: it is joinable by one of that club's own members.
     async with maker() as session:
-        zoe = User(tg_user_id=900, first_name="Zoe")
+        zoe = User(first_name="Zoe")
         session.add(zoe)
         await session.flush()
-        session.add(ClubUser(club_id=other_club.id, user_id=zoe.id))
+        session.add(
+            ExternalProvider(
+                user_id=zoe.id, provider="telegram", ext_id="900"
+            )
+        )
+        session.add(ClubMember(club_id=other_club.id, user_id=zoe.id))
         await session.commit()
-    zoe_headers = bearer(issue_token(get_settings(), zoe, other_club.id))
+    zoe_headers = club_headers(issue_token(get_settings(), zoe.id), other_club.id)
     assert (await api.post(join_url(foreign.id), headers=zoe_headers)).status_code == 201
     async with maker() as session:
         await session.execute(Participation.__table__.delete())
@@ -254,9 +253,9 @@ async def test_a_participation_of_another_club_does_not_count_as_hers(
 
 
 async def test_a_member_who_left_the_group_can_still_join(api, me, maker, club, reading, bot_session):
-    """Access is the club_users row, not the group: joining by invite needs no Telegram call,
-    so leaving the chat does not block the app (what it costs is admin rights, tested in
-    test_membership)."""
+    """Access is the club_members row, not the group: joining needs no Telegram call, so
+    leaving the chat does not block the app (nothing in the app asks Telegram about members
+    any more; only linking a club to a group does)."""
     assert (await api.post(join_url(reading.id), headers=me)).status_code == 201  # premise
     other = await make_reading(maker, club.id, (await make_book(maker, club.id, "Інша")).id)
     bot_session.chat_member("left", chat_id=club.tg_chat_id, user_id=ME)
@@ -275,12 +274,12 @@ async def test_a_non_numeric_id_is_a_validation_error(api, me):
     assert (await api.post("/api/readings/abc/join", headers=me)).status_code == 422
 
 
-async def test_joining_asks_telegram_nothing_beyond_the_session_open(api, me, reading, bot_session):
-    # The `me` fixture's session open asked Telegram once (the is_admin answer); joining a
-    # reading asks nothing at all.
-    assert bot_session.get_chat_member_calls == 1
+async def test_joining_asks_telegram_nothing_at_all(api, me, reading, bot_session):
+    # Neither the session open nor the join asks Telegram anything: access is the membership
+    # row, and rights are the stored role.
+    assert bot_session.get_chat_member_calls == 0
     await api.post(join_url(reading.id), headers=me)
-    assert bot_session.get_chat_member_calls == 1
+    assert bot_session.get_chat_member_calls == 0
 
 
 # --- what the rest of the app then says ---------------------------------------------------------

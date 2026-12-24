@@ -68,7 +68,8 @@ class NotePatch(BaseModel):
 
 class NoteAuthorOut(BaseModel):
     id: int
-    display_name: str
+    first_name: str
+    last_name: str | None = None
     photo_url: str | None
 
 

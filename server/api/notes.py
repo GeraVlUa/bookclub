@@ -30,7 +30,7 @@ from server.db.queries.notes import (
     locked_summary,
     note_contexts,
 )
-from server.db.queries.settings import display_name_overrides
+from server.db.queries.users import get_provider_for_user
 from server.db.session import get_session
 from server.progress import UnknownBookLength, to_page
 from server.schemas.book import BookOut
@@ -107,8 +107,9 @@ def _note_out(row: NoteRow, me_id: int, book: Book) -> NoteOut:
         id=note.id,
         author=NoteAuthorOut(
             id=row.author.id,
-            display_name=row.display_name,
-            photo_url=row.author.photo_url,
+            first_name=row.author.first_name,
+            last_name=row.author.last_name,
+            photo_url=row.telegram.photo_url if row.telegram is not None else None,
         ),
         anchor=NoteAnchorOut(
             unit=note.raw_unit,
@@ -127,8 +128,8 @@ def _note_out(row: NoteRow, me_id: int, book: Book) -> NoteOut:
 async def _own_note_out(
     session: AsyncSession, member: User, note: Note, book: Book
 ) -> NoteOut:
-    names = await display_name_overrides(session, [member.id])
-    row = NoteRow(note, member, names.get(member.id, member.first_name))
+    telegram = await get_provider_for_user(session, member.id, "telegram")
+    row = NoteRow(note, member, telegram)
     return _note_out(row, member.id, book)
 
 

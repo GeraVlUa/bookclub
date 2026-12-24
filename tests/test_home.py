@@ -9,19 +9,14 @@ import httpx2
 import pytest
 from sqlalchemy import event, select
 
-from server.api.session import issue_token
 from server.config import get_settings
-from server.db.models import Book, Club, ClubUser, User, Participation, Progress, Reading
-from tests.conftest import REQUIRED_ENV, my_member_id, sign_init_data, sign_in
+from server.db.models import Book, Club, ClubMember, ExternalProvider, User, Participation, Progress, Reading
+from tests.conftest import my_member_id, sign_in
 
 ME = 43
 OLYA, NINA = 101, 102  # Telegram user ids of two group-mates
 BOB = 103  # a reader in the other group
 T0 = datetime(2027, 1, 10, 12, 0, tzinfo=timezone.utc)
-
-
-def bearer(token: str) -> dict:
-    return {"Authorization": f"Bearer {token}"}
 
 
 @pytest.fixture
@@ -64,12 +59,18 @@ async def me(api, club, maker):
 
 
 async def person(maker, club_id: int, tg_user_id: int, first_name: str) -> User:
-    """A user who is a member of `club_id`: the global row plus the membership."""
+    """A user who is a member of `club_id`: the global row, her Telegram identity and the
+    membership."""
     async with maker() as session:
-        row = User(tg_user_id=tg_user_id, first_name=first_name)
+        row = User(first_name=first_name)
         session.add(row)
         await session.flush()
-        session.add(ClubUser(club_id=club_id, user_id=row.id))
+        session.add(
+            ExternalProvider(
+                user_id=row.id, provider="telegram", ext_id=str(tg_user_id)
+            )
+        )
+        session.add(ClubMember(club_id=club_id, user_id=row.id))
         await session.commit()
         return row
 
@@ -169,7 +170,10 @@ async def test_cancelled_and_finished_readings_are_not_listed(api, me, maker, cl
 async def test_another_clubs_readings_are_not_listed(api, me, maker, club):
     mine = await reading(maker, club.id, (await book(maker, club.id)).id)
     async with maker() as session:
-        other = Club(tg_chat_id=-1002, title="Another Club")
+        owner = User(first_name="Other Owner")
+        session.add(owner)
+        await session.flush()
+        other = Club(tg_chat_id=-1002, title="Another Club", owner_id=owner.id)
         session.add(other)
         await session.commit()
     foreign_book = await book(maker, other.id, "Чужа книга")
@@ -346,7 +350,10 @@ async def test_a_reading_with_no_progress_rows_renders(api, me, maker, club):
 @pytest.fixture
 async def other_club(maker):
     async with maker() as session:
-        row = Club(tg_chat_id=-1002, title="Another Club")
+        owner = User(first_name="Other Owner")
+        session.add(owner)
+        await session.flush()
+        row = Club(tg_chat_id=-1002, title="Another Club", owner_id=owner.id)
         session.add(row)
         await session.commit()
         return row

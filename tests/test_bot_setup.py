@@ -13,7 +13,7 @@ from sqlalchemy import select
 from server.bot.announce import NotLinkedError, announce_reading
 from server.bot.bot import dispatcher
 from server.db import session as db_session
-from server.db.models import Book, ChatInstallation, Club, Reading
+from server.db.models import Book, ChatInstallation, Club, Reading, User
 from server.db.queries.installations import active_installations
 from tests.fake_telegram import FakeSession, bot_added_to_group, make_bot
 
@@ -78,8 +78,12 @@ async def test_removing_the_bot_marks_it_removed_but_keeps_the_row_and_silently_
 
 async def test_removing_the_bot_keeps_a_clubs_link_and_re_adding_restores_it(wired):
     async with wired() as session:
+        owner = User(first_name="Owner")
+        session.add(owner)
+        await session.flush()
         club = Club(
-            tg_chat_id=-5001, title="Linked", locale="en", invite_code="linked-code"
+            tg_chat_id=-5001, title="Linked", locale="en", invite_code="linked-code",
+            owner_id=owner.id,
         )
         session.add(club)
         await session.commit()

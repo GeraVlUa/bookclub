@@ -6,6 +6,7 @@ import { useSession } from "../session";
 import { Cover } from "../ui/Cover";
 import { formatNumber, formatPlainDay } from "../ui/date";
 import { initial } from "../ui/initial";
+import { personName } from "../ui/name";
 import { DeleteNoteSheet, NoteEditor } from "./NoteEditor";
 
 type Book = components["schemas"]["BookOut"];
@@ -374,7 +375,8 @@ export function Notes() {
                         {notesState.items.map((note) => {
                           const name = note.is_mine
                             ? t("notes-mine")
-                            : note.author.display_name;
+                            : personName(note.author.first_name, note.author.last_name) ||
+                              note.author.first_name;
                           return (
                             <article
                               key={note.id}
@@ -384,7 +386,7 @@ export function Notes() {
                             >
                               <div className="note-head">
                                 <span className="av av-sm" aria-hidden="true">
-                                  {initial(note.author.display_name)}
+                                  {initial(personName(note.author.first_name, note.author.last_name) || note.author.first_name)}
                                 </span>
                                 <b className="note-author">{name}</b>
                                 {note.is_private && (

@@ -2,8 +2,9 @@ import { useState } from "react";
 import { AdminBlock } from "../admin/AdminBlock";
 import { NewReading } from "../admin/NewReading";
 import { useT } from "../i18n";
-import { useSession } from "../session";
+import { PERMISSIONS, useSession } from "../session";
 import { initial } from "../ui/initial";
+import { personName } from "../ui/name";
 import { UserSettings } from "./UserSettings";
 
 type Screen = "new-reading" | "user-settings" | null;
@@ -11,16 +12,20 @@ type Screen = "new-reading" | "user-settings" | null;
 /** The "••• More" tab: profile, personal settings, and the admin block. */
 export function More() {
   const t = useT();
-  const { user, isAdmin } = useSession();
+  const session = useSession();
   const [screen, setScreen] = useState<Screen>(null);
-  if (!user) return null;
+
+  if (session.status !== "ready") return null;
+  const { user, can } = session;
+  const canManageReadings = can(PERMISSIONS.readingsManage);
 
   // Each form is a screen of its own (its own <main>), so it replaces this tab rather than
-  // nesting. Admin only here as well as inside the screens; the server checks every call.
-  if (screen === "new-reading" && isAdmin) return <NewReading onBack={() => setScreen(null)} />;
+  // nesting. Rights are checked here as well as inside the screens; the server checks every call.
+  if (screen === "new-reading" && canManageReadings)
+    return <NewReading onBack={() => setScreen(null)} />;
   if (screen === "user-settings") return <UserSettings onBack={() => setScreen(null)} />;
 
-  const name = user.display_name || user.first_name;
+  const name = personName(user.first_name, user.last_name) || user.first_name;
 
   return (
     <main className="more">

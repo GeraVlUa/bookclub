@@ -73,6 +73,38 @@ export function getStartParam(): string {
 }
 
 /**
+ * True only when Telegram actually opened this page: the SDK script loads in an ordinary browser
+ * too, but there `initData` stays empty. This is the one question the session asks to pick its
+ * entry flow — initData auto-login inside Telegram, email/password outside it.
+ */
+export function insideTelegram(): boolean {
+  try {
+    return webApp().initData !== "";
+  } catch {
+    return false;
+  }
+}
+
+/** The signed initData, or null when Telegram did not open this page. Never throws. */
+export function telegramInitData(): string | null {
+  try {
+    const initData = webApp().initData;
+    return initData === "" ? null : initData;
+  } catch {
+    return null;
+  }
+}
+
+/** The `startapp` payload, or "" outside Telegram. Never throws. */
+export function telegramStartParam(): string {
+  try {
+    return webApp().initDataUnsafe?.start_param ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/**
  * A light tap, to confirm that something was saved. Never throws and never needs Telegram: an
  * older client has no haptic engine, and a plain browser has no WebApp object worth the name.
  */

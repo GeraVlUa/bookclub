@@ -1,16 +1,18 @@
 import { useState } from "react";
 import { ClubSettings } from "../admin/ClubSettings";
 import { useT } from "../i18n";
-import { useSession } from "../session";
+import { PERMISSIONS, useSession } from "../session";
 
-/** The Club tab. Only the header and the admin's settings entry exist so far; the rest of the
- * club's shared life (next discussion, readings, yearly ranking) comes later. */
+/** The Club tab. Only the header and the settings entry exist so far; the rest of the
+ * club's shared life (next discussion, readings, yearly ranking) comes later. The entry is
+ * shown to whoever holds the settings permission — presentation only, the server decides. */
 export function Club() {
   const t = useT();
-  const { isAdmin } = useSession();
+  const session = useSession();
   const [screen, setScreen] = useState<"settings" | null>(null);
+  const canReadSettings = session.status === "ready" && session.can(PERMISSIONS.settingsRead);
 
-  if (screen === "settings" && isAdmin) {
+  if (screen === "settings" && canReadSettings) {
     return <ClubSettings onBack={() => setScreen(null)} />;
   }
 
@@ -20,7 +22,7 @@ export function Club() {
         <h1>{t("tab-club")}</h1>
       </header>
       <div className="body">
-        {isAdmin ? (
+        {canReadSettings ? (
           <div className="card">
             <button type="button" className="lrow" onClick={() => setScreen("settings")}>
               <span className="ic" aria-hidden="true">

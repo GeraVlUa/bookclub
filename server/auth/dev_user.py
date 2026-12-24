@@ -1,15 +1,15 @@
 """The development fake user: the one deliberate authorization bypass in the project.
 
-The mini app cannot be opened outside Telegram (no `initData`), so a developer looking at the
-layout in an ordinary browser would be unauthenticated everywhere. This resolves an identity
-for that case, and it is the only code that decides whether the bypass is open.
+A developer opening the Telegram entry path outside Telegram has no `initData`. This resolves a
+fake Telegram identity for that development-only case; browser users now have their own email
+login and do not use this bypass. It is the only code that decides whether the bypass is open.
 
 The gate needs two conditions at once: `ENV` is exactly "development" AND `DEV_FAKE_USER` is
 set. Either alone is closed, so a production deployment that leaks the variable stays shut.
 Nothing else may read `settings.dev_fake_user` or re-derive this decision.
 
 The result is a plain `TelegramUser`, indistinguishable by shape from a real one, and carries
-no rights: admin status is read from Telegram, never from here.
+no rights: club roles and ownership live in `club_members` and `clubs.owner_id`, never here.
 """
 
 import json

@@ -70,7 +70,11 @@ The values you have to supply for local development:
   refuses to boot while it is still `CHANGEME` or too short.
 - **`PUBLIC_URL`** — the tunnel's HTTPS address.
 - **`JWT_SECRET`** — at least 32 characters, for example `openssl rand -hex 32`. It signs
-  session tokens; the app refuses to boot while it is still `CHANGEME` or too short.
+  seven-day user JWTs and hashes refresh/one-time secrets; the app refuses to boot while it is
+  still `CHANGEME` or too short.
+- **SMTP (optional locally)** — `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`,
+  `SMTP_FROM`, `SMTP_START_TLS`, `SMTP_SSL`. Browser registration and password reset need it;
+  without it those endpoints answer 503, while the rest of the app keeps working.
 
 The database needs no configuration in development. `docker-compose.yml` defaults to
 `DB_USERNAME=application`, `DB_PASSWORD=password` and `DB_DATABASE=application`, and computes
@@ -81,7 +85,8 @@ The database needs no configuration in development. `docker-compose.yml` default
 
 Other optional development variables:
 
-- **`DEV_FAKE_USER`** — a JSON object describing the fake Telegram user used outside Telegram,
+- **`DEV_FAKE_USER`** — a JSON object describing the fake Telegram user for the Telegram entry
+  path outside Telegram,
   for example `DEV_FAKE_USER='{"id":123456789,"first_name":"Dev"}'`. `id` must be a positive
   integer and `first_name` a string; `username`, `photo_url` and `language_code` are optional.
   It is read only when `ENV` is exactly `development` and the variable is set; a malformed value
@@ -256,18 +261,22 @@ host's would not run inside Linux.
 ## The front end without Telegram
 
 Most of the time it is easier to look at the layout in a plain browser, without a phone in
-hand. But outside Telegram there is no `initData`, so the server does not know who you are and
-everything falls over.
+hand. The app now has two entry paths:
 
-The answer is a fake profile in development mode. Enabled **only** when `ENV=development`
-**and** `.env` explicitly sets `DEV_FAKE_USER` to a JSON object describing a Telegram user, for
-example `DEV_FAKE_USER='{"id":123456789,"first_name":"Dev"}'`. `id` must be a positive integer
-and `first_name` a string; `username`, `photo_url` and `language_code` are optional. Both
-conditions, every time, checked in one place — `server/auth/dev_user.py`. A malformed value is
-refused with a warning in the log and disables the fake user; it never falls back to a surprise
-identity.
+- **Browser:** register or log in with email and password under `/api/auth/*`. Registration and
+  password reset need the optional SMTP variables; without them those endpoints answer 503, while
+  the rest of the app keeps working. The access JWT lasts seven days in browser storage, and
+  `/api/auth/refresh` rotates the HttpOnly refresh cookie.
+- **Telegram entry path in a plain browser:** there is no `initData`, so the server does not know
+  who you are. The answer is a fake profile in development mode, enabled **only** when
+  `ENV=development` **and** `.env` explicitly sets `DEV_FAKE_USER` to a JSON object describing a
+  Telegram user, for example `DEV_FAKE_USER='{"id":123456789,"first_name":"Dev"}'`. `id` must be a
+  positive integer and `first_name` a string; `username`, `photo_url` and `language_code` are
+  optional. Both conditions, every time, checked in one place — `server/auth/dev_user.py`. A
+  malformed value is refused with a warning in the log and disables the fake user; it never falls
+  back to a surprise identity.
 
-This is the one place where we deliberately bypass authorization, so it needs:
+The fake user is the one place where we deliberately bypass authorization, so it needs:
 
 - a test proving that with `ENV=production` the fake user **never** works, whatever the other
   environment variables say;

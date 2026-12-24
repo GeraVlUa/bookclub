@@ -11,27 +11,28 @@ import httpx2
 import pytest
 from sqlalchemy import select
 
-from server.api.session import issue_token
+from server.auth.tokens import issue_token
 from server.config import get_settings
 from server.db.models import (
     Book,
     Club,
-    ClubUser,
+    ClubMember,
+    ExternalProvider,
     Note,
     Participation,
     Progress,
     Reading,
     User,
     UserBook,
-    UserSetting,
 )
 from tests.conftest import (
     ME,
     OLYA,
     REQUIRED_ENV,
-    bearer,
+    club_headers,
     make_book,
     make_reading,
+    my_member_id,
     sign_init_data,
     sign_in as club_sign_in,
 )
@@ -84,8 +85,7 @@ async def reading(maker, club, book):
 
 
 async def user_id(maker, tg_user_id: int = MEMBER_ID) -> int:
-    async with maker() as session:
-        return await session.scalar(select(User.id).where(User.tg_user_id == tg_user_id))
+    return await my_member_id(maker, tg_user_id)
 
 
 async def join(
@@ -209,18 +209,29 @@ async def notes_in_db(maker, book_id: int) -> list[Note]:
 
 async def other_club(maker, *, with_member: bool = True) -> tuple[Club, User]:
     async with maker() as session:
-        row = Club(tg_chat_id=-1002, title="Another Club", locale="en", timezone="UTC")
+        owner = User(first_name="Other Owner")
+        session.add(owner)
+        await session.flush()
+        row = Club(tg_chat_id=-1002, title="Another Club", locale="en", timezone="UTC",
+                   owner_id=owner.id)
         session.add(row)
         await session.flush()
-        member = await session.scalar(select(User).where(User.tg_user_id == MEMBER_ID))
+        member = await session.scalar(
+            select(User)
+            .join(ExternalProvider, ExternalProvider.user_id == User.id)
+            .where(
+                ExternalProvider.provider == "telegram",
+                ExternalProvider.ext_id == str(MEMBER_ID),
+            )
+        )
         if with_member:
-            session.add(ClubUser(club_id=row.id, user_id=member.id))
+            session.add(ClubMember(club_id=row.id, user_id=member.id))
         await session.commit()
         return row, member
 
 
 def token_for(user: User, club: Club) -> dict[str, str]:
-    return bearer(issue_token(get_settings(), user, club.id))
+    return club_headers(issue_token(get_settings(), user.id), club.id)
 
 
 # --- visibility --------------------------------------------------------------------------------
@@ -233,9 +244,16 @@ async def test_my_notes_are_visible_including_private_and_default_scope_is_mine(
     await set_progress(maker, club.id, reading.id, mine_id, 50)
     await set_progress(maker, club.id, reading.id, olya_id, 80)
     async with maker() as session:
-        session.add(UserSetting(user_id=mine_id, key="display_name", value="Наталя"))
-        olya_row = await session.get(User, olya_id)
-        olya_row.photo_url = "https://example.test/olya.jpg"
+        # The name is the person's own, structured; the photo lives on the Telegram identity.
+        (await session.get(User, mine_id)).first_name = "Наталя"
+        (await session.get(User, mine_id)).last_name = "Кобиляцька"
+        olya_provider = await session.scalar(
+            select(ExternalProvider).where(
+                ExternalProvider.user_id == olya_id,
+                ExternalProvider.provider == "telegram",
+            )
+        )
+        olya_provider.photo_url = "https://example.test/olya.jpg"
         await session.commit()
 
     own_public = (await write(api, member, book.id, value="20", body="my public")).json()
@@ -257,7 +275,8 @@ async def test_my_notes_are_visible_including_private_and_default_scope_is_mine(
     assert items[0]["is_private"] is False and items[1]["is_private"] is True
     assert items[0]["author"] == {
         "id": mine_id,
-        "display_name": "Наталя",
+        "first_name": "Наталя",
+        "last_name": "Кобиляцька",
         "photo_url": None,
     }
     # Premise: the other member's public thought is visible when scope asks for everyone's.
@@ -271,7 +290,8 @@ async def test_my_notes_are_visible_including_private_and_default_scope_is_mine(
     assert hers["is_mine"] is False
     assert hers["author"] == {
         "id": olya_id,
-        "display_name": "Оля",
+        "first_name": "Оля",
+        "last_name": None,
         "photo_url": "https://example.test/olya.jpg",
     }
 
@@ -927,6 +947,13 @@ async def test_0008_rewrites_stored_uk_locales_to_ua():
             await conn.execute(
                 sa.text(
                     "INSERT INTO users (id, tg_user_id, first_name) VALUES (1, 10, 'a')"
+                )
+            )
+            # Migration 0010 picks an owner from the members: without one it refuses.
+            await conn.execute(
+                sa.text(
+                    "INSERT INTO club_users (club_id, user_id, role) VALUES "
+                    "(1, 1, 'admin'), (2, 1, 'admin')"
                 )
             )
             await conn.execute(

@@ -6,9 +6,9 @@ import { ClubCreate } from "./ClubCreate";
 type ChooserSession = Extract<SessionValue, { status: "chooser" }>;
 
 /**
- * The first screen after Telegram confirms who she is: the clubs she belongs to (a `club_users`
- * row each) and, when she may create one, the way to start a new club. No Telegram call is
- * involved, so this renders even when Telegram is unreachable.
+ * The first screen after sign-in: the clubs she belongs to (a `club_members` row each) and,
+ * when she may create one, the way to start a new club. No Telegram call is involved, so this
+ * renders even when Telegram is unreachable.
  */
 export function Chooser({ session }: { session: ChooserSession }) {
   const t = useT();
@@ -53,25 +53,23 @@ export function Chooser({ session }: { session: ChooserSession }) {
         ) : (
           <div className="card empty-card">
             <h2>{t("chooser-empty-title")}</h2>
-            <p>{t(session.canCreate ? "chooser-empty-body-create" : "chooser-empty-body")}</p>
+            <p>{t("chooser-empty-body-create")}</p>
           </div>
         )}
-        {session.canCreate && (
-          <div className="card">
-            <button type="button" className="lrow" onClick={() => setCreating(true)}>
-              <span className="ic" aria-hidden="true">
-                ✨
-              </span>
-              <span className="lrow-text">
-                <b>{t("chooser-create")}</b>
-                <small>{t("chooser-create-hint")}</small>
-              </span>
-              <span className="ch" aria-hidden="true">
-                ›
-              </span>
-            </button>
-          </div>
-        )}
+        <div className="card">
+          <button type="button" className="lrow" onClick={() => setCreating(true)}>
+            <span className="ic" aria-hidden="true">
+              ✨
+            </span>
+            <span className="lrow-text">
+              <b>{t("chooser-create")}</b>
+              <small>{t("chooser-create-hint")}</small>
+            </span>
+            <span className="ch" aria-hidden="true">
+              ›
+            </span>
+          </button>
+        </div>
       </div>
     </main>
   );

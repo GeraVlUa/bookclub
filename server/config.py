@@ -34,6 +34,15 @@ class Settings(BaseSettings):
     # Optional: mirror requests and server errors into this file as well as stdout.
     # Compose mounts ./logs into /app/logs, so the default `logs/app.log` lands on the host.
     log_file: Path | None = None
+    # Outgoing email for verification and password reset. Optional so the app boots without
+    # it; auth endpoints that must send a mail answer 503 until it is configured.
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: SecretStr | None = None
+    smtp_from: str | None = None
+    smtp_start_tls: bool = True
+    smtp_ssl: bool = False
     # LOG_REQUEST=true logs the full URL and raw payload of every incoming request. Useful for
     # local debugging, but payloads can contain initData and private notes: keep it off in
     # production and turn it on only while debugging.
@@ -53,8 +62,8 @@ class Settings(BaseSettings):
     @field_validator("jwt_secret")
     @classmethod
     def jwt_secret_is_not_trivial(cls, value: SecretStr) -> SecretStr:
-        # This key signs session tokens: anyone who knows or guesses it can forge a token
-        # for any member, including an admin.
+        # This key signs access tokens and hashes refresh/one-time secrets: anyone who knows or
+        # guesses it can forge a token for any user, including a club owner.
         if len(value.get_secret_value().strip()) < MIN_JWT_SECRET_LENGTH:
             raise ValueError(f"JWT_SECRET must be at least {MIN_JWT_SECRET_LENGTH} characters")
         return value

@@ -2,7 +2,8 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import type { ReactNode } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { L10nProvider } from "../i18n";
-import { SessionContext, type SessionValue } from "../session";
+import { SessionContext } from "../session";
+import { readySession, testClub, testUser } from "../test-fixture";
 import { NewReading } from "./NewReading";
 
 // The network is faked at the API client: these tests are about what the form sends and shows.
@@ -13,27 +14,19 @@ vi.mock("../api/client", () => ({ api: { post, get } }));
 function renderWithSession(
   ui: ReactNode,
   {
-    isAdmin = true,
+    role = "owner",
     locale = "ua",
     timezone = "Europe/Kyiv",
-  }: { isAdmin?: boolean; locale?: string; timezone?: string } = {},
+  }: { role?: "owner" | "moderator" | "member"; locale?: string; timezone?: string } = {},
 ) {
-  const value: SessionValue = {
-    status: "ready",
-    user: { id: 7, first_name: "Наталя", display_name: "Наталя", username: null, photo_url: null },
-    club: { id: 1, title: "Gossip Club", locale, timezone, tg_chat_id: null },
-    isAdmin,
+  const value = readySession({
+    role,
+    user: testUser({ first_name: "Наталя" }),
+    club: testClub({ locale, timezone }),
+    clubs: [],
     locale,
     timezone,
-    error: null,
-    retry: () => {},
-    clubs: [],
-    canCreate: true,
-    switchClub: async () => false,
-    openChooser: () => {},
-    createClub: async () => ({ ok: false }),
-    applySettings: () => {},
-  };
+  });
   return render(
     <L10nProvider locale={locale}>
       <SessionContext value={value}>{ui}</SessionContext>
@@ -352,9 +345,14 @@ it("does not post the book twice when the reading step fails and she tries again
   ]);
 });
 
-it("renders nothing for a member who is not an admin", () => {
-  const { container } = renderWithSession(<NewReading />, { isAdmin: false });
+it("renders nothing for a member without the readings permission", () => {
+  const { container } = renderWithSession(<NewReading />, { role: "member" });
   expect(container).toBeEmptyDOMElement();
+});
+
+it("renders the form for a moderator, who may manage readings", () => {
+  renderWithSession(<NewReading />, { role: "moderator" });
+  expect(screen.getByTestId("submit")).toBeInTheDocument();
 });
 
 it("does not let the button be pressed twice while publishing", async () => {

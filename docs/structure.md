@@ -27,16 +27,24 @@ bookclub/
 │   │   ├── participation.py
 │   │   ├── book.py
 │   │   ├── shelf.py
+│   │   ├── auth.py
 │   │   └── user.py
 │   ├── auth/
-│   │   ├── init_data.py        signature validation          ← needs a test
-│   │   ├── membership.py       club_users access + is_admin_of (Telegram or stored role)
-│   │   └── dev_user.py         fake user, development only   ← needs a test
+│   │   ├── init_data.py        Telegram signature validation  ← needs a test
+│   │   ├── membership.py       Telegram chat-admin check for group linking only
+│   │   ├── passwords.py        Argon2id hashing
+│   │   ├── tokens.py           user-only JWT, refresh/one-time secrets
+│   │   ├── permissions.py      club role → permission matrix
+│   │   ├── rate_limit.py       in-process auth rate limiting
+│   │   ├── email.py            email normalization
+│   │   ├── mail.py             SMTP sending
+│   │   └── dev_user.py         fake Telegram user, development only ← needs a test
 │   ├── api/
-│   │   ├── session.py          initData → chooser; club-scoped JWT
+│   │   ├── session.py          Telegram initData and browser session restore
+│   │   ├── auth.py             email/password, verification, reset, refresh, linking
 │   │   ├── timezones.py        GET /api/timezones dictionary
-│   │   ├── users.py            profiles and GET/PATCH /api/users/me/settings
-│   │   ├── clubs.py            create, join by invite, settings, link/unlink group
+│   │   ├── users.py            profiles, settings, email/Telegram link requests
+│   │   ├── clubs.py            create, join, settings, members, ownership, link/unlink group
 │   │   ├── readings.py         join, progress, finish
 │   │   ├── notes.py            the spoiler filter            ← needs a test
 │   │   ├── home.py             active readings + progress
@@ -54,7 +62,7 @@ bookclub/
 │   │   ├── models.py           SQLAlchemy
 │   │   ├── session.py
 │   │   ├── migrations/         Alembic
-│   │   └── queries/            clubs.py, installations.py, users.py, settings.py,
+│   │   └── queries/            clubs.py, installations.py, users.py, auth.py, settings.py,
 │   │                             readings.py, progress.py, shelf.py, notes.py
 │   └── cron/reminders.py       APScheduler jobs
 │
@@ -101,10 +109,14 @@ of rendering `undefined` in someone's Telegram.
 
 ## Where the invariants live
 
-Three files carry rules that fail silently, and all three are named above:
+Several files carry rules that fail silently, and all are named above:
 
-- `auth/init_data.py` — if signature validation is wrong, anyone can be anyone.
+- `auth/init_data.py` — if Telegram signature validation is wrong, anyone can be anyone.
 - `auth/dev_user.py` — if the development gate leaks into production, the same is true.
+- `auth/tokens.py` and `api/deps.py` — if the user-only JWT, `X-Club-Id` or membership check is
+  wrong, one account can reach another's club.
+- `auth/passwords.py` — if hashing or verification is wrong, passwords are weak or unverifiable.
+- `auth/permissions.py` — if the role matrix is wrong, a member can become an owner or moderator.
 - `api/notes.py` — if the spoiler filter runs in the wrong place, spoilers reach the client
   even when the interface hides them.
 

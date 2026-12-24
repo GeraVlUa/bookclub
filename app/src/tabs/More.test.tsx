@@ -1,30 +1,22 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { L10nProvider } from "../i18n";
-import { SessionContext, type SessionValue } from "../session";
+import { SessionContext } from "../session";
+import { readySession, testClub, testUser } from "../test-fixture";
 import { More } from "./More";
 
-vi.mock("../api/client", () => ({ api: { post: vi.fn(), get: vi.fn(), patch: vi.fn() } }));
+const get = vi.hoisted(() => vi.fn());
+vi.mock("../api/client", () => ({ api: { post: vi.fn(), get, patch: vi.fn(), del: vi.fn() } }));
 
-const CLUB = { id: 1, title: "Gossip Club", locale: "en", timezone: "Europe/Kyiv", tg_chat_id: null };
+const CLUB = testClub();
 
-function renderMore(isAdmin: boolean) {
-  const value: SessionValue = {
-    status: "ready",
-    user: { id: 7, first_name: "Наталя", display_name: "Наталя", username: null, photo_url: null },
+function renderMore(role: "owner" | "moderator" | "member", over: Parameters<typeof testUser>[0] = {}) {
+  const value = readySession({
+    role,
     club: CLUB,
     clubs: [CLUB],
-    isAdmin,
-    canCreate: true,
-    locale: "en",
-    timezone: "Europe/Kyiv",
-    error: null,
-    retry: () => {},
-    switchClub: async () => false,
-    openChooser: () => {},
-    createClub: async () => ({ ok: false }),
-    applySettings: () => {},
-  };
+    user: testUser({ first_name: "Наталя", ...over }),
+  });
   return render(
     <L10nProvider locale="en">
       <SessionContext value={value}>
@@ -35,7 +27,7 @@ function renderMore(isAdmin: boolean) {
 }
 
 it("opens the new-reading form from the admin card, in place of the tab, and comes back", () => {
-  renderMore(true);
+  renderMore("owner");
   fireEvent.click(screen.getByRole("button", { name: /new reading/i }));
   expect(screen.getByRole("button", { name: /publish reading/i })).toBeInTheDocument();
   expect(screen.getAllByRole("main")).toHaveLength(1); // swapped, not nested
@@ -47,15 +39,25 @@ it("opens the new-reading form from the admin card, in place of the tab, and com
 });
 
 it("gives a plain member no way to the form", () => {
-  renderMore(false);
+  renderMore("member");
   expect(screen.queryByRole("button", { name: /new reading/i })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /publish reading/i })).not.toBeInTheDocument();
 });
 
-it("opens the user settings from More and comes back", () => {
-  renderMore(false);
+it("shows the profile name as first and last name together", () => {
+  renderMore("member", { first_name: "Олена", last_name: "Шевченко" });
+  expect(screen.getByText("Олена Шевченко")).toBeInTheDocument();
+});
+
+it("opens the user settings from More and comes back", async () => {
+  get.mockImplementation(async (path: string) =>
+    path === "/api/timezones"
+      ? ({ data: ["UTC", "Europe/Kyiv"], response: { status: 200 } } as never)
+      : ({ data: { email: null, email_verified: false, telegram_linked: false }, response: { status: 200 } } as never),
+  );
+  renderMore("member");
   fireEvent.click(screen.getByRole("button", { name: /profile and settings/i }));
-  expect(screen.getByRole("heading", { name: "Profile and settings" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Profile and settings" })).toBeInTheDocument();
   expect(screen.getAllByRole("main")).toHaveLength(1); // swapped, not nested
   expect(screen.queryByText("Наталя")).not.toBeInTheDocument();
 

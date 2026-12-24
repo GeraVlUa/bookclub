@@ -22,6 +22,7 @@ from sqlalchemy.orm import defer
 from server.db.models import (
     Book,
     Club,
+    ExternalProvider,
     Note,
     Participation,
     Progress,
@@ -29,7 +30,7 @@ from server.db.models import (
     User,
     UserBook,
 )
-from server.db.queries.settings import display_name_overrides
+from server.db.queries.users import telegram_profiles
 from server.progress import UnknownBookLength, to_pct
 
 NoteScope = Literal["mine", "all"]
@@ -43,7 +44,7 @@ class InvalidNoteAnchor(Exception):
 class NoteRow:
     note: Note
     author: User
-    display_name: str
+    telegram: ExternalProvider | None
 
 
 @dataclass(frozen=True)
@@ -223,11 +224,8 @@ async def list_visible_notes(
             .order_by(Note.pct.asc(), Note.created_at.asc(), Note.id.asc())
         )
     ).all()
-    names = await display_name_overrides(session, list({user.id for _note, user in rows}))
-    return [
-        NoteRow(note, author, names.get(author.id, author.first_name))
-        for note, author in rows
-    ]
+    profiles = await telegram_profiles(session, list({user.id for _note, user in rows}))
+    return [NoteRow(note, author, profiles.get(author.id)) for note, author in rows]
 
 
 async def locked_summary(

@@ -2,40 +2,28 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import { L10nProvider } from "../i18n";
-import { SessionContext, type SessionValue } from "../session";
+import { SessionContext } from "../session";
+import { readySession, testClub } from "../test-fixture";
 import { Club } from "./Club";
 
-vi.mock("../api/client", () => ({ api: { get: vi.fn(), patch: vi.fn() } }));
+vi.mock("../api/client", () => ({ api: { get: vi.fn(), patch: vi.fn(), post: vi.fn(), del: vi.fn() } }));
 
-const CLUB = { id: 1, title: "Gossip Club", locale: "en", timezone: "Europe/Kyiv", tg_chat_id: null };
+const CLUB = testClub();
 const SETTINGS = {
   id: 1,
   title: "Gossip Club",
   locale: "en",
   timezone: "Europe/Kyiv",
+  owner_id: 7,
   invite_code: "secret-code",
   invite_link: "https://t.me/bookclub_bot/app?startapp=join_secret-code",
+  web_invite_link: "https://example.com/?join=secret-code",
   tg_chat_id: null,
   linked_chat_title: null,
 };
 
-function renderClub(isAdmin: boolean) {
-  const value: SessionValue = {
-    status: "ready",
-    user: { id: 7, first_name: "Natalia", display_name: "Natalia", username: null, photo_url: null },
-    club: CLUB,
-    clubs: [CLUB],
-    canCreate: true,
-    isAdmin,
-    locale: "en",
-    timezone: "Europe/Kyiv",
-    error: null,
-    retry: () => {},
-    switchClub: async () => true,
-    openChooser: () => {},
-    createClub: async () => ({ ok: false }),
-    applySettings: () => {},
-  };
+function renderClub(role: "owner" | "moderator" | "member") {
+  const value = readySession({ role, club: CLUB, clubs: [CLUB] });
   return render(
     <L10nProvider locale="en">
       <SessionContext value={value}>
@@ -54,8 +42,8 @@ beforeEach(() => {
   );
 });
 
-it("shows the club header and the admin settings entry, and opens settings in place", async () => {
-  renderClub(true);
+it("shows the club header and the settings entry for an owner, and opens settings in place", async () => {
+  renderClub("owner");
   expect(screen.getByRole("heading", { name: "Club" })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: /club settings/i }));
   expect(await screen.findByRole("heading", { name: "Club settings" })).toBeInTheDocument();
@@ -65,8 +53,15 @@ it("shows the club header and the admin settings entry, and opens settings in pl
   expect(screen.getByRole("heading", { name: "Club" })).toBeInTheDocument();
 });
 
+it("shows the settings entry to a moderator as well", async () => {
+  renderClub("moderator");
+  expect(screen.getByRole("button", { name: /club settings/i })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /club settings/i }));
+  expect(await screen.findByRole("heading", { name: "Club settings" })).toBeInTheDocument();
+});
+
 it("gives a plain member no way to the settings", () => {
-  renderClub(false);
+  renderClub("member");
   expect(screen.getByRole("heading", { name: "Club" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /club settings/i })).not.toBeInTheDocument();
   expect(screen.getByText("Club life is coming soon")).toBeInTheDocument();

@@ -8,21 +8,26 @@ class UserOut(BaseModel):
 
     id: int
     first_name: str
-    # The name shown in the app: the user's own choice, else Telegram's first_name.
-    display_name: str
-    username: str | None
-    photo_url: str | None
+    last_name: str | None = None
+    username: str | None = None
+    photo_url: str | None = None
 
 
-def user_out(user: Any, display_name: str | None = None) -> UserOut:
-    """A user with her chosen display name, falling back to Telegram's first_name."""
+def user_out(user: Any, telegram: Any | None = None) -> UserOut:
+    """A user's public profile; Telegram username/photo come from her linked provider."""
     return UserOut(
         id=user.id,
         first_name=user.first_name,
-        display_name=display_name or user.first_name,
-        username=user.username,
-        photo_url=user.photo_url,
+        last_name=user.last_name,
+        username=getattr(telegram, "username", None),
+        photo_url=getattr(telegram, "photo_url", None),
     )
+
+
+class AccountOut(BaseModel):
+    email: str | None
+    email_verified: bool
+    telegram_linked: bool
 
 
 class ClubOut(BaseModel):
@@ -32,7 +37,8 @@ class ClubOut(BaseModel):
     title: str
     locale: str
     timezone: str
-    # The linked group, when there is one. Null until an admin links the club to a chat.
+    owner_id: int
+    # The linked group, when there is one. Null until a group is linked to the club.
     tg_chat_id: int | None
 
 
@@ -41,13 +47,16 @@ class ClubBrief(ClubOut):
 
 
 class ChooserResponse(BaseModel):
-    """What the app opens with: the user, the clubs she belongs to, and whether she may
-    create one. Pure database work — no Telegram call, so the chooser renders even when
-    Telegram is unreachable."""
+    """What the app opens with: the user and the clubs she belongs to. Pure database work."""
 
     user: UserOut
     clubs: list[ClubBrief]
-    can_create: bool
+
+
+class OpenedSessionOut(ChooserResponse):
+    """A successful sign-in: the chooser plus the bearer JWT for every other API call."""
+
+    token: str
 
 
 class SessionRequest(BaseModel):
@@ -55,24 +64,20 @@ class SessionRequest(BaseModel):
     init_data: str = Field(max_length=4096)
 
 
-class SelectClubRequest(SessionRequest):
+class SelectClubRequest(BaseModel):
     club_id: int
 
 
 class SessionResponse(BaseModel):
     user: UserOut
     club: ClubOut
-    # Every club she belongs to and whether she may add another: the switcher needs both
-    # without re-posting initData.
+    # Every club she belongs to, for the switcher.
     clubs: list[ClubBrief]
-    can_create: bool
-    is_admin: bool
+    role: Literal["owner", "moderator", "member"]
+    permissions: list[str]
     locale: str
-    # The user's own zone when she chose one, else the club's, for display only: the server
-    # turns a typed wall-clock time into an instant on the club's zone, so nothing on the
-    # client computes with this.
+    # The user's own zone when she chose one, else the club's, for display only.
     timezone: str
-    token: str
 
 
 def _clean_timezone(value: str) -> str:
@@ -82,7 +87,7 @@ def _clean_timezone(value: str) -> str:
     return value
 
 
-class CreateClubRequest(SessionRequest):
+class CreateClubRequest(BaseModel):
     title: str = Field(min_length=1, max_length=100)
     locale: Literal["en", "ua"]
     timezone: str = Field(min_length=1, max_length=64)
@@ -101,8 +106,8 @@ class CreateClubRequest(SessionRequest):
         return _clean_timezone(value)
 
 
-class JoinClubRequest(SessionRequest):
-    # The `join_<code>` part of the invite link's startapp parameter.
+class JoinClubRequest(BaseModel):
+    # The `join_<code>` part of the invite link's startapp parameter (or `?join=<code>`).
     code: str = Field(min_length=1, max_length=128)
 
 
@@ -132,16 +137,19 @@ class ClubPatch(BaseModel):
 
 
 class ClubSettingsOut(BaseModel):
-    """The admin view of the current club: settings plus the invite code and link status."""
+    """The club's settings view: invite code and links, plus linked group status."""
 
     id: int
     title: str
     locale: str
     timezone: str
+    owner_id: int
     invite_code: str | None
     # The full `startapp=join_<code>` link, ready to share. Null only if the bot username
     # could not be resolved right now; the invite code is still returned.
     invite_link: str | None
+    # The ordinary browser link: https://<PUBLIC_URL>/?join=<code>.
+    web_invite_link: str | None
     tg_chat_id: int | None
     # The linked group's Telegram title, when it is linked and the bot still has an
     # installation row for it; null otherwise (unlinked, or linked but the bot was removed).
@@ -155,10 +163,28 @@ class LinkChatRequest(BaseModel):
 
 
 class LinkableChat(BaseModel):
-    """A chat the bot is present in and the caller administers — a linking candidate."""
+    """A chat the bot is present in and the caller's linked Telegram account administers."""
 
     tg_chat_id: int
     title: str
+
+
+class ClubMemberOut(BaseModel):
+    user_id: int
+    first_name: str
+    last_name: str | None
+    username: str | None
+    photo_url: str | None
+    role: Literal["owner", "moderator", "member"]
+
+
+class ClubMemberPatch(BaseModel):
+    # Ownership changes through `/clubs/current/ownership`, never through a role patch.
+    role: Literal["moderator", "member"]
+
+
+class ClubOwnerIn(BaseModel):
+    user_id: int
 
 
 class UserSettingsOut(BaseModel):
@@ -166,22 +192,35 @@ class UserSettingsOut(BaseModel):
 
     locale: str
     timezone: str
-    display_name: str
+    first_name: str
+    last_name: str | None
 
 
 class UserSettingsPatch(BaseModel):
     locale: Literal["en", "ua"] | None = None
     timezone: str | None = Field(default=None, min_length=1, max_length=64)
-    display_name: str | None = Field(default=None, max_length=100)
+    first_name: str | None = Field(default=None, min_length=1, max_length=100)
+    last_name: str | None = Field(default=None, max_length=100)
 
     @field_validator("timezone")
     @classmethod
     def _timezone(cls, value: str | None) -> str | None:
         return value if value is None else _clean_timezone(value)
 
-    @field_validator("display_name")
+    @field_validator("first_name")
     @classmethod
-    def _display_name(cls, value: str | None) -> str | None:
+    def _first_name(cls, value: str | None) -> str | None:
         if value is None:
             return None
-        return value.strip()
+        value = value.strip()
+        if not value:
+            raise ValueError("empty first name")
+        return value
+
+    @field_validator("last_name")
+    @classmethod
+    def _last_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        return value or None

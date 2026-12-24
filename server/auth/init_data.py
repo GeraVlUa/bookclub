@@ -1,7 +1,8 @@
 """Validation of Telegram Mini App `initData`.
 
-This is the only place identity enters the system: there is no login of our own, so a
-validator that accepts a forgery silently accepts everyone. Algorithm, from
+This is the only place Telegram identity enters the system. Browser email/password identity has
+its own path in `server/api/auth.py`; a validator that accepts a Telegram forgery would silently
+accept the wrong account. Algorithm, from
 https://core.telegram.org/bots/webapps ("Validating data received via the Mini App"):
 
 * secret_key = HMAC_SHA256(key=b"WebAppData", msg=bot_token)

@@ -21,7 +21,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/session": {
+    "/api/auth/register": {
         parameters: {
             query?: never;
             header?: never;
@@ -31,8 +31,206 @@ export interface paths {
         get?: never;
         put?: never;
         /**
+         * Register
+         * @description Create an email account. It stays unverified until the emailed code or link is used.
+         */
+        post: operations["register_api_auth_register_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Login */
+        post: operations["login_api_auth_login_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/verify-email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify Email
+         * @description Confirm an address with the emailed link token or the six-digit code.
+         */
+        post: operations["verify_email_api_auth_verify_email_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/resend-verification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resend Verification */
+        post: operations["resend_verification_api_auth_resend_verification_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/forgot-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Forgot Password
+         * @description Start a reset. The answer never says whether the address has an account.
+         */
+        post: operations["forgot_password_api_auth_forgot_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset Password
+         * @description Set a new password and invalidate every existing access token and refresh session.
+         */
+        post: operations["reset_password_api_auth_reset_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refresh
+         * @description Rotate the refresh cookie and answer with a fresh seven-day access JWT.
+         */
+        post: operations["refresh_api_auth_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Logout
+         * @description Revoke this browser's refresh session. The access JWT itself expires on its own.
+         */
+        post: operations["logout_api_auth_logout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My Account
+         * @description The caller's own account state: email, verification and Telegram link.
+         */
+        get: operations["my_account_api_auth_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/link-telegram": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Link Telegram
+         * @description Complete a browser-requested Telegram link from inside the Telegram mini app.
+         */
+        post: operations["link_telegram_api_auth_link_telegram_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Current Session
+         * @description Restore a browser session from its stored JWT: the chooser plus a fresh access token.
+         */
+        get: operations["current_session_api_session_get"];
+        put?: never;
+        /**
          * Open Session
-         * @description The chooser: the user, her clubs, and whether she may create one.
+         * @description Telegram entry: validate initData, upsert the user, answer with a JWT and the chooser.
          */
         post: operations["open_session_api_session_post"];
         delete?: never;
@@ -89,7 +287,7 @@ export interface paths {
         put?: never;
         /**
          * Create Club
-         * @description Create a club. Gated on `users.is_club_creator`; the creator enters as its admin.
+         * @description Create a club. Any signed-in user may; the creator enters as its owner.
          */
         post: operations["create_club_api_clubs_post"];
         delete?: never;
@@ -109,7 +307,7 @@ export interface paths {
         put?: never;
         /**
          * Join Club
-         * @description Join a club by invite code. Idempotent: joining twice changes only `last_seen_at`.
+         * @description Join a club by invite code. Idempotent: joining twice changes nothing but the request.
          */
         post: operations["join_club_api_clubs_join_post"];
         delete?: never;
@@ -127,11 +325,10 @@ export interface paths {
         };
         /**
          * Linkable Chats
-         * @description Chats the bot is present in AND the caller administers — the linking candidates.
+         * @description Chats the bot is present in AND the caller's linked Telegram account administers.
          *
-         *     A mini app cannot enumerate the user's chats (no such Telegram API exists), so this is
-         *     the closest possible answer: the chats the bot itself knows, filtered by Telegram's own
-         *     admin answer for the caller. Chats already linked to another club are left out.
+         *     A mini app cannot enumerate the user's chats, so this is the closest possible answer.
+         *     Chats already linked to another club are left out.
          */
         get: operations["linkable_chats_api_clubs_linkable_chats_get"];
         put?: never;
@@ -151,9 +348,7 @@ export interface paths {
         };
         /**
          * Get Current Club
-         * @description The admin view of the current club: settings, invite code, link status.
-         *
-         *     Admin-only because the invite code is a bearer capability: anyone who sees it can join.
+         * @description The settings view, including the invite code: anyone who sees it can join.
          */
         get: operations["get_current_club_api_clubs_current_get"];
         put?: never;
@@ -163,6 +358,67 @@ export interface paths {
         head?: never;
         /** Update Current Club */
         patch: operations["update_current_club_api_clubs_current_patch"];
+        trace?: never;
+    };
+    "/api/clubs/current/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Club Members */
+        get: operations["club_members_api_clubs_current_members_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/clubs/current/members/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Club Member
+         * @description Remove a member from the club. The owner cannot remove herself; transfer first.
+         */
+        delete: operations["remove_club_member_api_clubs_current_members__user_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Club Member
+         * @description Change a member's role. Ownership is transferred separately.
+         */
+        patch: operations["update_club_member_api_clubs_current_members__user_id__patch"];
+        trace?: never;
+    };
+    "/api/clubs/current/ownership": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Transfer Ownership
+         * @description Hand the club to another member. The previous owner stays as a moderator.
+         */
+        post: operations["transfer_ownership_api_clubs_current_ownership_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/clubs/current/link": {
@@ -182,9 +438,8 @@ export interface paths {
          * Link Current Club
          * @description Link the club to a group (or unlink with null).
          *
-         *     Linking requires, in order: the bot present and active in that chat, the chat not already
-         *     linked to another club, and the caller an admin of that chat (asked of Telegram). The
-         *     club's own admin rights were checked by `require_admin`.
+         *     Linking requires the bot present and active in that chat, the chat not already linked to
+         *     another club, and the caller's linked Telegram account to be an admin of that chat.
          */
         patch: operations["link_current_club_api_clubs_current_link_patch"];
         trace?: never;
@@ -235,6 +490,46 @@ export interface paths {
         get: operations["get_user_api_users__user_id__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/me/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Email
+         * @description Add an email/password identity to this account and send the confirmation email.
+         */
+        post: operations["add_email_api_users_me_email_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/me/telegram/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request Telegram Link
+         * @description Create a one-time deep link; opening it in Telegram links that account here.
+         */
+        post: operations["request_telegram_link_api_users_me_telegram_link_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -593,6 +888,22 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AccountOut */
+        AccountOut: {
+            /** Email */
+            email: string | null;
+            /** Email Verified */
+            email_verified: boolean;
+            /** Telegram Linked */
+            telegram_linked: boolean;
+        };
+        /** AddEmailIn */
+        AddEmailIn: {
+            /** Email */
+            email: string;
+            /** Password */
+            password: string;
+        };
         /** Body_add_book_api_books_post */
         Body_add_book_api_books_post: {
             /** Title */
@@ -695,19 +1006,6 @@ export interface components {
             has_cover: boolean;
         };
         /**
-         * ChooserResponse
-         * @description What the app opens with: the user, the clubs she belongs to, and whether she may
-         *     create one. Pure database work — no Telegram call, so the chooser renders even when
-         *     Telegram is unreachable.
-         */
-        ChooserResponse: {
-            user: components["schemas"]["UserOut"];
-            /** Clubs */
-            clubs: components["schemas"]["ClubBrief"][];
-            /** Can Create */
-            can_create: boolean;
-        };
-        /**
          * ClubBrief
          * @description A club as the chooser shows it: no invite code, nothing sensitive.
          */
@@ -720,8 +1018,36 @@ export interface components {
             locale: string;
             /** Timezone */
             timezone: string;
+            /** Owner Id */
+            owner_id: number;
             /** Tg Chat Id */
             tg_chat_id: number | null;
+        };
+        /** ClubMemberOut */
+        ClubMemberOut: {
+            /** User Id */
+            user_id: number;
+            /** First Name */
+            first_name: string;
+            /** Last Name */
+            last_name: string | null;
+            /** Username */
+            username: string | null;
+            /** Photo Url */
+            photo_url: string | null;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "owner" | "moderator" | "member";
+        };
+        /** ClubMemberPatch */
+        ClubMemberPatch: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "moderator" | "member";
         };
         /** ClubOut */
         ClubOut: {
@@ -733,8 +1059,15 @@ export interface components {
             locale: string;
             /** Timezone */
             timezone: string;
+            /** Owner Id */
+            owner_id: number;
             /** Tg Chat Id */
             tg_chat_id: number | null;
+        };
+        /** ClubOwnerIn */
+        ClubOwnerIn: {
+            /** User Id */
+            user_id: number;
         };
         /** ClubPatch */
         ClubPatch: {
@@ -747,7 +1080,7 @@ export interface components {
         };
         /**
          * ClubSettingsOut
-         * @description The admin view of the current club: settings plus the invite code and link status.
+         * @description The club's settings view: invite code and links, plus linked group status.
          */
         ClubSettingsOut: {
             /** Id */
@@ -758,10 +1091,14 @@ export interface components {
             locale: string;
             /** Timezone */
             timezone: string;
+            /** Owner Id */
+            owner_id: number;
             /** Invite Code */
             invite_code: string | null;
             /** Invite Link */
             invite_link: string | null;
+            /** Web Invite Link */
+            web_invite_link: string | null;
             /** Tg Chat Id */
             tg_chat_id: number | null;
             /** Linked Chat Title */
@@ -769,8 +1106,6 @@ export interface components {
         };
         /** CreateClubRequest */
         CreateClubRequest: {
-            /** Init Data */
-            init_data: string;
             /** Title */
             title: string;
             /**
@@ -785,6 +1120,11 @@ export interface components {
         CurrentNoteContext: {
             reading: components["schemas"]["ReadingOut"];
             book: components["schemas"]["BookOut"];
+        };
+        /** EmailOnlyIn */
+        EmailOnlyIn: {
+            /** Email */
+            email: string;
         };
         /**
          * ErrorOut
@@ -829,8 +1169,6 @@ export interface components {
         };
         /** JoinClubRequest */
         JoinClubRequest: {
-            /** Init Data */
-            init_data: string;
             /** Code */
             code: string;
         };
@@ -843,9 +1181,21 @@ export interface components {
             /** Tg Chat Id */
             tg_chat_id: number | null;
         };
+        /** LinkTelegramIn */
+        LinkTelegramIn: {
+            /** Init Data */
+            init_data: string;
+            /** Token */
+            token: string;
+        };
+        /** LinkTelegramOut */
+        LinkTelegramOut: {
+            /** Link */
+            link: string;
+        };
         /**
          * LinkableChat
-         * @description A chat the bot is present in and the caller administers — a linking candidate.
+         * @description A chat the bot is present in and the caller's linked Telegram account administers.
          */
         LinkableChat: {
             /** Tg Chat Id */
@@ -869,19 +1219,31 @@ export interface components {
             /** To Page */
             to_page?: number | null;
         };
+        /** LoginIn */
+        LoginIn: {
+            /** Email */
+            email: string;
+            /** Password */
+            password: string;
+        };
         /** MemberProgress */
         MemberProgress: {
             /** Id */
             id: number;
             /** First Name */
             first_name: string;
-            /** Display Name */
-            display_name: string;
+            /** Last Name */
+            last_name?: string | null;
             /** Username */
             username: string | null;
             /** Photo Url */
             photo_url: string | null;
             progress: components["schemas"]["ProgressOut"] | null;
+        };
+        /** MessageOut */
+        MessageOut: {
+            /** Message */
+            message: string;
         };
         /** NoteAnchorOut */
         NoteAnchorOut: {
@@ -901,8 +1263,10 @@ export interface components {
         NoteAuthorOut: {
             /** Id */
             id: number;
-            /** Display Name */
-            display_name: string;
+            /** First Name */
+            first_name: string;
+            /** Last Name */
+            last_name?: string | null;
             /** Photo Url */
             photo_url: string | null;
         };
@@ -979,6 +1343,17 @@ export interface components {
         NotesOut: {
             /** Items */
             items: components["schemas"]["NoteOut"][];
+        };
+        /**
+         * OpenedSessionOut
+         * @description A successful sign-in: the chooser plus the bearer JWT for every other API call.
+         */
+        OpenedSessionOut: {
+            user: components["schemas"]["UserOut"];
+            /** Clubs */
+            clubs: components["schemas"]["ClubBrief"][];
+            /** Token */
+            token: string;
         };
         /**
          * ParticipationOut
@@ -1095,10 +1470,30 @@ export interface components {
             /** Discussion At Local */
             discussion_at_local?: string | null;
         };
+        /** RegisterIn */
+        RegisterIn: {
+            /** Email */
+            email: string;
+            /** Password */
+            password: string;
+            /** First Name */
+            first_name: string;
+            /** Last Name */
+            last_name?: string | null;
+        };
+        /** ResetPasswordIn */
+        ResetPasswordIn: {
+            /** Token */
+            token?: string | null;
+            /** Email */
+            email?: string | null;
+            /** Code */
+            code?: string | null;
+            /** New Password */
+            new_password: string;
+        };
         /** SelectClubRequest */
         SelectClubRequest: {
-            /** Init Data */
-            init_data: string;
             /** Club Id */
             club_id: number;
         };
@@ -1113,16 +1508,17 @@ export interface components {
             club: components["schemas"]["ClubOut"];
             /** Clubs */
             clubs: components["schemas"]["ClubBrief"][];
-            /** Can Create */
-            can_create: boolean;
-            /** Is Admin */
-            is_admin: boolean;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "owner" | "moderator" | "member";
+            /** Permissions */
+            permissions: string[];
             /** Locale */
             locale: string;
             /** Timezone */
             timezone: string;
-            /** Token */
-            token: string;
         };
         /** ShelfCounts */
         ShelfCounts: {
@@ -1195,12 +1591,12 @@ export interface components {
             id: number;
             /** First Name */
             first_name: string;
-            /** Display Name */
-            display_name: string;
+            /** Last Name */
+            last_name?: string | null;
             /** Username */
-            username: string | null;
+            username?: string | null;
             /** Photo Url */
-            photo_url: string | null;
+            photo_url?: string | null;
         };
         /**
          * UserSettingsOut
@@ -1211,8 +1607,10 @@ export interface components {
             locale: string;
             /** Timezone */
             timezone: string;
-            /** Display Name */
-            display_name: string;
+            /** First Name */
+            first_name: string;
+            /** Last Name */
+            last_name: string | null;
         };
         /** UserSettingsPatch */
         UserSettingsPatch: {
@@ -1220,8 +1618,10 @@ export interface components {
             locale?: ("en" | "ua") | null;
             /** Timezone */
             timezone?: string | null;
-            /** Display Name */
-            display_name?: string | null;
+            /** First Name */
+            first_name?: string | null;
+            /** Last Name */
+            last_name?: string | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -1235,6 +1635,15 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** VerifyEmailIn */
+        VerifyEmailIn: {
+            /** Token */
+            token?: string | null;
+            /** Email */
+            email?: string | null;
+            /** Code */
+            code?: string | null;
         };
     };
     responses: never;
@@ -1267,6 +1676,337 @@ export interface operations {
             };
         };
     };
+    register_api_auth_register_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    login_api_auth_login_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenedSessionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    verify_email_api_auth_verify_email_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerifyEmailIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resend_verification_api_auth_resend_verification_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailOnlyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    forgot_password_api_auth_forgot_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailOnlyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_password_api_auth_reset_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetPasswordIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refresh_api_auth_refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenedSessionOut"];
+                };
+            };
+        };
+    };
+    logout_api_auth_logout_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    my_account_api_auth_me_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    link_telegram_api_auth_link_telegram_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkTelegramIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenedSessionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    current_session_api_session_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenedSessionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     open_session_api_session_post: {
         parameters: {
             query?: never;
@@ -1286,7 +2026,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ChooserResponse"];
+                    "application/json": components["schemas"]["OpenedSessionOut"];
                 };
             };
             /** @description Validation Error */
@@ -1303,7 +2043,9 @@ export interface operations {
     select_club_api_session_club_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1356,7 +2098,9 @@ export interface operations {
     create_club_api_clubs_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1389,7 +2133,9 @@ export interface operations {
     join_club_api_clubs_join_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1423,6 +2169,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                "X-Club-Id"?: number | null;
                 authorization?: string | null;
             };
             path?: never;
@@ -1454,6 +2201,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                "X-Club-Id"?: number | null;
                 authorization?: string | null;
             };
             path?: never;
@@ -1485,6 +2233,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                "X-Club-Id"?: number | null;
                 authorization?: string | null;
             };
             path?: never;
@@ -1516,10 +2265,149 @@ export interface operations {
             };
         };
     };
+    club_members_api_clubs_current_members_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Club-Id"?: number | null;
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClubMemberOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_club_member_api_clubs_current_members__user_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Club-Id"?: number | null;
+                authorization?: string | null;
+            };
+            path: {
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_club_member_api_clubs_current_members__user_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Club-Id"?: number | null;
+                authorization?: string | null;
+            };
+            path: {
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClubMemberPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClubMemberOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    transfer_ownership_api_clubs_current_ownership_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Club-Id"?: number | null;
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClubOwnerIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     link_current_club_api_clubs_current_link_patch: {
         parameters: {
             query?: never;
             header?: {
+                "X-Club-Id"?: number | null;
                 authorization?: string | null;
             };
             path?: never;
@@ -1586,6 +2474,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                "X-Club-Id"?: number | null;
                 authorization?: string | null;
             };
             path?: never;
@@ -1617,6 +2506,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                "X-Club-Id"?: number | null;
                 authorization?: string | null;
             };
             path?: never;
@@ -1681,10 +2571,77 @@ export interface operations {
             };
         };
     };
+    add_email_api_users_me_email_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddEmailIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_telegram_link_api_users_me_telegram_link_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkTelegramOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     contexts_api_notes_contexts_get: {
         parameters: {
             query?: never;
             header?: {
+                "X-Club-Id"?: number | null;
                 authorization?: string | null;
             };
             path?: never;
@@ -1718,6 +2675,7 @@ export interface operations {
                 scope?: "mine" | "all";
             };
             header?: {
+                "X-Club-Id"?: number | null;
                 authorization?: string | null;
             };
             path: {
@@ -1751,6 +2709,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                "X-Club-Id"?: number | null;
                 authorization?: string | null;
             };
             path: {
@@ -1788,6 +2747,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                "X-Club-Id"?: number | null;
                 authorization?: string | null;
             };
             path: {
@@ -1821,6 +2781,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                "X-Club-Id"?: number | null;
                 authorization?: string | null;
             };
             path: {
@@ -1852,6 +2813,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                "X-Club-Id"?: number | null;
                 authorization?: string | null;
             };
             path: {
@@ -1889,6 +2851,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                "X-Club-Id"?: number | null;
                 authorization?: string | null;
             };
             path: {
@@ -1922,6 +2885,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                "X-Club-Id"?: number | null;
                 authorization?: string | null;
             };
             path?: never;
@@ -1957,6 +2921,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                "X-Club-Id"?: number | null;
                 authorization?: string | null;
             };
             path: {
@@ -2001,6 +2966,7 @@ export interface operations {
                 page_size?: number;
             };
             header?: {
+                "X-Club-Id"?: number | null;
                 authorization?: string | null;
             };
             path?: never;
@@ -2032,6 +2998,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                "X-Club-Id"?: number | null;
                 authorization?: string | null;
             };
             path?: never;
@@ -2070,6 +3037,7 @@ export interface operations {
                 to: string;
             };
             header?: {
+                "X-Club-Id"?: number | null;
                 authorization?: string | null;
             };
             path?: never;
@@ -2101,6 +3069,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                "X-Club-Id"?: number | null;
                 authorization?: string | null;
             };
             path: {
@@ -2132,6 +3101,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                "X-Club-Id"?: number | null;
                 authorization?: string | null;
             };
             path: {
@@ -2169,6 +3139,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                "X-Club-Id"?: number | null;
                 authorization?: string | null;
             };
             path: {
@@ -2229,6 +3200,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                "X-Club-Id"?: number | null;
                 authorization?: string | null;
             };
             path: {
@@ -2293,6 +3265,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                "X-Club-Id"?: number | null;
                 authorization?: string | null;
             };
             path: {
@@ -2348,6 +3321,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                "X-Club-Id"?: number | null;
                 authorization?: string | null;
             };
             path?: never;
@@ -2383,6 +3357,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                "X-Club-Id"?: number | null;
                 authorization?: string | null;
             };
             path: {
@@ -2416,6 +3391,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                "X-Club-Id"?: number | null;
                 authorization?: string | null;
             };
             path: {
@@ -2453,6 +3429,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                "X-Club-Id"?: number | null;
                 authorization?: string | null;
             };
             path?: never;

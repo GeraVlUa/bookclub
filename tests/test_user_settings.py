@@ -1,16 +1,25 @@
-"""User settings: language, time zone and display name, global across clubs.
+"""User settings: language, time zone and the person's name, global across clubs.
 
-Language priority is user setting -> Telegram language_code -> club locale -> English. The
-club's own language still drives group announcements; the user's time zone only overrides
-what the app displays, never how the server reads a club's wall-clock time.
+Language priority is user setting -> Telegram language_code -> club locale -> English; the club
+fallback applies only when the call carries an `X-Club-Id` the caller is a member of (the
+settings endpoints are account-level, so with no club in the request there is no club to fall
+back to). The club's own language still drives group announcements; the user's time zone only
+overrides what the app displays, never how the server reads a club's wall-clock time.
 """
 
 import httpx2
 import pytest
 from sqlalchemy import select
 
-from server.db.models import Club, ClubUser, User, UserSetting
-from tests.conftest import REQUIRED_ENV, bearer, make_club_user, sign_init_data
+from server.db.models import Club, ClubMember, ExternalProvider, User, UserSetting
+from tests.conftest import (
+    REQUIRED_ENV,
+    bearer,
+    club_headers,
+    make_club_owner,
+    make_club_user,
+    sign_init_data,
+)
 
 ADMIN = 42
 MEMBER = 101
@@ -49,28 +58,52 @@ def init_data(user_id: int, name: str = "Ann", language_code: str | None = None)
     return sign_init_data(user, REQUIRED_ENV["BOT_TOKEN"])
 
 
+async def open_session(api, user_id: int, language_code: str | None = None) -> dict:
+    r = await api.post("/api/session", json={"init_data": init_data(user_id, language_code=language_code)})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
 async def create_club(
     api, user_id: int = ADMIN, *, locale: str = "en", timezone: str = "Europe/Kyiv",
     language_code: str | None = None,
 ) -> dict:
+    """Create a club as `user_id` through the API and answer its session payload."""
+    opened = await open_session(api, user_id, language_code=language_code)
     r = await api.post(
         "/api/clubs",
-        json={
-            "init_data": init_data(user_id, language_code=language_code),
-            "title": "Gossip Club",
-            "locale": locale,
-            "timezone": timezone,
-        },
+        json={"title": "Gossip Club", "locale": locale, "timezone": timezone},
+        headers=bearer(opened["token"]),
     )
     assert r.status_code == 201, r.text
-    return r.json()
+    body = r.json()
+    body["token"] = opened["token"]  # the session open's token; club creation answers none
+    return body
 
 
 async def enter(api, user_id: int, club_id: int, language_code: str | None = None):
+    opened = await open_session(api, user_id, language_code=language_code)
     return await api.post(
         "/api/session/club",
-        json={"init_data": init_data(user_id, language_code=language_code), "club_id": club_id},
+        json={"club_id": club_id},
+        headers=bearer(opened["token"]),
     )
+
+
+def settings_headers(token: str, club_id: int | None = None) -> dict:
+    headers = bearer(token)
+    if club_id is not None:
+        headers["X-Club-Id"] = str(club_id)
+    return headers
+
+
+async def put_setting(maker, user_id: int, key: str, value) -> None:
+    async with maker() as session:
+        session.add(UserSetting(user_id=user_id, key=key, value=value))
+        await session.commit()
+
+
+# --- the time zone dictionary --------------------------------------------------------------------
 
 
 async def test_timezones_dictionary_is_public_and_limited(api):
@@ -79,63 +112,168 @@ async def test_timezones_dictionary_is_public_and_limited(api):
     assert set(r.json()) == {"UTC", "Europe/Kyiv", "Europe/Berlin"}
 
 
-async def test_session_locale_prefers_user_setting_then_telegram_then_club(api):
+# --- locale resolution ---------------------------------------------------------------------------
+
+
+async def test_session_locale_prefers_user_setting_then_telegram_then_club(api, maker):
     # Club is Ukrainian; Telegram says English; no user setting yet.
     created = await create_club(api, locale="ua", language_code="en")
-    assert created["locale"] == "en"
-    assert created["user"]["display_name"] == "Ann"
-    headers = bearer(created["token"])
+    assert created["locale"] == "en"  # the club's own setting stays as chosen
+    assert created["user"]["first_name"] == "Ann"
+    assert created["user"]["id"] > 0
+    club_id = created["club"]["id"]
+    user_id = created["user"]["id"]
 
-    patched = await api.patch("/api/users/me/settings", json={"locale": "ua"}, headers=headers)
-    assert patched.status_code == 200
-    assert patched.json()["locale"] == "ua"
-
-    entered = await enter(api, ADMIN, created["club"]["id"], language_code="en")
+    await put_setting(maker, user_id, "locale", "ua")
+    entered = await enter(api, ADMIN, club_id, language_code="en")
     assert entered.json()["locale"] == "ua"
 
     # Clearing the user's setting falls back to Telegram's language, not the club's.
-    cleared = await api.patch("/api/users/me/settings", json={"locale": None}, headers=headers)
-    assert cleared.json()["locale"] == "en"
+    async with maker() as session:
+        row = await session.scalar(
+            select(UserSetting).where(UserSetting.user_id == user_id, UserSetting.key == "locale")
+        )
+        await session.delete(row)
+        await session.commit()
+    entered = await enter(api, ADMIN, club_id, language_code="en")
+    assert entered.json()["locale"] == "en"
 
 
-async def test_telegram_language_code_is_stored_and_used_without_a_user_setting(api, maker):
+async def test_telegram_language_code_is_stored_on_the_provider_row(api, maker):
     created = await create_club(api, locale="en", language_code="uk-UA")
     assert created["locale"] == "ua"
     async with maker() as session:
-        user = await session.scalar(select(User).where(User.tg_user_id == ADMIN))
-        assert user.language_code == "uk-UA"
+        user = await session.scalar(
+            select(User)
+            .join(ExternalProvider, ExternalProvider.user_id == User.id)
+            .where(
+                ExternalProvider.provider == "telegram",
+                ExternalProvider.ext_id == str(ADMIN),
+            )
+        )
+        provider = await session.scalar(
+            select(ExternalProvider).where(ExternalProvider.user_id == user.id)
+        )
+        # Stored verbatim on the identity row, not on the user; normalization happens at
+        # resolution time, which is why the session above already answered `ua`.
+        assert provider.language_code == "uk-UA"
+        assert not hasattr(user, "language_code")
 
 
 async def test_club_locale_is_the_fallback_when_telegram_says_nothing(api):
     created = await create_club(api, locale="ua")
     assert created["locale"] == "ua"
+    entered = await enter(api, ADMIN, created["club"]["id"])
+    assert entered.json()["locale"] == "ua"
 
 
-async def test_session_payload_carries_clubs_and_can_create(api, maker):
+async def test_session_payload_lists_every_club_the_user_belongs_to(api, maker):
     created = await create_club(api)
-    headers = bearer(created["token"])
+    token = created["token"]
     second = await create_club(api, user_id=500, language_code=None)
     # Make the first user a member of the second club too.
     async with maker() as session:
-        user = await session.scalar(select(User).where(User.tg_user_id == ADMIN))
-        session.add(ClubUser(club_id=second["club"]["id"], user_id=user.id))
+        user = await session.scalar(
+            select(User)
+            .join(ExternalProvider, ExternalProvider.user_id == User.id)
+            .where(
+                ExternalProvider.provider == "telegram",
+                ExternalProvider.ext_id == str(ADMIN),
+            )
+        )
+        session.add(ClubMember(club_id=second["club"]["id"], user_id=user.id))
         await session.commit()
 
     entered = await enter(api, ADMIN, created["club"]["id"])
     body = entered.json()
-    assert body["can_create"] is True
     assert {c["id"] for c in body["clubs"]} == {created["club"]["id"], second["club"]["id"]}
+    assert body["role"] == "owner"
+
+
+# --- the user's own settings endpoints ------------------------------------------------------------
+
+
+async def test_settings_answer_the_callers_profile_and_can_be_changed(api, maker):
+    created = await create_club(api, user_id=ADMIN, language_code="ua")
+    token = created["token"]
+    headers = settings_headers(token)
+    assert created["user"]["first_name"] == "Ann"
+
+    # The profile endpoints answer the account behind the token, with no club in the request.
+    me = await api.get("/api/users/me", headers=headers)
+    assert me.status_code == 200, me.text
+    assert me.json()["first_name"] == "Ann"
+
+    saved = await api.patch(
+        "/api/users/me/settings",
+        json={"first_name": "  Наталя  ", "last_name": "  Кобиляцька "},
+        headers=headers,
+    )
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["first_name"] == "Наталя"
+    assert saved.json()["last_name"] == "Кобиляцька"
+
+    me = await api.get("/api/users/me", headers=headers)
+    assert me.json()["first_name"] == "Наталя"
+    assert me.json()["last_name"] == "Кобиляцька"
+
+    # The new name is what every screen shows: the chooser and the club session alike.
+    entered = await enter(api, ADMIN, created["club"]["id"], language_code="ua")
+    assert entered.json()["user"]["first_name"] == "Наталя"
+    chooser = await api.post(
+        "/api/session", json={"init_data": init_data(ADMIN, language_code="ua")}
+    )
+    assert chooser.json()["user"]["first_name"] == "Наталя"
+
+    # Clearing the last name is allowed; the first name is not optional.
+    cleared = await api.patch(
+        "/api/users/me/settings", json={"last_name": ""}, headers=headers
+    )
+    assert cleared.json()["last_name"] is None
+    assert (
+        await api.patch("/api/users/me/settings", json={"first_name": "  "}, headers=headers)
+    ).status_code == 422
+
+
+async def test_settings_locale_falls_back_without_a_club_and_with_one(api, maker):
+    """Account-level: no `X-Club-Id` means no club fallback; one she belongs to adds it."""
+    # Telegram says nothing here, so the club locale is the only fallback candidate.
+    created = await create_club(api, locale="ua")
+    token = created["token"]
+    club_id = created["club"]["id"]
+    user_id = created["user"]["id"]
+
+    # Without the club in the request there is nothing to fall back to: English.
+    bare = await api.get("/api/users/me/settings", headers=settings_headers(token))
+    assert bare.status_code == 200, bare.text
+    assert bare.json()["locale"] == "en"
+    # With the club she belongs to, the club's locale is the fallback.
+    with_club = await api.get(
+        "/api/users/me/settings", headers=settings_headers(token, club_id)
+    )
+    assert with_club.json()["locale"] == "ua"
+    # A club she is not a member of is ignored, exactly like no club at all.
+    stranger = await api.get(
+        "/api/users/me/settings", headers=settings_headers(token, 999999)
+    )
+    assert stranger.json()["locale"] == "en"
+
+    # Her own setting outranks everything.
+    await put_setting(maker, user_id, "locale", "ua")
+    again = await api.get("/api/users/me/settings", headers=settings_headers(token))
+    assert again.json()["locale"] == "ua"
 
 
 async def test_user_timezone_overrides_display_but_not_the_clubs_own_timezone(api, maker):
     created = await create_club(api, timezone="Europe/Kyiv")
-    headers = bearer(created["token"])
+    token = created["token"]
     club_id = created["club"]["id"]
     assert created["timezone"] == "Europe/Kyiv"
     assert created["club"]["timezone"] == "Europe/Kyiv"
 
     patched = await api.patch(
-        "/api/users/me/settings", json={"timezone": "Europe/Berlin"}, headers=headers
+        "/api/users/me/settings", json={"timezone": "Europe/Berlin"},
+        headers=settings_headers(token, club_id),
     )
     assert patched.json()["timezone"] == "Europe/Berlin"
 
@@ -143,13 +281,16 @@ async def test_user_timezone_overrides_display_but_not_the_clubs_own_timezone(ap
     assert entered.json()["timezone"] == "Europe/Berlin"
     assert entered.json()["club"]["timezone"] == "Europe/Kyiv"
 
-    cleared = await api.patch("/api/users/me/settings", json={"timezone": None}, headers=headers)
-    assert cleared.json()["timezone"] == "Europe/Kyiv"
+    cleared = await api.patch(
+        "/api/users/me/settings", json={"timezone": None},
+        headers=settings_headers(token, club_id),
+    )
+    assert cleared.json()["timezone"] == "Europe/Kyiv"  # back to the club's own zone
 
 
 async def test_unknown_timezone_is_refused_and_nothing_is_saved(api, maker):
     created = await create_club(api)
-    headers = bearer(created["token"])
+    headers = settings_headers(created["token"])
     r = await api.patch(
         "/api/users/me/settings", json={"timezone": "America/New_York"}, headers=headers
     )
@@ -160,81 +301,39 @@ async def test_unknown_timezone_is_refused_and_nothing_is_saved(api, maker):
 
 async def test_invalid_locale_is_refused(api):
     created = await create_club(api)
-    headers = bearer(created["token"])
+    headers = settings_headers(created["token"])
     assert (
         await api.patch("/api/users/me/settings", json={"locale": "fr"}, headers=headers)
     ).status_code == 422
 
 
-async def test_display_name_defaults_to_telegram_name_and_can_be_changed_and_cleared(api, maker):
-    created = await create_club(api, user_id=ADMIN, language_code="ua")
-    headers = bearer(created["token"])
-    assert created["user"]["first_name"] == "Ann"
-    assert created["user"]["display_name"] == "Ann"
-
-    saved = await api.patch(
-        "/api/users/me/settings", json={"display_name": "  Наталя  "}, headers=headers
-    )
-    assert saved.json()["display_name"] == "Наталя"
-    assert (await api.get("/api/users/me", headers=headers)).json()["display_name"] == "Наталя"
-
-    entered = await enter(api, ADMIN, created["club"]["id"])
-    assert entered.json()["user"]["display_name"] == "Наталя"
-
-    chooser = await api.post(
-        "/api/session", json={"init_data": init_data(ADMIN, language_code="ua")}
-    )
-    assert chooser.json()["user"]["display_name"] == "Наталя"
-
-    cleared = await api.patch("/api/users/me/settings", json={"display_name": ""}, headers=headers)
-    assert cleared.json()["display_name"] == "Ann"
-
-
-async def test_display_name_shows_in_home_participants(api, maker):
-    created = await create_club(api)
-    club_id = created["club"]["id"]
-    admin_id = created["user"]["id"]
-    olya = await make_club_user(maker, club_id, MEMBER, "Оля")
-    async with maker() as session:
-        session.add(UserSetting(user_id=olya.id, key="display_name", value="Олечка"))
-        await session.commit()
-    # The admin creates a reading through the API and both join it.
-    from decimal import Decimal
-    from tests.conftest import make_book, make_reading
-    from server.db.models import Participation, Progress
-
-    book = await make_book(maker, club_id)
-    reading = await make_reading(maker, club_id, book.id)
-    headers = bearer(created["token"])
-    async with maker() as session:
-        for user_id, pct in ((admin_id, 20), (olya.id, 40)):
-            part = Participation(
-                club_id=club_id, reading_id=reading.id, user_id=user_id
-            )
-            session.add(part)
-            await session.flush()
-            session.add(
-                Progress(
-                    club_id=club_id, participation_id=part.id, pct=Decimal(pct),
-                    raw_value=Decimal(pct), raw_unit="percent",
-                )
-            )
-        await session.commit()
-    r = await api.get("/api/home", headers=headers)
-    assert r.status_code == 200, r.text
-    (shown,) = [x for x in r.json()["readings"] if x["reading"]["id"] == reading.id]
-    assert shown["others"][0]["first_name"] == "Оля"
-    assert shown["others"][0]["display_name"] == "Олечка"
-
-
 async def test_settings_endpoints_require_a_session(api):
     assert (await api.get("/api/users/me/settings")).status_code == 401
     assert (await api.patch("/api/users/me/settings", json={"locale": "ua"})).status_code == 401
+    assert (await api.get("/api/users/me")).status_code == 401
 
 
-async def test_club_settings_accept_only_the_dictionary_timezones(api):
+async def test_a_profile_lookup_needs_a_session_and_hides_nothing_it_should(api, maker):
+    """Profiles sit behind the account JWT; an unknown id is 404, another user's email is never
+    on a profile."""
     created = await create_club(api)
-    headers = bearer(created["token"])
+    token = created["token"]
+    olya = await make_club_user(maker, created["club"]["id"], MEMBER, "Оля")
+    assert (await api.get(f"/api/users/{olya.id}")).status_code == 401
+    found = await api.get(f"/api/users/{olya.id}", headers=settings_headers(token))
+    assert found.status_code == 200
+    assert found.json() == {
+        "id": olya.id, "first_name": "Оля", "last_name": None,
+        "username": None, "photo_url": None,
+    }
+    assert (
+        await api.get(f"/api/users/{olya.id + 9999}", headers=settings_headers(token))
+    ).status_code == 404
+
+
+async def test_club_settings_accept_only_the_dictionary_timezones(api, maker):
+    created = await create_club(api)
+    headers = club_headers(created["token"], created["club"]["id"])
     ok = await api.patch("/api/clubs/current", json={"timezone": "Europe/Berlin"}, headers=headers)
     assert ok.status_code == 200
     bad = await api.patch("/api/clubs/current", json={"timezone": "Europe/Lisbon"}, headers=headers)

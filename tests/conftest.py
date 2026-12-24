@@ -12,7 +12,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
-from server.db.models import Book, Club, ClubUser, User, Participation, Progress, Reading
+from server.db.models import Book, Club, ClubMember, ExternalProvider, User, Participation, Progress, Reading
 
 WEBHOOK_SECRET = "test-webhook-secret-0123"
 
@@ -210,11 +210,24 @@ async def maker(migrated_db):
 async def club(maker):
     """The one club every API test works with: linked to chat -1001, ua, with an invite code."""
     async with maker() as session:
+        owner = User(first_name="Owner")
+        session.add(owner)
+        await session.flush()
+        session.add(
+            ExternalProvider(
+                user_id=owner.id, provider="telegram", ext_id="1"
+            )
+        )
         row = Club(
-            tg_chat_id=-1001, title="Test Club", locale="ua",
+            tg_chat_id=-1001,
+            title="Test Club",
+            locale="ua",
+            owner_id=owner.id,
             invite_code="test-invite-code",
         )
         session.add(row)
+        await session.flush()
+        session.add(ClubMember(club_id=row.id, user_id=owner.id, role="owner"))
         await session.commit()
         return row
 
@@ -228,22 +241,90 @@ def bearer(token: str) -> dict:
     return {"Authorization": f"Bearer {token}"}
 
 
+def club_headers(token: str, club_id: int) -> dict:
+    """The headers every club-scoped call needs: a user JWT and the club it points at."""
+    return {"Authorization": f"Bearer {token}", "X-Club-Id": str(club_id)}
+
+
 async def make_club_user(
     maker, club_id: int, tg_user_id: int, first_name: str = "Ann", role: str = "member"
 ) -> User:
     """A user who belongs to `club_id`, created straight in the database.
 
-    The join paths an API test can use are the invite code (needs a club row with one) and
-    club creation (gated on the flag); for tests that only need "she is a member", this is
-    the shortest honest route: the same rows the endpoints write.
+    This writes the same rows the endpoints write: a global user, her Telegram provider and
+    the club membership that gives her access. Idempotent: a user whose Telegram identity
+    already exists (the session open may have created her) keeps her account, and an existing
+    membership keeps its role — the same way `upsert_club_member` behaves.
     """
     async with maker() as session:
-        user = User(tg_user_id=tg_user_id, first_name=first_name)
-        session.add(user)
-        await session.flush()
-        session.add(ClubUser(club_id=club_id, user_id=user.id, role=role))
+        user = await _telegram_user(session, tg_user_id)
+        if user is None:
+            user = User(first_name=first_name)
+            session.add(user)
+            await session.flush()
+            session.add(
+                ExternalProvider(
+                    user_id=user.id, provider="telegram", ext_id=str(tg_user_id)
+                )
+            )
+        if await session.get(ClubMember, (club_id, user.id)) is None:
+            session.add(ClubMember(club_id=club_id, user_id=user.id, role=role))
         await session.commit()
         return user
+
+
+async def _telegram_user(session, tg_user_id: int) -> User | None:
+    return await session.scalar(
+        select(User)
+        .join(ExternalProvider, ExternalProvider.user_id == User.id)
+        .where(
+            ExternalProvider.provider == "telegram",
+            ExternalProvider.ext_id == str(tg_user_id),
+        )
+    )
+
+
+async def make_user(maker, tg_user_id: int, first_name: str = "Ann") -> User:
+    """A global user with a Telegram identity, no club membership."""
+    async with maker() as session:
+        user = await _telegram_user(session, tg_user_id)
+        if user is None:
+            user = User(first_name=first_name)
+            session.add(user)
+            await session.flush()
+            session.add(
+                ExternalProvider(
+                    user_id=user.id, provider="telegram", ext_id=str(tg_user_id)
+                )
+            )
+            await session.commit()
+        return user
+
+
+async def make_club_owner(maker, club: Club, tg_user_id: int, first_name: str = "Ann") -> User:
+    """A user who owns `club`: her membership role and `clubs.owner_id` both say owner, and the
+    previous owner steps down to moderator — the same rows the ownership-transfer endpoint
+    writes."""
+    user = await make_user(maker, tg_user_id, first_name)
+    async with maker() as session:
+        club_row = await session.get(Club, club.id)
+        previous = await session.get(ClubMember, (club.id, club_row.owner_id))
+        if previous is not None and previous.user_id != user.id:
+            previous.role = "moderator"
+        member = await session.get(ClubMember, (club.id, user.id))
+        if member is None:
+            session.add(ClubMember(club_id=club.id, user_id=user.id, role="owner"))
+        else:
+            member.role = "owner"
+        club_row.owner_id = user.id
+        await session.commit()
+    return user
+
+
+async def user_by_tg(maker, tg_user_id: int) -> User | None:
+    """The global user whose Telegram identity is `tg_user_id`, or None."""
+    async with maker() as session:
+        return await _telegram_user(session, tg_user_id)
 
 
 async def make_installation(maker, tg_chat_id: int, title: str = "A Group") -> object:
@@ -260,29 +341,28 @@ async def make_installation(maker, tg_chat_id: int, title: str = "A Group") -> o
 async def sign_in(
     api, user_id: int, name: str = "Ann", club: Club | None = None, maker=None
 ) -> dict:
-    """Headers with a club-scoped token for `user_id`.
+    """Headers with a user JWT and `X-Club-Id` for `user_id`.
 
-    With `club` (and `maker`): she becomes a member of that club and enters it — the fixture
-    club the test's books and readings hang off. Without: she creates a fresh club through the
-    API, which is also how the create-gate tests sign in.
+    With `club` (and `maker`): she becomes a member of that club. Without: she creates a fresh
+    club through the API. In both cases the returned headers carry the club id every club-scoped
+    endpoint now requires.
     """
     raw = sign_init_data({"id": user_id, "first_name": name}, REQUIRED_ENV["BOT_TOKEN"])
+    opened = await api.post("/api/session", json={"init_data": raw})
+    assert opened.status_code == 200, opened.text
+    token = opened.json()["token"]
     if club is not None:
         await make_club_user(maker, club.id, user_id, name)
-        chooser = await api.post("/api/session", json={"init_data": raw})
-        assert chooser.status_code == 200, chooser.text
-        assert any(c["id"] == club.id for c in chooser.json()["clubs"])
-        r = await api.post(
-            "/api/session/club", json={"init_data": raw, "club_id": club.id}
-        )
-        assert r.status_code == 200, r.text
+        club_id = club.id
     else:
         r = await api.post(
             "/api/clubs",
-            json={"init_data": raw, "title": "Test Club", "locale": "en", "timezone": "UTC"},
+            json={"title": "Test Club", "locale": "en", "timezone": "UTC"},
+            headers=bearer(token),
         )
         assert r.status_code == 201, r.text
-    return bearer(r.json()["token"])
+        club_id = r.json()["club"]["id"]
+    return {"Authorization": f"Bearer {token}", "X-Club-Id": str(club_id)}
 
 
 async def make_book(maker, club_id: int, pages: int | None = 432, title="Твоя вина") -> Book:
@@ -306,7 +386,8 @@ async def make_reading(maker, club_id: int, book_id: int, status="active") -> Re
 
 async def my_member_id(maker, tg_user_id: int = ME) -> int:
     async with maker() as session:
-        return await session.scalar(select(User.id).where(User.tg_user_id == tg_user_id))
+        user = await _telegram_user(session, tg_user_id)
+        return user.id if user is not None else None
 
 
 async def join(maker, club_id: int, reading_id: int, user_id: int) -> Participation:

@@ -1,5 +1,13 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { getInitData, getStartParam, haptic, initTelegram } from "./telegram";
+import {
+  getInitData,
+  getStartParam,
+  haptic,
+  initTelegram,
+  insideTelegram,
+  telegramInitData,
+  telegramStartParam,
+} from "./telegram";
 
 function telegramStub(overrides: Record<string, unknown> = {}) {
   const stub = {
@@ -82,4 +90,26 @@ it("does nothing, and does not throw, when there is no haptic engine", () => {
   expect(() => haptic()).not.toThrow();
   delete (window as any).Telegram;
   expect(() => haptic()).not.toThrow();
+});
+
+it("tells Telegram from an ordinary browser by the initData, not by the SDK's presence", () => {
+  telegramStub();
+  expect(insideTelegram()).toBe(true);
+  expect(telegramInitData()).toBe("query_id=abc&hash=def");
+
+  // The SDK script loads in a plain browser too, but there the initData stays empty.
+  telegramStub({ initData: "" });
+  expect(insideTelegram()).toBe(false);
+  expect(telegramInitData()).toBeNull();
+
+  delete (window as any).Telegram;
+  expect(insideTelegram()).toBe(false);
+  expect(telegramInitData()).toBeNull();
+});
+
+it("reads the start parameter safely outside Telegram", () => {
+  telegramStub({ initDataUnsafe: { start_param: "join_abc" } });
+  expect(telegramStartParam()).toBe("join_abc");
+  delete (window as any).Telegram;
+  expect(telegramStartParam()).toBe("");
 });

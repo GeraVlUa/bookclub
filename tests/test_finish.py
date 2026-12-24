@@ -12,13 +12,13 @@ import httpx2
 import pytest
 from sqlalchemy import select
 
-from server.api.session import issue_token
+from server.auth.tokens import issue_token
 from server.config import get_settings
-from server.db.models import Club, ClubUser, User, Participation, Progress, Reading
+from server.db.models import Club, ClubMember, ExternalProvider, User, Participation, Progress, Reading
 from tests.conftest import (
     ME,
     OLYA,
-    bearer,
+    club_headers,
     join,
     make_book,
     make_reading,
@@ -62,7 +62,10 @@ async def me(api, club, maker):
 @pytest.fixture
 async def other_club(maker):
     async with maker() as session:
-        row = Club(tg_chat_id=-1002, title="Another Club", locale="en")
+        owner = User(first_name="Other Owner")
+        session.add(owner)
+        await session.flush()
+        row = Club(tg_chat_id=-1002, title="Another Club", locale="en", owner_id=owner.id)
         session.add(row)
         await session.commit()
         return row
@@ -190,10 +193,15 @@ async def test_finishing_again_without_a_rating_keeps_the_one_she_gave(api, me, 
 
 async def test_finishing_touches_only_her_own_participation(api, me, maker, club, reading):
     async with maker() as session:
-        olya = User(tg_user_id=OLYA, first_name="Оля")
+        olya = User(first_name="Оля")
         session.add(olya)
         await session.flush()
-        session.add(ClubUser(club_id=club.id, user_id=olya.id))
+        session.add(
+            ExternalProvider(
+                user_id=olya.id, provider="telegram", ext_id=str(OLYA)
+            )
+        )
+        session.add(ClubMember(club_id=club.id, user_id=olya.id))
         await session.commit()
     # Оля's participation is the older row, so a lookup that forgot whose it is would pick hers.
     await join(maker, club.id, reading.id, olya.id)
@@ -206,7 +214,7 @@ async def test_finishing_touches_only_her_own_participation(api, me, maker, club
         assert final.participation_id == (await mine(maker, reading.id)).id
     assert (await mine(maker, reading.id)).rating == 5
     # Premise: the book was still open for her, and finishing it is hers to do with her own token.
-    olya_headers = bearer(issue_token(get_settings(), olya, club.id))
+    olya_headers = club_headers(issue_token(get_settings(), olya.id), club.id)
     assert (await api.post(url(reading.id), json={"rating": 2}, headers=olya_headers)).status_code == 200
 
 
@@ -345,13 +353,18 @@ async def test_a_reading_that_does_not_exist_is_not_found(api, me, joined):
 async def test_another_clubs_reading_is_not_found(api, me, maker, club, other_club):
     foreign = await make_reading(maker, other_club.id, (await make_book(maker, other_club.id)).id)
     async with maker() as session:
-        zoe = User(tg_user_id=900, first_name="Zoe")
+        zoe = User(first_name="Zoe")
         session.add(zoe)
         await session.flush()
-        session.add(ClubUser(club_id=other_club.id, user_id=zoe.id))
+        session.add(
+            ExternalProvider(
+                user_id=zoe.id, provider="telegram", ext_id="900"
+            )
+        )
+        session.add(ClubMember(club_id=other_club.id, user_id=zoe.id))
         await session.commit()
     await join(maker, other_club.id, foreign.id, zoe.id)
-    zoe_headers = bearer(issue_token(get_settings(), zoe, other_club.id))
+    zoe_headers = club_headers(issue_token(get_settings(), zoe.id), other_club.id)
     assert (await api.post(url(foreign.id), json={"rating": 5}, headers=zoe_headers)).status_code == 200
     before = [r.id for r in await rows(maker)]
 
@@ -432,8 +445,8 @@ async def test_no_token_is_refused(api, reading):
 
 
 async def test_a_member_who_left_the_group_can_still_finish(api, me, maker, club, joined, bot_session):
-    """Finishing is the club_users row's right, not the group's: leaving the chat does not
-    block it (what it costs is admin rights, tested in test_membership)."""
+    """Finishing is the club_members row's right, not the group's: leaving the chat does not
+    block it (nothing in the app asks Telegram about members any more)."""
     from server.auth import membership
 
     bot_session.chat_member("left", chat_id=club.tg_chat_id, user_id=ME)
@@ -442,12 +455,12 @@ async def test_a_member_who_left_the_group_can_still_finish(api, me, maker, club
     assert (await mine(maker, joined.id)).finished_at is not None
 
 
-async def test_finishing_asks_telegram_nothing_beyond_the_session_open(api, me, joined, bot_session):
-    # The `me` fixture's session open asked Telegram once (the is_admin answer); finishing
-    # asks nothing at all.
-    assert bot_session.get_chat_member_calls == 1
+async def test_finishing_asks_telegram_nothing_at_all(api, me, joined, bot_session):
+    # Neither the session open nor finishing asks Telegram anything: access is the membership
+    # row, and rights are the stored role.
+    assert bot_session.get_chat_member_calls == 0
     assert (await api.post(url(joined.id), json={"rating": 5}, headers=me)).status_code == 200
-    assert bot_session.get_chat_member_calls == 1
+    assert bot_session.get_chat_member_calls == 0
 
 
 # --- a double tap -------------------------------------------------------------------------------

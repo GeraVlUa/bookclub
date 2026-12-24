@@ -1578,3 +1578,119 @@ button.date-trigger.empty {
   background: var(--soft);
   color: #8a1c47;
 }
+
+/* Browser sign-in screens: the same paper, cards and fields as everywhere else. */
+.auth .body {
+  overflow-wrap: anywhere;
+}
+.auth form {
+  margin-top: 4px;
+}
+.auth .done {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+.auth .done h2 {
+  font-family: var(--font-heading);
+  font-style: italic;
+  font-size: 18px;
+  margin: 0;
+}
+.auth .done p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.auth-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin-top: 18px;
+}
+.auth-link {
+  font: inherit;
+  font-size: 13px;
+  border: 0;
+  background: none;
+  padding: 4px 0;
+  color: var(--kiss);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Member management inside the club settings. */
+.club-members .label {
+  margin-top: 22px;
+}
+.member-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 15px;
+}
+.member-row + .member-row {
+  border-top: 1px solid var(--hair);
+}
+.member-row .av-sm {
+  width: 34px;
+  height: 34px;
+  font-size: 13px;
+}
+.member-row-text {
+  flex: 1 1 8em;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.member-row-text b {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.member-row-text small {
+  font-size: 11.5px;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+.role-badge {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: #8a1c47;
+  background: var(--soft);
+  border-radius: 999px;
+  padding: 3px 9px;
+}
+.member-actions {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.member-actions .btn {
+  flex: 1 1 8em;
+  font-size: 12.5px;
+  padding: 7px 10px;
+}
+.member-confirm {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.member-confirm p {
+  flex: 1 1 100%;
+  margin: 0 0 4px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.member-confirm .btn {
+  flex: 1 1 8em;
+  font-size: 12.5px;
+  padding: 7px 10px;
+}

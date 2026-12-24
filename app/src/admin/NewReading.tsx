@@ -2,7 +2,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { api } from "../api/client";
 import type { components } from "../api/types";
 import { useT } from "../i18n";
-import { useSession } from "../session";
+import { PERMISSIONS, useSession } from "../session";
 import { Cover } from "../ui/Cover";
 import { DateField, DateTimeField } from "../ui/DateField";
 import { CoverPicker } from "./CoverPicker";
@@ -61,7 +61,9 @@ export function NewReading({
   onBack?: () => void;
 }) {
   const t = useT();
-  const { isAdmin, club } = useSession();
+  const session = useSession();
+  const ready = session.status === "ready";
+  const club = ready ? session.club : null;
 
   const [file, setFile] = useState<File | null>(null);
   const [coverUrl, setCoverUrl] = useState("");
@@ -82,7 +84,7 @@ export function NewReading({
   // second copy, as long as nothing about the book has changed since.
   const created = useRef<{ key: string; book: Book } | null>(null);
 
-  if (!isAdmin) return null;
+  if (!ready || !session.can(PERMISSIONS.readingsManage)) return null;
 
   const trimmedTitle = title.trim();
   const windowReversed = startsOn !== "" && endsOn !== "" && endsOn < startsOn;

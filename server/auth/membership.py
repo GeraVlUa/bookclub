@@ -1,28 +1,15 @@
-"""Who may administer a club, and (for linked clubs) who the Telegram standing says they are.
+"""Telegram's answer about one chat, used only when linking a club to a group.
 
-Admin rights for a club linked to a group come from Telegram (design doc, decision 1): promote
-someone in the group chat and she is an admin here within five minutes, remove her and the
-rights are gone just as fast. App ACCESS no longer comes from here: a `club_users` row (an
-invite link, or having been added by the club) is what lets someone into the club.
+App access and club rights come from `club_members` and `clubs.owner_id`; this module no longer
+decides who may administer the app. It answers one narrow question: is this linked Telegram
+account an administrator of the Telegram group a club wants to link?
 
-A club with NO linked group has no Telegram source of rights, so `is_admin_of` falls back to
-the stored `club_users.role` — the one place the stored role influences auth, and only for
-unlinked clubs. The club creator enters as 'admin' at creation, which is what makes an
-unlinked club administrable at all.
+One `getChatMember` call is cached for five minutes, keyed on `(tg_chat_id, tg_user_id)`. The
+cache is keyed on the chat as well as the user, so one club's answer never reaches another.
 
-One `getChatMember` call answers both questions, and its answer is cached for five minutes,
-keyed on `(tg_chat_id, tg_user_id)`. The chat id is what identifies a club to Telegram, so the
-key carries the club as well as the user: a cache keyed on the user alone would hand one club's
-admin rights to another.
-
-Failure policy (decided deliberately, because these paths matter more than the happy one):
-  - `creator` / `administrator`            -> admin, has access
-  - `member` / `restricted` (still inside) -> ordinary member, has access
-  - `left` / `kicked`, or `restricted` with `is_member` false -> no access at all
-  - any exception (Telegram unreachable, bot removed from the chat or not allowed to ask,
-    timeout, anything unexpected)           -> no access and not an admin, and the failure is
-    NOT cached. Closed is the only safe reading, since any Telegram user can open the mini app;
-    not caching keeps an outage from outliving itself: the next request asks Telegram again.
+Failure policy: any exception (Telegram unreachable, bot removed, timeout, anything unexpected)
+means "not an admin" and is NOT cached. Closed is the only safe reading, and not caching keeps an
+outage from outliving itself.
 """
 
 import asyncio
@@ -35,7 +22,7 @@ from enum import Enum
 from aiogram.enums import ChatMemberStatus
 
 from server.bot import bot as bot_module
-from server.db.models import Club, ClubUser
+from server.db.models import Club
 
 logger = logging.getLogger(__name__)
 
@@ -101,22 +88,5 @@ async def standing(club: Club, tg_user_id: int) -> Standing:
 
 
 async def is_admin(club: Club, tg_user_id: int) -> bool:
+    """Whether this Telegram account administers the linked chat, when Telegram says so."""
     return await standing(club, tg_user_id) is Standing.ADMIN
-
-
-async def has_access(club: Club, tg_user_id: int) -> bool:
-    return await standing(club, tg_user_id) is not Standing.NONE
-
-
-
-async def is_admin_of(
-    club: Club, club_user: ClubUser | None, tg_user_id: int
-) -> bool:
-    """Whether `tg_user_id` administers `club`.
-
-    Linked club  -> Telegram `getChatMember`, as always (failures stay closed: not an admin).
-    Unlinked club -> the stored `club_users.role == 'admin'`; there is no chat to ask.
-    """
-    if club.tg_chat_id is None:
-        return club_user is not None and club_user.role == "admin"
-    return await is_admin(club, tg_user_id)

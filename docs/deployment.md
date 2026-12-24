@@ -126,8 +126,9 @@ in the repository:
 | `BOT_TOKEN` | the production bot, from BotFather |
 | `WEBHOOK_SECRET` | the `secret_token` passed to `setWebhook` |
 | `DATABASE_URL` | the managed Postgres connection string (`postgresql+asyncpg://…`) |
-| `PUBLIC_URL` | the host's own address, used to build `startapp` links |
-| `JWT_SECRET` | signs the short-lived session token |
+| `PUBLIC_URL` | the host's own address, used to build `startapp` links, web invite links and email links |
+| `JWT_SECRET` | signs the seven-day user JWT and hashes refresh/one-time secrets |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_START_TLS`, `SMTP_SSL` | outgoing email for verification and password reset; without them mail-sending auth endpoints answer 503 |
 
 `DATABASE_URL` needs the async driver (`postgresql+asyncpg://…`), not the bare `postgresql://`
 that most providers hand you. It is a five-minute confusion that happens to everyone once.

@@ -3,7 +3,7 @@
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from server.db.models import Club, ClubUser
+from server.db.models import Club, ClubMember
 
 
 async def get_by_invite_code(session: AsyncSession, invite_code: str) -> Club | None:
@@ -22,8 +22,8 @@ async def clubs_for_user(session: AsyncSession, user_id: int) -> list[Club]:
         (
             await session.scalars(
                 select(Club)
-                .join(ClubUser, ClubUser.club_id == Club.id)
-                .where(ClubUser.user_id == user_id)
+                .join(ClubMember, ClubMember.club_id == Club.id)
+                .where(ClubMember.user_id == user_id)
                 .order_by(Club.id)
             )
         ).all()

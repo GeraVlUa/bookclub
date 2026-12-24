@@ -66,10 +66,10 @@ do not run ahead of you. That is the main reason to open the app rather than the
 
 | Constraint | Consequence for the design |
 |---|---|
-| **The club lives in an ordinary group (supergroup)**, not a channel. Confirmed by the owner. | A club can be linked to a group later, from the app; the bot must be an admin there to post announcements. For a linked club, `getChatMember` answers admin rights (section 7.3). Opening the app does not require group membership — access is the `club_users` row. One `tg_chat_id`, not two. |
-| The bot **cannot enumerate group members**. `getChatMember` only checks one specific user. | There is no member list out of the box. A member materializes in the database the first time she opens the app. "30 members" in the statistics means "30 who have opened it at least once". |
+| **The club lives in an ordinary group (supergroup)**, not a channel. Confirmed by the owner. | A club can be linked to a group later, from the app; the bot must be an admin there to post announcements. `getChatMember` only checks whether a linked Telegram identity administers a group being linked; app rights come from `club_members` and `clubs.owner_id`. Opening the app does not require group membership. One `tg_chat_id`, not two. |
+| The bot **cannot enumerate group members**. `getChatMember` only checks one specific user. | The app's member list comes from `club_members`, not Telegram. A member materializes in the database when she opens the app or joins by invite code. |
 | `web_app` buttons (`InlineKeyboardButton.web_app`, `KeyboardButton.web_app`) work **only in a private chat** with the bot. | The group announcement cannot carry an "Open app" button of that type. We use a plain `url` button pointing at the **direct link**: `https://t.me/<bot>/<app>?startapp=reading_<id>`. Those links open from anywhere, and `startapp` (up to 512 characters) carries which reading to open. |
-| `initData` is signed by Telegram and validated server-side with the bot secret. | Identity cannot be forged. This is the foundation of authorization — there will be no login of our own at all. |
+| `initData` is signed by Telegram and validated server-side with the bot secret. | Telegram identity cannot be forged. Browser users additionally have email/password identity; both resolve to the same global `users` row. |
 | Chat and profile accent colors are a fixed numbered Telegram palette (`accent_color_id`). Bot messages render in the reader's own theme. | Branding in the chat is carried by **images**, not colors. An announcement is always a picture: the cover on a branded background. |
 | Inside the mini app Telegram imposes nothing: `themeParams` is an offer that can be ignored. `setHeaderColor` accepts an arbitrary color since Bot API 6.9, `setBackgroundColor` since 6.1, `setBottomBarColor` since 7.10. | The pink theme works in full, including the chrome around the page. |
 | `shareToStory` is available since Bot API 7.8. | The "share to stories" button on the statistics screen is real. |
@@ -170,34 +170,45 @@ undesirable here — serving both from one origin is what removes CORS from the 
 
 ### 7.2 Data
 
-Postgres. **Every table carries `club_id` from day one**, even though there is one club. This
-is the single concession to the future: adding a second club later becomes configuration
-rather than a rewrite. Everything else is written for one club.
+Postgres. **Club-scoped tables carry `club_id` from day one**, even though there is one club.
+This is the single concession to the future: adding a second club later becomes configuration
+rather than a rewrite. The deliberate global exceptions are identity and account tables:
+`users`, `external_providers`, `timezones`, `user_settings`, `auth_sessions`, `auth_tokens` and
+`chat_installations`.
 
 ```sql
-clubs          (id, tg_chat_id, title, invite_code, locale, timezone, created_at)
+clubs          (id, tg_chat_id, title, owner_id, invite_code, locale, timezone, created_at)
                 -- tg_chat_id: null until an admin links a group; unique: one chat ↔ one club
-                -- invite_code: bearer capability behind startapp=join_<code>, unique
+                -- owner_id: the creator; not null; the source of truth for ownership
+                -- invite_code: bearer capability behind startapp=join_<code> and ?join=<code>
                 -- locale: 'en' by default, chosen when the club is created; drives bot
                 --   announcements and is the last fallback for the app UI language
                 -- timezone: a row in `timezones`; the server reads a typed discussion
                 --   wall-clock time in this zone
-users          (id, tg_user_id, first_name, username, photo_url, role,
-                is_club_creator, language_code, created_at)
-                -- global per Telegram account, not per club
-                -- is_club_creator: gate on POST /api/clubs, default true (revoke per user)
-                -- language_code: Telegram's language_code, kept as a locale fallback
-club_users     (club_id, user_id, role, dm_allowed, first_seen_at, last_seen_at)
+users          (id, first_name, last_name, tokens_valid_after, created_at)
+                -- one global person, independent of how she signs in
+                -- tokens_valid_after: JWTs issued earlier are refused (password reset)
+external_providers (id, user_id, provider, ext_id, password_hash, verified_at,
+                username, photo_url, language_code, created_at, updated_at)
+                -- provider: telegram | email; unique (provider, ext_id) and (user_id, provider)
+                -- Telegram ext_id is the numeric id as text; email ext_id is normalized lowercase
+                -- password_hash and verified_at belong to the email identity only
+club_members   (club_id, user_id, role, settings, created_at, updated_at)
                 -- access to a club is this row (invite link or creation); group membership
                 --   is not required
-                -- role: 'admin' decides rights only for a club with no linked group; for a
-                --   linked club Telegram getChatMember decides
+                -- role: owner | moderator | member; clubs.owner_id mirrors the owner row
+                -- settings is JSONB, including dm_allowed (default false)
 timezones      (name)
                 -- dictionary of selectable zones, seeded with UTC, Europe/Kyiv,
                 --   Europe/Berlin; every time zone a club or user saves must be in it
 user_settings  (id, user_id, key, value)
                 -- global per user, not per club; value is JSONB, unique (user_id, key)
-                -- known keys: locale, timezone, display_name; absent means "use fallback"
+                -- known keys: locale, timezone; absent means "use fallback"
+auth_sessions  (id, user_id, token_hash, expires_at, revoked_at, created_at, updated_at)
+                -- browser refresh sessions; only the hash of the opaque cookie token is stored
+auth_tokens    (id, user_id, purpose, token_hash, code_hash, ext_id, payload,
+                expires_at, used_at, created_at)
+                -- one-time email verification, password reset and account-linking secrets
 chat_installations (id, tg_chat_id, title, installed_at, removed_at)
                 -- the bot's presence registry; no club_id (the link lives on clubs)
                 -- removed_at keeps the row so re-adding is silent and the club link stays
@@ -265,29 +276,38 @@ Decisions inside the schema:
 
 ### 7.3 Access control
 
-Access to a club is the **`club_users` row**. A club is created in the mini app (gated on
-`users.is_club_creator`, default true) or joined by an invite code — a bearer capability behind
-`startapp=join_<code>`. Telegram group membership is not required to open the app. The bot in a
-group is a separate thing: it is where announcements go, and the club is linked to it later.
+A person is one global `users` row. She signs in either with Telegram `initData` or with
+email/password; both resolve to the same `users.id`, and `external_providers` says which
+identities are linked. Access to a club is the **`club_members` row**. A club is created by any
+signed-in user, who becomes `clubs.owner_id`, or joined by an invite code — a bearer capability
+behind `startapp=join_<code>` or the browser link `?join=<code>`. Telegram group membership is
+not required to open the app. The bot in a group is a separate thing: it is where announcements
+go, and the club is linked to it later.
 
-1. The front end sends `initData` to `POST /api/session` and gets the chooser: the user, the
-   clubs she has a `club_users` row for, and whether she may create one. Pure database work — no
-   Telegram call — so the chooser renders even when Telegram is unreachable.
-2. `POST /api/session/club` checks the `club_users` row and issues a club-scoped JWT.
-3. **Admin rights** are answered by `is_admin_of`:
-   - **Linked club** (`clubs.tg_chat_id` set): `getChatMember(club.tg_chat_id, tg_user_id)`;
-     `administrator` or `creator` means admin, cached for 5 minutes. Promote someone in
-     Telegram and she is an admin in the app; demote her and it is gone within the cache window.
-   - **Unlinked club** (no `tg_chat_id`): there is no Telegram source of rights, so the stored
-     `club_users.role == 'admin'` decides. The creator gets `'admin'` at creation.
-4. Every admin endpoint performs this check itself and never trusts the front end.
+1. Telegram entry posts `initData` to `POST /api/session`; browser entry uses
+   `POST /api/auth/login` or `/register`. Both answer with a user-only JWT and the chooser: the
+   user and the clubs she has a `club_members` row for. Pure database work — no Telegram call —
+   so the chooser renders even when Telegram is unreachable.
+2. The JWT carries only `user_id`, `iat` and `exp`, and lasts seven days. Club-scoped requests
+   also carry `X-Club-Id`; the server checks the `club_members` row on every request, so removal
+   from a club ends access at once. Browser refresh uses a rotated HttpOnly cookie session.
+3. `POST /api/session/club` checks membership and returns the club's role and permissions. It
+   does not issue a different token: the same user JWT works across clubs.
+4. **Rights** come from `club_members.role` and `clubs.owner_id`:
+   - `owner`: all permissions, including members and group linking;
+   - `moderator`: settings, books, readings and announcements;
+   - `member`: ordinary member features only.
+   Telegram no longer decides app rights. It is consulted only when linking a group, to check
+   that the caller's linked Telegram account administers that chat.
+5. Every protected endpoint performs its own permission check and never trusts the front end.
 
-**Linking a club to a group** is an admin act on both sides: the caller must administer the
-current club, the bot must be present in the target chat (an active `chat_installations` row),
-the chat must not already be linked to another club (unique `clubs.tg_chat_id`), and the caller
-must administer that chat too (asked of Telegram). A mini app cannot enumerate a person's
+**Linking a club to a group** is an owner/permission act on both sides: the caller needs
+`club.group.link`, the bot must be present in the target chat (an active `chat_installations`
+row), the chat must not already be linked to another club (unique `clubs.tg_chat_id`), and the
+caller's linked Telegram account must administer that chat (asked of Telegram). An account with
+no linked Telegram identity cannot link or list chats. A mini app cannot enumerate a person's
 Telegram chats, so the linkable list is the bot's active installations filtered by Telegram's
-admin answer for the caller.
+admin answer for the linked identity.
 
 **The bot in groups** is silent: adding it records (or reactivates) a `chat_installations` row —
 no message, no club, no language question. Removing it sets `removed_at`; the club's link and
@@ -318,16 +338,34 @@ DevTools cannot reveal a spoiler.
 
 ```
 GET    /api/timezones                    public dictionary: list of supported IANA zones
-POST   /api/session                      initData → chooser: user, clubs, can_create
-POST   /api/session/club                 initData + club_id → club-scoped session JWT
-POST   /api/clubs                        create a club (gated on is_club_creator)
-POST   /api/clubs/join                   join by invite code (idempotent)
-GET    /api/clubs/linkable-chats         active installations the caller administers
-GET    /api/clubs/current                admin view: settings, invite link, linked group
+POST   /api/auth/register                email/password registration; sends verification email
+POST   /api/auth/login                   email/password → user JWT + chooser + refresh cookie
+POST   /api/auth/verify-email            code or one-time link confirms an email
+POST   /api/auth/resend-verification     send another verification email
+POST   /api/auth/forgot-password         start a reset; the answer never confirms the account
+POST   /api/auth/reset-password          set a new password and invalidate old tokens/sessions
+POST   /api/auth/refresh                 rotate the refresh cookie; answer a new 7-day JWT
+POST   /api/auth/logout                  revoke this browser's refresh session
+GET    /api/auth/me                      the caller's account state: email, Telegram link
+POST   /api/auth/link-telegram           initData + one-time token links Telegram to the account
+POST   /api/session                      initData → user JWT + chooser
+GET    /api/session                      bearer JWT → user JWT + chooser (browser restore)
+POST   /api/session/club                 bearer JWT + club_id → club role and permissions
+POST   /api/clubs                        bearer JWT; create a club, creator becomes owner
+POST   /api/clubs/join                   bearer JWT + invite code (idempotent)
+GET    /api/clubs/linkable-chats         active installations the linked Telegram account administers
+GET    /api/clubs/current                settings view: owner, invite links, linked group
 PATCH  /api/clubs/current                change title, locale, timezone
-GET    /api/users/me/settings            the caller's effective locale, timezone, display_name
-PATCH  /api/users/me/settings            change display_name, locale, timezone (null clears)
+GET    /api/clubs/current/members        owner: members with roles
+PATCH  /api/clubs/current/members/:id    owner: change moderator/member role
+DELETE /api/clubs/current/members/:id    owner: remove a member (not the owner)
+POST   /api/clubs/current/ownership      owner: transfer the club to another member
 PATCH  /api/clubs/current/link           link a group, or unlink with null
+GET    /api/users/me                     the caller's profile (first/last name, Telegram profile)
+GET    /api/users/me/settings            the caller's effective locale, timezone, first/last name
+PATCH  /api/users/me/settings            change first/last name, locale, timezone
+POST   /api/users/me/email               add an email identity and send confirmation
+POST   /api/users/me/telegram/link       create a one-time Telegram-link deep link
 GET    /api/home                         active readings, my progress, everyone else's
 POST   /api/readings/:id/join            join a reading
 POST   /api/readings/:id/progress        { value, unit }  → pct
@@ -357,8 +395,11 @@ POST   /api/admin/readings/:id/attended  { member_ids } — who actually came
 GET    /api/admin/stats
 ```
 
-The session is a short-lived JWT issued after `initData` validation; `initData` is re-validated
-on every entry into the app (Telegram issues a fresh one each time anyway).
+The session is a user-only JWT issued after Telegram `initData` validation or browser email
+login. It lasts seven days and contains no club id; club context is the `X-Club-Id` header and
+is checked against `club_members` on every request. Browser clients keep the JWT in storage and
+rotate a refresh session in an HttpOnly cookie; Telegram clients can simply post fresh
+`initData` on the next entry.
 
 ### 7.6 The bot
 
@@ -381,7 +422,7 @@ The bot is deliberately dumb. It does four things:
 
    The "Нагадати" button next to the discussion (the Club tab) works like this: on first tap it
    calls `requestWriteAccess`, and Telegram shows its standard prompt for permission to write
-   in private. If she agrees → `club_users.dm_allowed = true`, and the bot sends her a personal
+   in private. If she agrees → `club_members.settings.dm_allowed = true`, and the bot sends her a personal
    reminder an hour before the discussion. If she declines → the button honestly goes quiet
    with the caption "only in the club chat". For 30 people a personal broadcast is 30 messages
    once per round, so it needs no infrastructure of its own.
@@ -514,10 +555,9 @@ database.
 *Done when: tapping the button in the bot opens an empty app showing my name.*
 
 **Stage 1. Authorization and rights.** `initData` validation, user upsert, the chooser, club
-creation gated on `is_club_creator`, invite links, group linking, and admin rights from Telegram
-(linked club) or the stored role (unlinked club), cached for 5 minutes. The admin block renders
-selectively. *Done when: the admin block is visible on an admin's phone and absent on anyone
-else's, and a member joins a club from an invite link.*
+creation, invite links, group linking, and membership-based club roles. The admin block renders
+selectively from the caller's permissions. *Done when: the admin block is visible to an owner or
+moderator and absent from a member, and a member joins a club from an invite link.*
 
 **Stage 2. Books and readings (admin).** The "new reading" form: cover (gallery / camera /
 link), book fields, reading window, discussion date, group label. Storing and serving covers.
@@ -640,12 +680,13 @@ Listed so they can be argued with while reading:
     silent install record only — no message, no club, no language question. A club starts from
     the app, and its group is linked later by an admin. Re-adding a removed bot is silent, and
     a club's link survives the removal so announcements simply pause.
-26. **Access is the `club_users` row, not Telegram group membership.** Joining is an invite code
-    (a bearer capability behind `startapp=join_<code>`); creating a club is gated on
-    `users.is_club_creator` (default true) and makes the creator its admin.
-27. **Admin rights: Telegram for a linked club, stored role for an unlinked one.** A club with no
-    group has no Telegram source of rights, so `club_users.role == 'admin'` decides there;
-    once linked, `getChatMember` decides again.
+26. **Access is the `club_members` row, not Telegram group membership.** Joining is an invite
+    code (a bearer capability behind `startapp=join_<code>` or `?join=<code>`); creating a club
+    is open to any signed-in user and makes the creator `clubs.owner_id`.
+27. **Rights are membership roles, not Telegram status.** `club_members.role` is
+    `owner | moderator | member`; `clubs.owner_id` is the source of truth for ownership.
+    Telegram is consulted only when linking a group, to check that the caller's linked Telegram
+    account administers that chat.
 28. **One chat maps to at most one club** (`clubs.tg_chat_id` unique). The mini app cannot
     enumerate a person's chats, so linkable groups are the bot's active installations filtered
     by Telegram's admin answer for the caller.
@@ -655,11 +696,12 @@ Listed so they can be argued with while reading:
     served by `GET /api/timezones` and validated on the server. Adding a zone is a migration
     row, not a free-text field.
 31. **User preferences are a global key-value table** (`user_settings`, JSONB values) rather
-    than columns on `users` or `club_users`: settings like locale, timezone and display name
-    are per person across all her clubs, and new settings need no migration.
+    than columns on `users` or `club_members`: settings like locale and timezone are per person
+    across all her clubs, and new settings need no migration. Name is structured as
+    `users.first_name` / `users.last_name`, not a free-form display-name setting.
 32. **The app UI language is a user setting; the club language stays for announcements.** The
-    old per-club member override (`club_users.locale`) moved into `user_settings.locale` and
-    was dropped.
+    old per-club member override (`club_users.locale` in its earlier form) moved into
+    `user_settings.locale` and was dropped.
 33. **The user's time zone is for display only.** Scheduling and announcement times use the
     club's time zone; the user's zone overrides only what she sees.
 34. **The Club tab starts as a header and the admin settings entry.** The full mockup screen
@@ -712,6 +754,28 @@ Listed so they can be argued with while reading:
     (migration 0008 rewrote existing `uk` rows). Telegram/ISO inputs that send `uk` or
     `uk-UA` are aliased to `ua`; the Fluent runtime and `Intl`/`date-fns` under the hood still
     receive the BCP 47 form `uk` where their libraries require it.
+
+### Browser access and account identity, added 2026-12-23
+
+44. **A person is one global `users` row; sign-in identities are separate provider rows.**
+    `external_providers` holds `telegram` and `email` identities (`provider`, `ext_id`, and for
+    email `password_hash` / `verified_at`). Telegram and browser users are the same account when
+    both identities are linked, so clubs, roles, shelf and thoughts follow the person.
+45. **The access JWT carries only the user id.** It lasts seven days and contains no club, role
+    or provider. Club-scoped requests send `X-Club-Id`; the server checks `club_members` on every
+    request. Browser clients keep the JWT in storage and rotate an HttpOnly refresh-session
+    cookie; Telegram clients can post fresh `initData` on the next entry.
+46. **Club rights are membership roles, not Telegram status.** `club_members.role` is
+    `owner | moderator | member`; `clubs.owner_id` is the source of truth for ownership and the
+    owner row mirrors it. `getChatMember` is used only when linking a group, to check that the
+    caller's linked Telegram identity administers that chat.
+47. **Registration is open by default and email is verified through SMTP.** One-time secrets are
+    stored only as hashes and answer with a six-digit code and a one-time link. Password reset
+    invalidates every access token (`users.tokens_valid_after`) and refresh session. Unauthenticated
+    auth paths are rate limited in process.
+48. **Email and Telegram can be linked, but accounts are never merged automatically.** A signed-in
+    account can add an email (verified by code/link) or request a one-time Telegram deep link. If
+    the other identity already belongs to a different user, the link is refused with 409.
 
 ### The 💋 rating
 

@@ -6,9 +6,10 @@ URL prefix but live in the same domain module as the member-facing ones.
 
 from fastapi import APIRouter
 
-from server.api import books, clubs, home, notes, readings, session, shelf, timezones, users
+from server.api import auth, books, clubs, home, notes, readings, session, shelf, timezones, users
 
 api_router = APIRouter(prefix="/api")
+api_router.include_router(auth.router)
 api_router.include_router(session.router)
 api_router.include_router(timezones.router)
 api_router.include_router(clubs.router)

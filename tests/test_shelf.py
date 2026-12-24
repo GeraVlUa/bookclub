@@ -10,18 +10,19 @@ import pytest
 from PIL import Image
 from sqlalchemy import select
 
-from server.api.session import issue_token
+from server.auth.tokens import issue_token
 from server.config import get_settings
 from server.db.models import (
     Book,
     Club,
-    ClubUser,
+    ClubMember,
+    ExternalProvider,
     Participation,
     Reading,
     User,
     UserBook,
 )
-from tests.conftest import ME, bearer, make_book, make_reading, sign_in as club_sign_in
+from tests.conftest import ME, club_headers, make_book, make_reading, my_member_id, sign_in as club_sign_in
 
 MEMBER_ID, OLYA_ID = 43, 101
 
@@ -69,21 +70,26 @@ async def olya(api, club, maker):
 @pytest.fixture
 async def other_club(maker):
     async with maker() as session:
-        row = Club(tg_chat_id=-1002, title="Another Club", locale="en", timezone="UTC")
-        session.add(row)
-        await session.flush()
-        person = User(tg_user_id=900, first_name="Zoe")
+        person = User(first_name="Zoe")
         session.add(person)
         await session.flush()
-        session.add(ClubUser(club_id=row.id, user_id=person.id))
+        session.add(
+            ExternalProvider(
+                user_id=person.id, provider="telegram", ext_id="900"
+            )
+        )
+        row = Club(tg_chat_id=-1002, title="Another Club", locale="en", timezone="UTC",
+                   owner_id=person.id)
+        session.add(row)
+        await session.flush()
+        session.add(ClubMember(club_id=row.id, user_id=person.id, role="owner"))
         await session.commit()
-    row.admin_headers = bearer(issue_token(get_settings(), person, row.id))
+    row.admin_headers = club_headers(issue_token(get_settings(), person.id), row.id)
     return row
 
 
 async def member_id(maker, tg_user_id: int = MEMBER_ID) -> int:
-    async with maker() as session:
-        return await session.scalar(select(User.id).where(User.tg_user_id == tg_user_id))
+    return await my_member_id(maker, tg_user_id)
 
 
 async def add(api, headers, **data):
@@ -127,7 +133,7 @@ async def test_adding_a_read_book_defaults_the_finish_date_to_today_in_the_club_
 ):
     # The club's date, not the server's: Europe/Kyiv at 00:30 in winter is still yesterday in UTC.
     async with maker() as session:
-        club.timezone = "Europe/Kyiv"
+        (await session.get(Club, club.id)).timezone = "Europe/Kyiv"
         await session.commit()
     r = await add(api, member, status="read", rating="4")
     assert r.status_code == 201, r.text

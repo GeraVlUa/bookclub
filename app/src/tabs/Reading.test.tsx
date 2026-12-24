@@ -2,7 +2,8 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeEach, expect, it, vi } from "vitest";
 import theme from "../ui/theme.css?raw";
 import { L10nProvider } from "../i18n";
-import { SessionContext, type SessionValue } from "../session";
+import { SessionContext } from "../session";
+import { readySession, testClub, testUser } from "../test-fixture";
 import { Reading } from "./Reading";
 
 // The network is faked at the API client: these tests are about what the screen shows and sends.
@@ -62,22 +63,13 @@ const homeCalls = () => get.mock.calls.filter(([path]) => path === "/api/home").
 
 function renderReading(readings: ReturnType<typeof reading>[], locale = "en") {
   state.home = { readings };
-  const value: SessionValue = {
-    status: "ready",
-    user: { id: 7, first_name: "Наталя", display_name: "Наталя", username: null, photo_url: null },
-    club: { id: 1, title: "Gossip Club", locale, timezone: "Europe/Kyiv", tg_chat_id: null },
-    isAdmin: false,
-    locale,
-    timezone: "Europe/Kyiv",
-    error: null,
-    retry: () => {},
+  const value = readySession({
+    role: "member",
+    user: testUser({ first_name: "Наталя" }),
+    club: testClub({ locale }),
     clubs: [],
-    canCreate: true,
-    switchClub: async () => false,
-    openChooser: () => {},
-    createClub: async () => ({ ok: false }),
-    applySettings: () => {},
-  };
+    locale,
+  });
   return render(
     <L10nProvider locale={locale}>
       <SessionContext value={value}>

@@ -16,7 +16,8 @@ from pydantic import StringConstraints
 from sqlalchemy import exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from server.api.deps import current_user, require_admin
+from server.api.deps import current_user, require_permission
+from server.auth.permissions import BOOKS_MANAGE
 from server.api.routing import BoundedRoute
 from server.db.models import Book, Club, Reading, User, UserBook
 from server.db.session import get_session
@@ -122,7 +123,7 @@ async def get_cover(
     headers = {
         "Cache-Control": COVER_CACHE_CONTROL,
         "ETag": etag,
-        "Vary": "Authorization",
+        "Vary": "Authorization, X-Club-Id",
         # Stored bytes are an image we encoded; make sure no browser decides otherwise.
         "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "default-src 'none'; sandbox",
@@ -141,7 +142,7 @@ async def create_book(
     pages: Pages = None,
     cover: Annotated[UploadFile | None, File()] = None,
     cover_url: CoverUrl = None,
-    caller: tuple[User, Club] = Depends(require_admin),
+    caller: tuple[User, Club] = Depends(require_permission(BOOKS_MANAGE)),
     session: AsyncSession = Depends(get_session),
     fetch: ImageFetcher = Depends(get_image_fetcher),
 ) -> BookOut:
@@ -166,7 +167,7 @@ async def update_book(
     pages: Pages = None,
     cover: Annotated[UploadFile | None, File()] = None,
     cover_url: CoverUrl = None,
-    caller: tuple[User, Club] = Depends(require_admin),
+    caller: tuple[User, Club] = Depends(require_permission(BOOKS_MANAGE)),
     session: AsyncSession = Depends(get_session),
     fetch: ImageFetcher = Depends(get_image_fetcher),
 ) -> BookOut:

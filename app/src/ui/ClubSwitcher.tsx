@@ -80,27 +80,25 @@ export function ClubSwitcher({ onClose }: { onClose: () => void }) {
             </button>
           ))}
         </div>
-        {session.canCreate && (
-          <div className="card">
-            <button
-              type="button"
-              className="lrow"
-              disabled={busy !== null}
-              onClick={() => session.openChooser(true)}
-            >
-              <span className="ic" aria-hidden="true">
-                ✨
-              </span>
-              <span className="lrow-text">
-                <b>{t("chooser-create")}</b>
-                <small>{t("chooser-create-hint")}</small>
-              </span>
-              <span className="ch" aria-hidden="true">
-                ›
-              </span>
-            </button>
-          </div>
-        )}
+        <div className="card">
+          <button
+            type="button"
+            className="lrow"
+            disabled={busy !== null}
+            onClick={() => session.openChooser(true)}
+          >
+            <span className="ic" aria-hidden="true">
+              ✨
+            </span>
+            <span className="lrow-text">
+              <b>{t("chooser-create")}</b>
+              <small>{t("chooser-create-hint")}</small>
+            </span>
+            <span className="ch" aria-hidden="true">
+              ›
+            </span>
+          </button>
+        </div>
         {failed && (
           <p className="hint problem" role="alert">
             {t("club-switcher-error")}

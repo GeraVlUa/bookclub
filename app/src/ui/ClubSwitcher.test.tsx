@@ -1,38 +1,28 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { L10nProvider } from "../i18n";
-import { SessionContext, type SessionValue } from "../session";
+import { SessionContext } from "../session";
+import { readySession, testClub } from "../test-fixture";
 import { ClubSwitcher } from "./ClubSwitcher";
 
-const CLUB = { id: 1, title: "Gossip Club", locale: "en", timezone: "Europe/Kyiv", tg_chat_id: null };
-const SECOND = { id: 2, title: "Second Club", locale: "ua", timezone: "Europe/Kyiv", tg_chat_id: null };
+const CLUB = testClub();
+const SECOND = testClub({ id: 2, title: "Second Club", locale: "ua" });
 
 function renderSwitcher({
   switchClub = vi.fn(async () => true),
   openChooser = vi.fn(),
-  canCreate = true,
 }: {
   switchClub?: (clubId: number) => Promise<boolean>;
   openChooser?: () => void;
-  canCreate?: boolean;
 } = {}) {
   const onClose = vi.fn();
-  const value: SessionValue = {
-    status: "ready",
-    user: { id: 7, first_name: "Natalia", display_name: "Natalia", username: null, photo_url: null },
+  const value = readySession({
+    role: "owner",
     club: CLUB,
     clubs: [CLUB, SECOND],
-    canCreate,
-    isAdmin: true,
-    locale: "en",
-    timezone: "Europe/Kyiv",
-    error: null,
-    retry: () => {},
     switchClub,
     openChooser,
-    createClub: async () => ({ ok: false }),
-    applySettings: () => {},
-  };
+  });
   render(
     <L10nProvider locale="en">
       <SessionContext value={value}>
@@ -59,15 +49,10 @@ it("closes without switching when the current club is picked", () => {
   expect(onClose).toHaveBeenCalled();
 });
 
-it("opens the create form from the sheet when the user may create clubs", () => {
+it("opens the create form from the sheet — anyone may create a club", () => {
   const { openChooser } = renderSwitcher();
   fireEvent.click(screen.getByRole("button", { name: /Create a club/ }));
   expect(openChooser).toHaveBeenCalledWith(true);
-});
-
-it("hides the create entry when the user may not create clubs", () => {
-  renderSwitcher({ canCreate: false });
-  expect(screen.queryByRole("button", { name: /Create a club/ })).not.toBeInTheDocument();
 });
 
 it("says so when switching fails, keeping the sheet open", async () => {

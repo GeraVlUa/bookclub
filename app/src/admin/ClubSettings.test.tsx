@@ -1,47 +1,34 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { L10nProvider } from "../i18n";
-import { SessionContext, type SessionValue } from "../session";
+import { SessionContext } from "../session";
+import { readySession, testClub, testUser } from "../test-fixture";
 import { ClubSettings } from "./ClubSettings";
 
 const get = vi.hoisted(() => vi.fn());
 const patch = vi.hoisted(() => vi.fn());
-vi.mock("../api/client", () => ({ api: { get, patch } }));
+vi.mock("../api/client", () => ({ api: { get, patch, post: vi.fn(), del: vi.fn() } }));
 
 const SETTINGS = {
   id: 1,
   title: "Gossip Club",
   locale: "en",
   timezone: "Europe/Kyiv",
+  owner_id: 7,
   invite_code: "secret-code",
   invite_link: "https://t.me/bookclub_bot/app?startapp=join_secret-code",
+  web_invite_link: "https://example.com/?join=secret-code",
   tg_chat_id: null,
   linked_chat_title: null,
 };
 
-function renderSettings() {
-  const value: SessionValue = {
-    status: "ready",
-    user: { id: 7, first_name: "Natalia", display_name: "Natalia", username: null, photo_url: null },
-    club: {
-      id: 1,
-      title: "Gossip Club",
-      locale: "en",
-      timezone: "Europe/Kyiv",
-      tg_chat_id: null,
-    },
-    isAdmin: true,
-    locale: "en",
-    timezone: "Europe/Kyiv",
-    error: null,
-    retry: () => {},
+function renderSettings(role: "owner" | "moderator" | "member" = "owner") {
+  const value = readySession({
+    role,
+    user: testUser(),
+    club: testClub(),
     clubs: [],
-    canCreate: true,
-    switchClub: async () => false,
-    openChooser: () => {},
-    createClub: async () => ({ ok: false }),
-    applySettings: () => {},
-  };
+  });
   const onBack = vi.fn();
   render(
     <L10nProvider locale="en">
@@ -83,7 +70,7 @@ it("shows the invite link and copies it", async () => {
   expect(field).toHaveValue(SETTINGS.invite_link);
   expect(screen.getByText("Anyone with this link can join the club.")).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
+  fireEvent.click(screen.getAllByRole("button", { name: "Copy link" })[0]);
   await waitFor(() => expect(writeText).toHaveBeenCalledWith(SETTINGS.invite_link));
   expect(await screen.findByRole("button", { name: "Copied" })).toBeInTheDocument();
 });
@@ -92,7 +79,7 @@ it("says so when the clipboard is not available", async () => {
   stubClipboard(vi.fn().mockRejectedValue(new Error("denied")));
   renderSettings();
   await screen.findByLabelText("Invite link");
-  fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
+  fireEvent.click(screen.getAllByRole("button", { name: "Copy link" })[0]);
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Could not copy. Select the link and copy it yourself.",
   );
@@ -141,6 +128,7 @@ it("links a group from the list of chats the bot is in and the caller administer
   };
   get.mockImplementation(async (path: string) => {
     if (path === "/api/clubs/current") return { data: SETTINGS, response: { status: 200 } };
+    if (path === "/api/clubs/current/members") return { data: [], response: { status: 200 } };
     return {
       data: [{ tg_chat_id: -100, title: "Book Club" }],
       response: { status: 200 },
@@ -188,11 +176,14 @@ it.each([
   [409, "That group is already linked to another club."],
   [500, "Could not update the group link. Try again."],
 ])("maps a %i when linking a group", async (status, message) => {
-  get.mockImplementation(async (path: string) =>
-    path === "/api/clubs/current"
-      ? { data: SETTINGS, response: { status: 200 } }
-      : { data: [{ tg_chat_id: -100, title: "Book Club" }], response: { status: 200 } },
-  );
+  get.mockImplementation(async (path: string) => {
+    if (path === "/api/clubs/current") return { data: SETTINGS, response: { status: 200 } };
+    if (path === "/api/clubs/current/members") return { data: [], response: { status: 200 } };
+    return {
+      data: [{ tg_chat_id: -100, title: "Book Club" }],
+      response: { status: 200 },
+    };
+  });
   patch.mockResolvedValue({ data: undefined, response: { status } });
   renderSettings();
   await screen.findByLabelText("Invite link");
@@ -203,7 +194,11 @@ it.each([
 
 it("unlinks the group", async () => {
   const linked = { ...SETTINGS, tg_chat_id: -100, linked_chat_title: "Book Club" };
-  get.mockResolvedValue({ data: linked, response: { status: 200 } });
+  get.mockImplementation(async (path: string) =>
+    path === "/api/clubs/current/members"
+      ? { data: [], response: { status: 200 } }
+      : { data: linked, response: { status: 200 } },
+  );
   patch.mockResolvedValue({ data: SETTINGS, response: { status: 200 } });
   renderSettings();
   await screen.findByText("Linked to “Book Club”");
@@ -213,10 +208,11 @@ it("unlinks the group", async () => {
 });
 
 it("warns when the bot has been removed from the linked group, keeping the link", async () => {
-  get.mockResolvedValue({
-    data: { ...SETTINGS, tg_chat_id: -100, linked_chat_title: null },
-    response: { status: 200 },
-  });
+  get.mockImplementation(async (path: string) =>
+    path === "/api/clubs/current/members"
+      ? { data: [], response: { status: 200 } }
+      : { data: { ...SETTINGS, tg_chat_id: -100, linked_chat_title: null }, response: { status: 200 } },
+  );
   renderSettings();
   expect(
     await screen.findByText("Linked to a group, but the bot is not in it right now."),
@@ -232,6 +228,7 @@ it("shows a retry when the settings cannot be loaded, and recovers", async () =>
   let failed = true;
   get.mockImplementation(async (path: string) => {
     if (path === "/api/timezones") return { data: [], response: { status: 200 } };
+    if (path === "/api/clubs/current/members") return { data: [], response: { status: 200 } };
     if (path === "/api/clubs/current" && failed) return { data: undefined, response: { status: 500 } };
     return { data: SETTINGS, response: { status: 200 } };
   });
@@ -252,4 +249,83 @@ it("goes back from the group picker without changing anything", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Back" }));
   expect(await screen.findByRole("heading", { name: "Club settings" })).toBeInTheDocument();
   expect(patch).not.toHaveBeenCalled();
+});
+
+it("shows the browser invite link next to the Telegram one, and copies it", async () => {
+  const writeText = stubClipboard();
+  renderSettings();
+  const web = await screen.findByLabelText("Web link");
+  expect(web).toHaveValue(SETTINGS.web_invite_link);
+  expect(
+    screen.getByText("Works in any browser, no Telegram needed."),
+  ).toBeInTheDocument();
+
+  fireEvent.click(screen.getAllByRole("button", { name: "Copy link" })[1]);
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith(SETTINGS.web_invite_link));
+  expect(await screen.findByRole("button", { name: "Copied" })).toBeInTheDocument();
+});
+
+it("shows the member list to the owner only", async () => {
+  get.mockImplementation(async (path: string) => {
+    if (path === "/api/clubs/current") return { data: SETTINGS, response: { status: 200 } };
+    if (path === "/api/clubs/current/members") {
+      return {
+        data: [
+          { user_id: 7, first_name: "Natalia", last_name: null, username: null, photo_url: null, role: "owner" },
+          { user_id: 8, first_name: "Оля", last_name: null, username: "olya", photo_url: null, role: "member" },
+        ],
+        response: { status: 200 },
+      };
+    }
+    return { data: [], response: { status: 200 } };
+  });
+  renderSettings("owner");
+  expect(await screen.findByText("Natalia")).toBeInTheDocument();
+  expect(screen.getByText("Оля")).toBeInTheDocument();
+  expect(screen.getByText("@olya")).toBeInTheDocument();
+  expect(screen.getAllByText("Owner")).toHaveLength(1);
+  expect(screen.getByText("Member")).toBeInTheDocument();
+  // The owner herself has no actions; only the other member does.
+  expect(screen.getAllByRole("button", { name: "Remove" })).toHaveLength(1);
+  expect(screen.getAllByRole("button", { name: "Make owner" })).toHaveLength(1);
+  patch.mockResolvedValue({
+    data: { user_id: 8, first_name: "Оля", last_name: null, username: "olya", photo_url: null, role: "moderator" },
+    response: { status: 200 },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Make moderator" }));
+  expect(await screen.findByRole("button", { name: "Make member" })).toBeInTheDocument();
+  expect(patch).toHaveBeenCalledWith("/api/clubs/current/members/{user_id}", {
+    params: { path: { user_id: 8 } },
+    body: { role: "moderator" },
+  });
+});
+
+it("hides member management from a moderator", async () => {
+  get.mockImplementation(async (path: string) => {
+    if (path === "/api/clubs/current") return { data: SETTINGS, response: { status: 200 } };
+    return { data: [], response: { status: 200 } };
+  });
+  renderSettings("moderator");
+  await screen.findByLabelText("Invite link");
+  expect(screen.queryByText("members")).not.toBeInTheDocument();
+  expect(get.mock.calls.map(([path]) => path)).not.toContain("/api/clubs/current/members");
+});
+
+it("explains that linking a group needs a connected Telegram account", async () => {
+  renderSettings();
+  await screen.findByText(/No group linked yet/);
+  expect(
+    screen.getByText("Linking a group needs your account connected to Telegram."),
+  ).toBeInTheDocument();
+});
+
+it("keeps the group status read-only for a moderator, without the link buttons", async () => {
+  get.mockResolvedValue({
+    data: { ...SETTINGS, tg_chat_id: -100, linked_chat_title: "Book Club" },
+    response: { status: 200 },
+  });
+  renderSettings("moderator");
+  expect(await screen.findByText("Linked to “Book Club”")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Unlink group" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Link a group" })).not.toBeInTheDocument();
 });

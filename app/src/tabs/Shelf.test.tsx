@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { L10nProvider } from "../i18n";
-import { SessionContext, type SessionValue } from "../session";
+import { SessionContext } from "../session";
+import { readySession, testClub } from "../test-fixture";
 import { Shelf } from "./Shelf";
 
 // The network is faked at the API client: these tests are about what the shelf shows and sends.
@@ -88,22 +89,12 @@ let listData = shelfPage();
 let statsData = shelfStats();
 
 function renderShelf(locale = "en") {
-  const value: SessionValue = {
-    status: "ready",
-    user: { id: 7, first_name: "Natalia", display_name: "Natalia", username: null, photo_url: null },
-    club: { id: 1, title: "Gossip Club", locale, timezone: "Europe/Kyiv", tg_chat_id: null },
+  const value = readySession({
+    role: "member",
+    club: testClub({ locale }),
     clubs: [],
-    canCreate: true,
-    isAdmin: false,
     locale,
-    timezone: "Europe/Kyiv",
-    error: null,
-    retry: () => {},
-    switchClub: async () => false,
-    openChooser: () => {},
-    createClub: async () => ({ ok: false }),
-    applySettings: () => {},
-  };
+  });
   return render(
     <L10nProvider locale={locale}>
       <SessionContext value={value}>

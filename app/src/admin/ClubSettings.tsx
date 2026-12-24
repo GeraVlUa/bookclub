@@ -2,8 +2,10 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../api/client";
 import type { components } from "../api/types";
 import { useT } from "../i18n";
+import { PERMISSIONS, useSession } from "../session";
 import { useTimezones } from "../ui/useTimezones";
 import { ClubLinkGroup, linkErrorMessageId } from "./ClubLinkGroup";
+import { ClubMembers } from "./ClubMembers";
 
 type ClubSettingsData = components["schemas"]["ClubSettingsOut"];
 
@@ -14,12 +16,15 @@ function saveErrorMessageId(status: number | undefined): string {
 }
 
 /**
- * The admin's club screen: details (name, language, time zone), the invite link, and the
- * Telegram group the club is linked to (or the way to link one). Everything the server returns
- * is shown as it is; only the interface strings are translated.
+ * The club screen for whoever holds the settings permission: details (name, language, time
+ * zone), the invite links for Telegram and for the browser, the member list for the owner, and
+ * the Telegram group the club is linked to (or the way to link one). Everything the server
+ * returns is shown as it is; only the interface strings are translated.
  */
 export function ClubSettings({ onBack }: { onBack: () => void }) {
   const t = useT();
+  const session = useSession();
+  const canLinkGroup = session.status === "ready" && session.can(PERMISSIONS.groupLink);
   const zones = useTimezones();
   const [settings, setSettings] = useState<ClubSettingsData | null>(null);
   const [failed, setFailed] = useState(false);
@@ -32,7 +37,8 @@ export function ClubSettings({ onBack }: { onBack: () => void }) {
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  const [copied, setCopied] = useState<"idle" | "copied" | "failed">("idle");
+  const [copiedLink, setCopiedLink] = useState<string | null>(null);
+  const [copyFailed, setCopyFailed] = useState(false);
   const [unlinking, setUnlinking] = useState(false);
   const [linkError, setLinkError] = useState<string | null>(null);
   const [linkingGroup, setLinkingGroup] = useState(false);
@@ -104,14 +110,15 @@ export function ClubSettings({ onBack }: { onBack: () => void }) {
     }
   }
 
-  async function copyInvite() {
-    const link = settings?.invite_link;
+  async function copyLink(link: string | null) {
     if (!link) return;
+    setCopyFailed(false);
     try {
       await navigator.clipboard.writeText(link);
-      setCopied("copied");
+      setCopiedLink(link);
     } catch {
-      setCopied("failed");
+      setCopiedLink(null);
+      setCopyFailed(true);
     }
   }
 
@@ -234,33 +241,67 @@ export function ClubSettings({ onBack }: { onBack: () => void }) {
 
             <span className="label">{t("club-settings-invite")}</span>
             <div className="card pad">
-              {settings.invite_link ? (
+              {settings.invite_code ? (
                 <>
-                  <div className="copy-row">
-                    <input
-                      className="field"
-                      readOnly
-                      aria-label={t("club-settings-invite-link")}
-                      value={settings.invite_link}
-                      onFocus={(event) => event.currentTarget.select()}
-                    />
-                    <button type="button" className="btn" onClick={() => void copyInvite()}>
-                      {copied === "copied"
-                        ? t("club-settings-invite-copied")
-                        : t("club-settings-invite-copy")}
-                    </button>
-                  </div>
-                  <p className="hint">{t("club-settings-invite-hint")}</p>
-                  {copied === "failed" && (
+                  {settings.invite_link && (
+                    <>
+                      <div className="copy-row">
+                        <input
+                          className="field"
+                          readOnly
+                          aria-label={t("club-settings-invite-link")}
+                          value={settings.invite_link}
+                          onFocus={(event) => event.currentTarget.select()}
+                        />
+                        <button
+                          type="button"
+                          className="btn"
+                          onClick={() => void copyLink(settings.invite_link)}
+                        >
+                          {copiedLink === settings.invite_link
+                            ? t("club-settings-invite-copied")
+                            : t("club-settings-invite-copy")}
+                        </button>
+                      </div>
+                      <p className="hint">{t("club-settings-invite-hint")}</p>
+                    </>
+                  )}
+                  {settings.web_invite_link && (
+                    <>
+                      <div className="copy-row group-label">
+                        <input
+                          className="field"
+                          readOnly
+                          aria-label={t("club-settings-invite-web-link")}
+                          value={settings.web_invite_link}
+                          onFocus={(event) => event.currentTarget.select()}
+                        />
+                        <button
+                          type="button"
+                          className="btn"
+                          onClick={() => void copyLink(settings.web_invite_link)}
+                        >
+                          {copiedLink === settings.web_invite_link
+                            ? t("club-settings-invite-copied")
+                            : t("club-settings-invite-copy")}
+                        </button>
+                      </div>
+                      <p className="hint">{t("club-settings-invite-web-hint")}</p>
+                    </>
+                  )}
+                  {!settings.invite_link && !settings.web_invite_link && (
+                    <p>{t("club-settings-invite-code-only", { code: settings.invite_code })}</p>
+                  )}
+                  {copyFailed && (
                     <p className="hint problem" role="alert">
                       {t("club-settings-invite-copy-failed")}
                     </p>
                   )}
                 </>
-              ) : settings.invite_code ? (
-                <p>{t("club-settings-invite-code-only", { code: settings.invite_code })}</p>
               ) : null}
             </div>
+
+            <ClubMembers />
 
             <span className="label">{t("club-settings-group")}</span>
             <div className="card pad">
@@ -274,23 +315,32 @@ export function ClubSettings({ onBack }: { onBack: () => void }) {
                   {!settings.linked_chat_title && (
                     <p className="hint problem">{t("club-settings-group-removed")}</p>
                   )}
-                  <button
-                    type="button"
-                    className="btn soft"
-                    onClick={() => void unlink()}
-                    disabled={unlinking}
-                  >
-                    {unlinking
-                      ? t("club-settings-group-unlinking")
-                      : t("club-settings-group-unlink")}
-                  </button>
+                  {canLinkGroup && (
+                    <button
+                      type="button"
+                      className="btn soft"
+                      onClick={() => void unlink()}
+                      disabled={unlinking}
+                    >
+                      {unlinking
+                        ? t("club-settings-group-unlinking")
+                        : t("club-settings-group-unlink")}
+                    </button>
+                  )}
                 </>
               ) : (
                 <>
                   <p>{t("club-settings-group-unlinked")}</p>
-                  <button type="button" className="btn" onClick={() => setLinkingGroup(true)}>
-                    {t("club-settings-group-link")}
-                  </button>
+                  {canLinkGroup ? (
+                    <>
+                      <p className="hint">{t("club-settings-group-telegram-hint")}</p>
+                      <button type="button" className="btn" onClick={() => setLinkingGroup(true)}>
+                        {t("club-settings-group-link")}
+                      </button>
+                    </>
+                  ) : (
+                    <p className="hint">{t("club-settings-group-telegram-hint")}</p>
+                  )}
                 </>
               )}
               {linkError && (

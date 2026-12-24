@@ -11,12 +11,19 @@ from aiogram.exceptions import TelegramBadRequest
 from aiogram.methods import SendMessage
 from sqlalchemy import func, select
 
-from server.api.session import issue_token
+from server.auth.tokens import issue_token
 from server.config import get_settings
-from server.db.models import Book, Club, ClubUser, User, Reading
+from server.db.models import Book, Club, ClubMember, ExternalProvider, User, Reading
 from server.bot.announce import announce_reading
 from server.db.queries.readings import active_club_readings
-from tests.conftest import REQUIRED_ENV, sign_init_data, sign_in as club_sign_in
+from tests.conftest import (
+    REQUIRED_ENV,
+    club_headers,
+    make_club_owner,
+    my_member_id,
+    sign_init_data,
+    sign_in as club_sign_in,
+)
 
 ADMIN_ID, MEMBER_ID = 42, 43
 
@@ -26,10 +33,6 @@ BASE = {
     "ends_on": "2027-02-03",
     "discussion_at": "2027-02-03T19:00:00+02:00",
 }
-
-
-def bearer(token: str) -> dict:
-    return {"Authorization": f"Bearer {token}"}
 
 
 @pytest.fixture
@@ -67,30 +70,36 @@ async def sign_in(api, user_id: int, club=None, maker=None) -> dict:
 
 
 @pytest.fixture
-async def admin(api, club, bot_session, maker):
-    bot_session.chat_member("administrator", chat_id=club.tg_chat_id, user_id=ADMIN_ID)
+async def admin(api, club, maker):
+    """The club's owner: the role, not any Telegram answer, is what opens the admin routes."""
+    await make_club_owner(maker, club, ADMIN_ID, "Ann")
     return await sign_in(api, ADMIN_ID, club=club, maker=maker)
 
 
 @pytest.fixture
 async def member(api, club, bot_session, maker):
-    return await sign_in(api, MEMBER_ID, club=club, maker=maker)  # plain member in Telegram
+    return await sign_in(api, MEMBER_ID, club=club, maker=maker)  # plain member
 
 
 @pytest.fixture
-async def other_club(maker, bot_session):
-    """A second club with an administrator of its own, and her token."""
+async def other_club(maker):
+    """A second club with an owner of its own, and her token."""
     async with maker() as session:
-        row = Club(tg_chat_id=-1002, title="Another Club", locale="en")
-        session.add(row)
-        await session.flush()
-        person = User(tg_user_id=900, first_name="Zoe")
+        person = User(first_name="Zoe")
         session.add(person)
         await session.flush()
-        session.add(ClubUser(club_id=row.id, user_id=person.id))
+        session.add(
+            ExternalProvider(
+                user_id=person.id, provider="telegram", ext_id="900"
+            )
+        )
+        row = Club(tg_chat_id=-1002, title="Another Club", locale="en",
+                   owner_id=person.id)
+        session.add(row)
+        await session.flush()
+        session.add(ClubMember(club_id=row.id, user_id=person.id, role="owner"))
         await session.commit()
-    bot_session.chat_member("administrator", chat_id=-1002, user_id=900)
-    row.admin_headers = bearer(issue_token(get_settings(), person, row.id))
+    row.admin_headers = club_headers(issue_token(get_settings(), person.id), row.id)
     return row
 
 
@@ -154,7 +163,13 @@ async def test_an_admin_creates_a_reading(api, admin, book, club, db):
     assert row.discussion_at.utcoffset().total_seconds() == 0  # stored as an instant
     assert row.discussion_at.isoformat() == "2027-02-03T17:00:00+00:00"
     creator = await db.get(User, row.created_by)
-    assert creator.tg_user_id == ADMIN_ID
+    provider = await db.scalar(
+        select(ExternalProvider).where(
+            ExternalProvider.user_id == creator.id,
+            ExternalProvider.provider == "telegram",
+        )
+    )
+    assert provider.ext_id == str(ADMIN_ID)
 
 
 async def test_two_parallel_readings_of_one_book_are_two_rows(api, admin, book, maker):
@@ -667,17 +682,22 @@ async def test_no_token_is_401(api, reading, book):
     assert (await api.delete(f"/api/admin/readings/{reading.id}")).status_code == 401
 
 
-async def test_an_admin_demoted_in_telegram_loses_the_rights_at_once(
-    api, admin, reading, club, bot_session
+async def test_an_admin_demoted_in_the_club_loses_the_rights_at_once(
+    api, admin, reading, club, maker
 ):
-    from server.auth import membership
-
+    """Rights are the stored role: demoting her in `club_members` ends the admin routes on the
+    very next request. Telegram's answer about the group plays no part."""
     ok = await api.patch(
         f"/api/admin/readings/{reading.id}", json={"group_label": "x"}, headers=admin
     )
     assert ok.status_code == 200
-    bot_session.chat_member("member", chat_id=club.tg_chat_id, user_id=ADMIN_ID)
-    membership.clear_cache()  # stands in for the five minutes that make the cache expire
+    demoted = await my_member_id(maker, ADMIN_ID)
+    original = await my_member_id(maker, 1)  # the fixture's original owner takes it back
+    async with maker() as session:
+        member_row = await session.get(ClubMember, (club.id, demoted))
+        member_row.role = "member"
+        (await session.get(Club, club.id)).owner_id = original
+        await session.commit()
     denied = await api.patch(
         f"/api/admin/readings/{reading.id}", json={"group_label": "y"}, headers=admin
     )

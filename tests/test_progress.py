@@ -14,9 +14,9 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
-from server.api.session import issue_token
+from server.auth.tokens import issue_token
 from server.config import get_settings
-from server.db.models import Book, Club, ClubUser, User, Note, Participation, Progress, Reading
+from server.db.models import Book, Club, ClubMember, ExternalProvider, User, Note, Participation, Progress, Reading
 from server.db.queries.progress import (
     NotJoined,
     ReadingClosed,
@@ -29,7 +29,7 @@ from tests.conftest import (
     ME,
     OLYA,
     REQUIRED_ENV,
-    bearer,
+    club_headers,
     join,
     make_book,
     make_reading,
@@ -152,7 +152,10 @@ async def me(api, club, maker):
 @pytest.fixture
 async def other_club(maker):
     async with maker() as session:
-        row = Club(tg_chat_id=-1002, title="Another Club", locale="en")
+        owner = User(first_name="Other Owner")
+        session.add(owner)
+        await session.flush()
+        row = Club(tg_chat_id=-1002, title="Another Club", locale="en", owner_id=owner.id)
         session.add(row)
         await session.commit()
         return row
@@ -237,13 +240,18 @@ async def test_a_planned_reading_takes_progress(api, me, maker, club):
 
 async def test_home_shows_the_recorded_position_to_her_group(api, me, maker, club, joined):
     async with maker() as session:
-        olya = User(tg_user_id=OLYA, first_name="Оля")
+        olya = User(first_name="Оля")
         session.add(olya)
         await session.flush()
-        session.add(ClubUser(club_id=club.id, user_id=olya.id))
+        session.add(
+            ExternalProvider(
+                user_id=olya.id, provider="telegram", ext_id=str(OLYA)
+            )
+        )
+        session.add(ClubMember(club_id=club.id, user_id=olya.id))
         await session.commit()
     await join(maker, club.id, joined.id, olya.id)
-    olya_headers = bearer(issue_token(get_settings(), olya, club.id))
+    olya_headers = club_headers(issue_token(get_settings(), olya.id), club.id)
     await api.post(url(joined.id), json=say(216), headers=me)
     (shown,) = (await api.get("/api/home", headers=olya_headers)).json()["readings"]
     assert shown["others"][0]["progress"] == {"pct": "50.00", "page": 216}
@@ -332,13 +340,18 @@ async def test_another_clubs_reading_is_not_found(api, me, maker, club, other_cl
     foreign = await make_reading(maker, other_club.id, (await make_book(maker, other_club.id)).id)
     # Premise: one of that club's own members, joined, records there.
     async with maker() as session:
-        zoe = User(tg_user_id=900, first_name="Zoe")
+        zoe = User(first_name="Zoe")
         session.add(zoe)
         await session.flush()
-        session.add(ClubUser(club_id=other_club.id, user_id=zoe.id))
+        session.add(
+            ExternalProvider(
+                user_id=zoe.id, provider="telegram", ext_id="900"
+            )
+        )
+        session.add(ClubMember(club_id=other_club.id, user_id=zoe.id))
         await session.commit()
     await join(maker, other_club.id, foreign.id, zoe.id)
-    zoe_headers = bearer(issue_token(get_settings(), zoe, other_club.id))
+    zoe_headers = club_headers(issue_token(get_settings(), zoe.id), other_club.id)
     assert (await api.post(url(foreign.id), json=say(10), headers=zoe_headers)).status_code == 201
     assert len(await rows(maker)) == 1
 
@@ -429,8 +442,8 @@ async def test_no_token_is_refused(api, reading):
 
 
 async def test_a_member_who_left_the_group_can_still_record(api, me, maker, club, joined, bot_session):
-    """Recording is the club_users row's right, not the group's: leaving the chat does not
-    block it (what it costs is admin rights, tested in test_membership)."""
+    """Recording is the club_members row's right, not the group's: leaving the chat does not
+    block it (nothing in the app asks Telegram about members any more)."""
     assert (await api.post(url(joined.id), json=say(10), headers=me)).status_code == 201  # premise
     from server.auth import membership
 
@@ -440,12 +453,12 @@ async def test_a_member_who_left_the_group_can_still_record(api, me, maker, club
     assert len(await rows(maker)) == 2
 
 
-async def test_recording_asks_telegram_nothing_beyond_the_session_open(api, me, joined, bot_session):
-    # The `me` fixture's session open asked Telegram once (the is_admin answer); recording
-    # progress asks nothing at all.
-    assert bot_session.get_chat_member_calls == 1
+async def test_recording_asks_telegram_nothing_at_all(api, me, joined, bot_session):
+    # Neither the session open nor recording asks Telegram anything: access is the membership
+    # row, and rights are the stored role.
+    assert bot_session.get_chat_member_calls == 0
     await api.post(url(joined.id), json=say(10), headers=me)
-    assert bot_session.get_chat_member_calls == 1
+    assert bot_session.get_chat_member_calls == 0
 
 
 # --- the log and its current position ----------------------------------------------------------

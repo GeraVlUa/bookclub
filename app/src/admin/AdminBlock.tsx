@@ -1,16 +1,15 @@
 import { useT } from "../i18n";
-import { useSession } from "../session";
+import { PERMISSIONS, useSession } from "../session";
 
 /**
- * The admin section of the More tab. Hidden for everyone but admins so nobody is shown a door
- * they cannot open; this is presentation only. Every admin endpoint re-checks the person's
- * rights on the server: Telegram's admin answer for a linked club, the stored role for an
- * unlinked one. Club settings moved to the Club tab.
+ * The admin section of the More tab, shown only to whoever holds the readings permission, so
+ * nobody is shown a door they cannot open; this is presentation only. Every admin endpoint
+ * re-checks the person's rights on the server. Club settings moved to the Club tab.
  */
 export function AdminBlock({ onNewReading }: { onNewReading?: () => void }) {
   const t = useT();
-  const { isAdmin } = useSession();
-  if (!isAdmin) return null;
+  const session = useSession();
+  if (session.status !== "ready" || !session.can(PERMISSIONS.readingsManage)) return null;
 
   return (
     <section>

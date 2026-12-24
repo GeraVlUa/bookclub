@@ -50,21 +50,3 @@ async def clear_user_setting(session: AsyncSession, user_id: int, key: str) -> N
             UserSetting.user_id == user_id, UserSetting.key == key
         )
     )
-
-
-async def display_name_overrides(
-    session: AsyncSession, user_ids: list[int]
-) -> dict[int, str]:
-    """`{user_id: display_name}` for the users that chose one; missing means use first_name."""
-    if not user_ids:
-        return {}
-    rows = await session.execute(
-        select(UserSetting.user_id, UserSetting.value).where(
-            UserSetting.user_id.in_(user_ids), UserSetting.key == "display_name"
-        )
-    )
-    return {
-        user_id: value
-        for user_id, value in rows
-        if isinstance(value, str) and value
-    }

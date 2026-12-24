@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { L10nProvider } from "./i18n";
 import { Tabs } from "./main";
 import { SessionContext, type SessionValue } from "./session";
+import { readySession, testClub } from "./test-fixture";
 
 const get = vi.hoisted(() => vi.fn());
 vi.mock("./api/client", () => ({
@@ -12,23 +13,11 @@ vi.mock("./api/client", () => ({
 const YEAR = new Date().getFullYear();
 
 function session(clubId: number): SessionValue {
-  const club = { id: clubId, title: `Club ${clubId}`, locale: "en", timezone: "Europe/Kyiv", tg_chat_id: null };
-  return {
-    status: "ready",
-    user: { id: 7, first_name: "Natalia", display_name: "Natalia", username: null, photo_url: null },
-    club,
-    clubs: [club],
-    canCreate: true,
-    isAdmin: false,
-    locale: "en",
-    timezone: "Europe/Kyiv",
-    error: null,
-    retry: () => {},
-    switchClub: async () => false,
-    openChooser: () => {},
-    createClub: async () => ({ ok: false }),
-    applySettings: () => {},
-  };
+  return readySession({
+    role: "member",
+    club: testClub({ id: clubId, title: `Club ${clubId}` }),
+    clubs: [testClub({ id: clubId, title: `Club ${clubId}` })],
+  });
 }
 
 function renderTabs(clubId = 1) {

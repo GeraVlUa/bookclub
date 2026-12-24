@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { L10nProvider } from "../i18n";
-import { SessionContext, type SessionValue } from "../session";
+import { SessionContext } from "../session";
+import { readySession, testClub, testUser } from "../test-fixture";
 import { Notes } from "./Notes";
 
 const get = vi.hoisted(() => vi.fn());
@@ -12,7 +13,7 @@ vi.mock("../api/client", () => ({ api: { get, post, patch, del } }));
 
 type Note = {
   id: number;
-  author: { id: number; display_name: string; photo_url: string | null };
+  author: { id: number; first_name: string; last_name?: string | null; photo_url: string | null };
   anchor: {
     unit: "page" | "percent";
     value: string;
@@ -48,7 +49,7 @@ function note(over: Partial<Note> = {}): Note {
   const id = over.id ?? 1;
   return {
     id,
-    author: { id: 14, display_name: "Наталя", photo_url: null },
+    author: { id: 14, first_name: "Наталя", last_name: null, photo_url: null },
     anchor: { unit: "page", value: "100.00", pct: "25.00", page: 100 },
     body: "a thought",
     is_private: false,
@@ -70,22 +71,13 @@ function emptyContexts(): Contexts {
 }
 
 function renderNotes(locale = "en") {
-  const value: SessionValue = {
-    status: "ready",
-    user: { id: 14, first_name: "Наталя", display_name: "Наталя", username: null, photo_url: null },
-    club: { id: 1, title: "Gossip Club", locale, timezone: "Europe/Kyiv", tg_chat_id: null },
-    isAdmin: false,
-    locale,
-    timezone: "Europe/Kyiv",
-    error: null,
-    retry: () => {},
+  const value = readySession({
+    role: "member",
+    user: testUser({ id: 14, first_name: "Наталя" }),
+    club: testClub({ locale }),
     clubs: [],
-    canCreate: true,
-    switchClub: async () => false,
-    openChooser: () => {},
-    createClub: async () => ({ ok: false }),
-    applySettings: () => {},
-  };
+    locale,
+  });
   return render(
     <L10nProvider locale={locale}>
       <SessionContext value={value}>
@@ -177,7 +169,7 @@ it("opens the first current joined reading with only mine by default", async () 
         id: 3,
         body: "her public thought",
         is_mine: false,
-        author: { id: 15, display_name: "Оля", photo_url: null },
+        author: { id: 15, first_name: "Оля", last_name: null, photo_url: null },
       }),
     ],
   };
@@ -213,7 +205,7 @@ it("shows everyone's reached thoughts and the locked spoiler count in all scope"
         id: 2,
         body: "her reached thought",
         is_mine: false,
-        author: { id: 15, display_name: "Оля", photo_url: null },
+        author: { id: 15, first_name: "Оля", last_name: null, photo_url: null },
       }),
     ],
   };

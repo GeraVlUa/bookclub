@@ -3,7 +3,7 @@
 POST /api/readings/{id}/join: every member's first act in the product.
 
 Joining is for every member, so the caller is `current_user` and nothing else: no admin check
-and no Telegram call beyond the caller's own access check. The join itself lives in
+and no Telegram call. The join itself lives in
 `server.db.queries.readings`, because stage 4's "Читаю" button in the group chat does the same
 thing and must not copy its rules.
 
@@ -16,8 +16,7 @@ the server stores the position as a percentage, appends a row to her log and ans
 position and the page it reads back as. Same line as joining: a finished or cancelled reading is
 409 (a closed round is not edited), and so is one she has not joined (joining is its own act, never
 a side effect). A page for a book with no page count is 400 (a body of its own shape, unlike the 422 of request
-validation); minutes are not offered at all. The request path asks Telegram only about the
-caller.
+validation); minutes are not offered at all. The request path is pure database work.
 
 POST /api/readings/{id}/finish: she closes her own book, with a rating of 1 to 5 or without one.
 It is her participation that finishes, not the reading (the round's status is the admin's). A
@@ -32,7 +31,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from server.api.deps import current_user, require_admin
+from server.api.deps import current_user, require_permission
+from server.auth.permissions import READINGS_MANAGE
 from server.api.routing import BoundedRoute
 from server.db.models import Book, Club, Reading, User
 from server.db.queries.progress import (
@@ -213,7 +213,7 @@ def _out(reading: Reading) -> ReadingOut:
 @admin_router.post("/readings", status_code=201, response_model=ReadingOut)
 async def create_reading(
         body: ReadingIn,
-        caller: tuple[User, Club] = Depends(require_admin),
+        caller: tuple[User, Club] = Depends(require_permission(READINGS_MANAGE)),
         session: AsyncSession = Depends(get_session),
 ) -> ReadingOut:
     user, club = caller
@@ -242,7 +242,7 @@ async def create_reading(
 async def update_reading(
         reading_id: int,
         body: ReadingPatch,
-        caller: tuple[User, Club] = Depends(require_admin),
+        caller: tuple[User, Club] = Depends(require_permission(READINGS_MANAGE)),
         session: AsyncSession = Depends(get_session),
 ) -> ReadingOut:
     _user, club = caller
@@ -269,7 +269,7 @@ async def update_reading(
 @admin_router.delete("/readings/{reading_id}", response_model=ReadingOut)
 async def cancel_reading(
         reading_id: int,
-        caller: tuple[User, Club] = Depends(require_admin),
+        caller: tuple[User, Club] = Depends(require_permission(READINGS_MANAGE)),
         session: AsyncSession = Depends(get_session),
 ) -> ReadingOut:
     """Cancelling is not deleting: the row, and whatever hangs off it, stays."""

@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from server.db.models import Book, Club, ClubUser, User, Participation, Progress, Reading
+from server.db.models import Book, Club, ClubMember, User, Participation, Progress, Reading
 from server.db.queries.readings import ReadingNotFound
 from server.db.queries.shelf import date_in_zone, finish_shelf_entry
 from server.progress import to_pct
@@ -231,7 +231,7 @@ async def participants(
 ) -> list[tuple[int, User]]:
     """`(reading_id, member)` for everyone who joined one of the readings, in join order.
 
-    Scoped through `club_users`: a global user who is not a member of this club (her row can
+    Scoped through `club_members`: a global user who is not a member of this club (her row can
     exist only if some other club put her in a participation here, which the club stamping
     forbids) is never listed.
     """
@@ -241,8 +241,8 @@ async def participants(
         select(Participation.reading_id, User)
         .join(User, User.id == Participation.user_id)
         .join(
-            ClubUser,
-            (ClubUser.user_id == User.id) & (ClubUser.club_id == club_id),
+            ClubMember,
+            (ClubMember.user_id == User.id) & (ClubMember.club_id == club_id),
         )
         .where(
             Participation.club_id == club_id,

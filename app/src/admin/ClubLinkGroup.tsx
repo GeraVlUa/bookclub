@@ -107,6 +107,7 @@ export function ClubLinkGroup({
         ) : (
           <>
             <p className="hint">{t("link-group-choose-hint")}</p>
+            <p className="hint">{t("club-settings-group-telegram-hint")}</p>
             <div className="card">
               {chats.map((chat) => (
                 <button

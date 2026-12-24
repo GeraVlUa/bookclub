@@ -1,6 +1,8 @@
 """Schema of design doc section 7.2.
 
-Every table carries club_id (clubs itself is keyed by its own id).
+Club-scoped tables carry club_id. The deliberate global exceptions are `users`,
+`external_providers`, `timezones`, `user_settings`, `auth_sessions`, `auth_tokens` and
+`chat_installations`; identity and browser sessions are not scoped to one club.
 """
 
 from datetime import date, datetime
@@ -31,6 +33,8 @@ NOTE_UNITS = ("page", "percent")
 READING_STATUSES = ("planned", "active", "finished", "cancelled")
 ATTENDANCE_STATES = ("going", "maybe", "no")
 SHELF_STATUSES = ("read", "reading", "own")
+CLUB_ROLES = ("owner", "moderator", "member")
+PROVIDERS = ("telegram", "email")
 
 
 class Base(DeclarativeBase):
@@ -44,10 +48,10 @@ def _created_at() -> Mapped[datetime]:
 class Club(Base):
     """A book club, created by a user in the mini app.
 
-    A club exists on its own: `tg_chat_id` is null until its admin links it to a group the bot
-    is present in (announcements and admin rights need the link; app access does not).
-    `invite_code` is the bearer capability behind the join link
-    `https://t.me/<bot>/<app>?startapp=join_<invite_code>`.
+    A club exists on its own: `tg_chat_id` is null until its owner links it to a group the bot
+    is present in; the link carries announcements, while app access and rights come from
+    `club_members` and `owner_id`. `invite_code` is the bearer capability behind the join link
+    `https://t.me/<bot>/<app>?startapp=join_<invite_code>` and `https://<host>/?join=<code>`.
     """
 
     __tablename__ = "clubs"
@@ -56,6 +60,8 @@ class Club(Base):
     # Null until the club is linked to a group; one chat maps to at most one club.
     tg_chat_id: Mapped[int | None] = mapped_column(BigInteger, unique=True)
     title: Mapped[str] = mapped_column(String)
+    # The creator/owner of the club.
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     # Bearer capability for the invite link; generated on creation, unique per club.
     invite_code: Mapped[str | None] = mapped_column(String, unique=True)
     locale: Mapped[str] = mapped_column(String, server_default="en")
@@ -85,22 +91,48 @@ class ChatInstallation(Base):
 
 
 class User(Base):
-    """A person, global across clubs: one row per Telegram account."""
+    """A person, global across clubs. Identities are rows in `external_providers`."""
 
     __tablename__ = "users"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    tg_user_id: Mapped[int] = mapped_column(BigInteger, unique=True)
     first_name: Mapped[str] = mapped_column(String)
+    last_name: Mapped[str | None] = mapped_column(String)
+    # Signatures issued before this instant are refused (password reset logs every device out).
+    tokens_valid_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _created_at()
+
+
+class ExternalProvider(Base):
+    """One sign-in identity linked to a user: Telegram or email/password.
+
+    A user may have at most one identity per provider, so a Telegram account and an email
+    account can belong to the same `users.id` without merging two different people.
+    `ext_id` is the Telegram numeric id as text, or the normalised lowercase email.
+    """
+
+    __tablename__ = "external_providers"
+    __table_args__ = (
+        UniqueConstraint("provider", "ext_id"),
+        UniqueConstraint("user_id", "provider"),
+        CheckConstraint(
+            "provider IN ('telegram', 'email')", name="external_providers_provider_valid"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    provider: Mapped[str] = mapped_column(String)
+    ext_id: Mapped[str] = mapped_column(String)
+    password_hash: Mapped[str | None] = mapped_column(String)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     username: Mapped[str | None] = mapped_column(String)
     photo_url: Mapped[str | None] = mapped_column(String)
-    role: Mapped[str] = mapped_column(String, server_default='member')
-    # May this user create clubs in the mini app? Defaults to true: the gate exists but is open
-    # to everyone for now; revoke per user by setting this false.
-    is_club_creator: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
-    # Telegram's language_code, the first fallback for the app UI language.
     language_code: Mapped[str | None] = mapped_column(String)
     created_at: Mapped[datetime] = _created_at()
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
 
 
 class Timezone(Base):
@@ -113,7 +145,7 @@ class Timezone(Base):
 
 class UserSetting(Base):
     """A user's own preferences, global across clubs. Values are JSON so a future setting
-    can hold more than a string. Known keys: locale, timezone, display_name."""
+    can hold more than a string. Known keys: locale, timezone."""
 
     __tablename__ = "user_settings"
     __table_args__ = (UniqueConstraint("user_id", "key"),)
@@ -124,25 +156,70 @@ class UserSetting(Base):
     value: Mapped[object] = mapped_column(JSONB)
 
 
-class ClubUser(Base):
-    """A person's membership in one club, with the choices and markers that belong to it."""
+class ClubMember(Base):
+    """A person's membership in one club, with her role and club-scoped settings."""
 
-    __tablename__ = "club_users"
+    __tablename__ = "club_members"
+    __table_args__ = (
+        CheckConstraint(
+            "role IN ('owner', 'moderator', 'member')", name="club_members_role_valid"
+        ),
+    )
 
     club_id: Mapped[int] = mapped_column(ForeignKey("clubs.id"), primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
-    # Club-scoped role. For a club linked to a group, admin rights come from Telegram
-    # `getChatMember` and this column is display-only. For a club with NO linked group there is
-    # no Telegram source of rights, so `role = 'admin'` decides — the only place the stored role
-    # influences auth. The creator gets 'admin' at club creation.
     role: Mapped[str] = mapped_column(String, server_default="member")
-    dm_allowed: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
-    first_seen_at: Mapped[datetime] = mapped_column(
+    # Club-scoped JSON settings, including `dm_allowed` (default false).
+    settings: Mapped[dict] = mapped_column(
+        JSONB, server_default=text("'{}'::jsonb")
+    )
+    created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
-    last_seen_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now()
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class AuthSession(Base):
+    """A browser refresh session. The cookie carries an opaque token; only its hash is stored."""
+
+    __tablename__ = "auth_sessions"
+    __table_args__ = (Index("ix_auth_sessions_user_expires", "user_id", "expires_at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _created_at()
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class AuthToken(Base):
+    """One-time email/Telegram linking token, with an optional 6-digit code."""
+
+    __tablename__ = "auth_tokens"
+    __table_args__ = (
+        CheckConstraint(
+            "purpose IN ('verify_email', 'reset_password', 'link_email', 'link_telegram')",
+            name="auth_tokens_purpose_valid",
+        ),
+        Index("ix_auth_tokens_purpose_ext", "purpose", "ext_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    purpose: Mapped[str] = mapped_column(String)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    code_hash: Mapped[str | None] = mapped_column(String(64))
+    ext_id: Mapped[str | None] = mapped_column(String)
+    payload: Mapped[dict | None] = mapped_column(JSONB)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _created_at()
 
 
 class Book(Base):

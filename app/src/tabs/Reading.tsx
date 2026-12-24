@@ -7,6 +7,7 @@ import { formatInstantInZone, formatPlainDay } from "../ui/date";
 import { haptic } from "../telegram";
 import { Cover } from "../ui/Cover";
 import { initial } from "../ui/initial";
+import { personName } from "../ui/name";
 import { ProgressBar } from "../ui/ProgressBar";
 import { FAILURE_TEXT, ProgressSheet, type SaveFailure, type Unit } from "../ui/ProgressSheet";
 
@@ -171,7 +172,9 @@ export function Reading() {
 
 function Dates({ item }: { item: HomeReading }) {
   const t = useT();
-  const { locale, timezone } = useSession();
+  const session = useSession();
+  const { locale } = session;
+  const timezone = session.status === "ready" ? session.timezone : null;
   const { starts_on, ends_on, discussion_at } = item.reading;
   const plain = (iso: string) => formatPlainDay(locale, iso, "short");
   const when = discussion_at
@@ -246,7 +249,7 @@ function Readers({ item }: { item: HomeReading }) {
 
   const rows = [
     { key: -1, name: t("reading-you"), progress: item.my_progress, mine: true, photo: null as string | null, id: user?.id ?? 0 },
-    ...item.others.map((o) => ({ key: o.id, name: o.display_name || o.first_name, progress: o.progress, mine: false, photo: o.photo_url, id: o.id })),
+    ...item.others.map((o) => ({ key: o.id, name: personName(o.first_name, o.last_name) || o.first_name, progress: o.progress, mine: false, photo: o.photo_url, id: o.id })),
   ].sort((a, b) => (b.progress ? pctOf(b.progress) : -1) - (a.progress ? pctOf(a.progress) : -1));
   const shown = all ? rows : rows.filter((r, i) => i < ROWS_SHOWN || r.mine);
 
